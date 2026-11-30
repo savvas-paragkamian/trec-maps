@@ -1,0 +1,160 @@
+# The Europe overview maps of a per-sample table (archaeal MAG counts, 16S share): a workflow of its own,
+# apart from the transect maps of params.yml / transects.yml.
+#   python scripts/04_get_basemap.py        the basemap (network, once)
+#   python scripts/40_europe_maps.py        every metric, both styles (make europe)
+# Paths are relative to the repository root. No coordinates here: the sites come from the table at run time.
+
+paths:
+  table: "data/Archaea_SingleM_abundance - Trec_Sample_info.tsv"   # one row per sample (TREC data: never committed)
+  raw_dir: data/raw/naturalearth
+  derived_dir: data/derived/europe          # the per-site tables (CSV) and the render caches
+  output_dir: output/europe
+
+basemap:
+  # Natural Earth country polygons as GeoJSON from the project's own repository, at a release tag.
+  url: "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_{scale}_admin_0_countries.geojson"
+  scale: 50m                                # 50m (3 MiB) or 10m (13 MiB, finer coasts)
+  citation: "Basemap: Natural Earth 5.1.2 (public domain)"
+  clip_lonlat: [-70, 15, 100, 88]           # the polygons are cut to this box before they are projected
+  exclude: [Greenland]                      # by the ADMIN name: its coast only touches the north-west corner
+
+map:
+  crs: "EPSG:3035"                          # ETRS89-extended / LAEA Europe
+  extent: [2400000, 1350000, 6500000, 5450000]   # xmin, ymin, xmax, ymax in the CRS: Iceland to Cyprus, Portugal to the Urals' foreland
+
+table:                                      # the columns of the table
+  site: "Site name"                         # the LSI site a sample belongs to (Tara stations carry their LSI site's name)
+  lat: "Site Latitude"
+  lon: "Site Longitude"
+  biome: "Biome"
+  position: "transect number"               # 0 = Tara station (offshore), 1 = nearest the shore ... 3 = inland
+  area_pattern: "_LSI_([0-9]+)$"            # site name = <area>_LSI_<n>; a name without it is an area of one site
+  rename: {Civitavechia: Civitavecchia}     # area names as printed (the rest: underscores to spaces, words capitalised)
+
+# The stack, base to top: along the transect from the inland soil to the offshore water.
+# Colours: the hue families of the reference figure (browns, sand, blues), stepped apart until the neighbours
+# pass the colour-blind and normal-vision separation checks.
+layers:
+  - {key: soil_3, label: "Soil 3", biome: soil, positions: [3, 4], color: "#5a3222"}        # 4: Helsingor 2's extra position 3 km inland
+  - {key: soil_2, label: "Soil 2", biome: soil, positions: [2], color: "#9b5630"}
+  - {key: soil_1, label: "Soil 1", biome: soil, positions: [1], color: "#cf8560"}
+  - {key: sediment, label: "Sediment", biome: sediment, positions: [1, 2], color: "#d2c24e"}  # 2: Tallinn 1's second sediment position
+  - {key: seawater_1, label: "Seawater 1", biome: seawater, positions: [1], color: "#4ab0c8"}
+  - {key: seawater_0, label: "Seawater 0", biome: seawater, positions: [0], color: "#1c5c8c"}
+layer_order_note: "soil 3 (inland), soil 2, soil 1 (nearest the shore), sediment, seawater 1 (shoreline water), seawater 0 (offshore Tara stations)."
+layer_note: "Stack order follows the transect: soil 3 (inland) at the base, then soil 2, soil 1 (nearest the shore), sediment, seawater 1 (shoreline water) and seawater 0 (offshore Tara stations) on top."
+
+# A metric = one column. `agg` turns a layer's samples into the layer's value: sum (counts) or mean (shares).
+# The bar stacks the layer values. The spike is the site's total: the sum of the layers for `sum`,
+# the mean of the layers that have data for `mean` (a sum of percentages is not a percentage).
+metrics:
+  mag_count:
+    column: "Archaeal Mag Count"
+    agg: sum
+    title: "Archaeal MAG counts along European coasts"
+    bar_note: "MAG counts summed over each layer's samples"
+    layer_value: "MAG counts summed over each layer's samples"
+    scale_title: "MAGs"
+    spike_title: "Archaeal MAGs"
+    spike_note: "MAG counts summed over each site's samples"
+    spike_legend: "Archaeal MAGs per site"
+  archaea_16s:
+    column: "Archaea 16 abundance"
+    agg: mean
+    title: "Archaeal share of 16S rRNA reads along European coasts"
+    bar_note: "mean share per layer; the bar stacks the six layer means"
+    layer_value: "mean share of each layer's samples"
+    scale_title: "% of 16S reads"
+    spike_title: "Archaea in the 16S rRNA reads"
+    spike_note: "mean of each site's layer means"
+    spike_legend: "Archaea, % of 16S reads (mean of the site's layers)"
+  archaea_singlem:
+    column: "Archaea SingleM Relative Abundance"   # % of archaea + bacteria in the metagenome (the two columns add up to 100)
+    agg: mean
+    title: "Archaeal relative abundance by SingleM along European coasts"
+    bar_note: "mean share per layer; the bar stacks the six layer means"
+    layer_value: "mean share of each layer's samples"
+    scale_title: "% archaea (SingleM)"
+    spike_title: "Archaea in the metagenomes (SingleM)"
+    spike_note: "mean of each site's layer means"
+    spike_legend: "Archaea, % of archaea + bacteria by SingleM (mean of the site's layers)"
+missing: ["#N/A", "no data", ""]            # cells that are not numbers
+
+page:
+  background: "#f7f8f6"
+  text: "#1f2d36"
+  muted: "#5d6b74"
+  land: "#dfe5df"
+  border: "#b9c3bd"                         # coastlines and country borders, one hairline
+  sea: "#f1f5f6"
+  credits: "Data: TREC expedition (EMBL), unpublished"
+
+# ---- the plain map: one stacked bar per site, the sites of an area side by side -----------------------------
+bars:
+  width_in: 13.0                            # page width; the map takes it all under the header, the height follows the extent
+  dpi: 300
+  header_in: 1.85                           # title and layer legend
+  scale_at: [2620000, 4050000]              # map position of the bar scale's foot: open Atlantic, west of Scotland
+  bar_width_m: 26000                        # in map units, like everything below
+  bar_gap_m: 5000
+  max_height_m: 520000                      # the tallest bar
+  min_area_height_m: 40000                  # an area's box is at least this tall (areas with next to nothing)
+  box_pad_m: 14000                          # clear space kept round an area's bars and labels
+  search_step_m: 25000                      # an area whose box would cover another moves out in rings of this step
+  search_rings: 28
+  label_pt: 8.0                             # area name
+  number_pt: 5.6                            # the site number under each bar
+  segment_gap_pt: 0.25                      # white between the segments of a stack (a count of 1 is 3 px tall at 300 dpi)
+  outline_pt: 0.35                          # hairline round a bar (the pale segments on the pale sea)
+
+# ---- the spike map: land as a slab, one spike per site (after the population-density spike maps) ------------
+spikes:
+  cell_m: 2000                              # 2050 x 2050 cells for the extent above; 1750 m passes forge3d's 512 MiB budget only with the preview's smaller tiles
+  land_height_m: 14000                      # the slab's thickness above the floor
+  max_height_m: 500000                      # the tallest spike
+  radius_m: 45000                           # base radius of a spike; the spikes of sites closer than this merge into a ridge
+  power: 1.7                                # profile (1 - r/R)^power: above 1 = concave flanks, a sharp tip
+  ramp: [[0.0, "#f3e6b8"], [0.06, "#f9d978"], [0.16, "#f6ae3f"], [0.32, "#e9682a"], [0.55, "#c2261f"], [0.8, "#7d0f1a"], [1.0, "#3f0a12"]]   # by value / the largest value; linear, as on the legend
+  land_color: "#fae8bc"                     # the light of the render cools it to a warm beige
+  floor_color: "#f4efe6"                    # the sea: rendered for the shadows, then replaced by the page colour
+  background: "#f8f4ee"
+  labels: 16                                # the areas with the largest values get a name
+  label_pt: 34                              # reference pixels at 3840 wide, like the lifts below
+  label_lifts: [14, 80, 150, 220, 300]      # a name sits this far over its spike's tip: the first that is free (a hairline joins the higher ones)
+  camera: {azimuth_deg: 180, elevation_deg: 44, fov_y_deg: 16, fill: 0.80, fill_vertical: 0.76, target_shift_north_frac: -0.045}
+  sun: {azimuth_deg: 245, elevation_deg: 60, intensity: 6}   # high and soft: short shadows to the north-east
+  env_intensity: 2.4
+  turbidity: 1.4
+  tile_px: 960
+  seed: 11
+  quality:
+    preview: {size: [1600, 1200], frames: 8}
+    final: {size: [3840, 2880], frames: 64}
+    print: {size: [7680, 5760], frames: 64}   # 65 x 49 cm at 300 dpi (A2); 64 tiles, about 90 s
+    web: {size: [1920, 1440], frames: 64, pdf: false, bars_dpi: 144}   # for a web page: PNG only; the bar map too, at 144 dpi (1872 x 2066 px), as ..._bars_web
+
+# ---- the layer spike map: the bar map in the spike map's view, every layer of every site its own spike -------
+# The land, the camera, the sun and the quality presets are those of `spikes`.
+layer_spikes:
+  spacing_m: 7500                           # from one spike of a site to the next (six per site)
+  radius_m: 7500                            # base radius: with the concave profile a spike never buries its neighbour
+  power: 1.7
+  max_height_m: 420000                      # the tallest spike (the largest layer value)
+  site_gap_m: 11000                         # between the sites of an area
+  tray_margin_m: 9000                       # the tray a row stands on reaches this far round it
+  tray_color: "#fff9e9"
+  min_reach_m: 40000                        # ground kept free behind a row, at least
+  box_pad_m: 9000
+  search_step_m: 25000
+  search_rings: 30
+  scale_at: [2620000, 3900000]              # foot of the height scale: open Atlantic, west of Scotland
+  label_pt: 27                              # reference pixels at 3840 wide, like air_px
+  number_pt: 17
+  air_px: 5                                 # between a tray, its site numbers and the area's name
+  rings: 9                                  # facets of a drawn spike: up its flank ...
+  segments: 28                              # ... and round it
+  ambient: 0.66                             # facet colour = layer colour x (ambient + diffuse x the sun on the facet)
+  diffuse: 0.46
+  seam_px: 0.6                              # facets are edged in their own colour, this wide (no hairlines between them)
+  shadow_color: "#3d3424"                   # the spikes' shadows: one flat shape on the trays' plane, along the render's sun
+  shadow_alpha: 0.22
