@@ -38,7 +38,7 @@ conda's envs directory, never inside this Dropbox folder.
 ```bash
 CONDA_CHANNEL_PRIORITY=strict conda env create -f environment.yml   # or: make env
 conda activate trec-maps
-make check          # forge3d 1.44.0 gpu True
+make check          # forge3d 1.52.0 gpu True
 ```
 
 forge3d renders on the local GPU (Metal on Apple silicon); the 2D profile does not need it.
@@ -51,7 +51,7 @@ and `TREC_site_data_export_all-sites_marine_matagenome.xlsx` (the seawater sampl
 stations and the LSI shoreline water). Sites, positions, shore distances, sampling depths and
 the site-to-station relations are read from them (each export is cached as a pickle under
 `data/derived/_cache`, the marine one takes 11 s to parse). Everything else is downloaded by
-the four get-scripts:
+the get-scripts (the first four per transect; `04_get_basemap.py` belongs to the Europe maps below):
 
 - **Land:** Copernicus DEM GLO-30; only the window over the grid is read from the 1° AWS
   cloud-optimised tiles (`scripts/00_get_dem.py`).
@@ -124,6 +124,50 @@ sits over the sea on the transect's seaward bearing by default (`camera.azimuth_
 snapped to a plate edge), with the sun tied to it; a transect can override camera, exaggeration
 and water settings, as `psatha` does for its mountain-walled bay.
 
+## Europe maps of the archaea table
+
+A workflow of its own, apart from the transects: it reads one per-sample table
+(`data/Archaea_SingleM_abundance - Trec_Sample_info.tsv`: site name, biome, position along the
+transect, archaeal MAG count, archaeal share of the 16S reads and of the metagenome by SingleM)
+and draws, per metric, all 116
+sites on a map of Europe in ETRS89-LAEA (EPSG:3035). Everything is set in `config/europe.yml`.
+
+```bash
+make europe Q=final                                # the basemap (once), then every metric in the three styles
+make europe Q=print                                # the 3D maps at print size: 7680 x 5760 px, 65 x 49 cm at 300 dpi
+make europe Q=web                                  # every map at web size, PNG only: 3D maps 1920 x 1440 px, bar maps 1872 x 2066 px (..._web.png, under 0.75 MB each)
+python scripts/40_europe_maps.py --style bars      # the plain maps only (3 s, no GPU)
+python scripts/40_europe_maps.py --style spikes --metric mag_count --quality preview
+python scripts/40_europe_maps.py --style layers --quality print       # the layer spike maps, about 90 s each
+python scripts/40_europe_maps.py --style layers --quality print --recompose   # reuse the render, redo the page
+python scripts/40_europe_maps.py --style bars --set bars.max_height_m=400000
+```
+
+| output | what |
+|---|---|
+| `output/europe/europe_<metric>_bars.png`, `.pdf` | the plain map, north up: one stacked bar per site, the sites of a sampling area side by side on one baseline, numbered, with the area's name under them. The stack follows the transect: soil 3 (inland), soil 2, soil 1 (nearest the shore), sediment, seawater 1 (shoreline water), seawater 0 (offshore Tara stations). An area whose bars would cover a neighbour is moved to the nearest free spot and tied to its place by a line. A scale for the bar heights stands in the Atlantic |
+| `output/europe/europe_<metric>_spikes_<quality>.png`, `.pdf` | a spike map after the population-density spike maps: the land as a slab on the page, one spike per site, height and colour by the site's total, the names of the 16 leading areas, path-traced with forge3d from the south at 44° |
+| `output/europe/europe_<metric>_layer_spikes_<quality>.png`, `.pdf` | the bar map in the spike map's view: every layer of every site its own spike in the layer's colour, six side by side per site (soil 3 on the left to seawater 0 on the right), the sites of an area in one row on a tray, numbered and named, moved and tied to their place like the bars; a height scale stands in the Atlantic. The land and the trays are path-traced; the spikes and their shadows are drawn as vectors, so they stay sharp in the PDF at any size |
+| `data/derived/europe/<metric>_sites.csv` | the numbers behind all three: one row per site, the value and the number of samples per layer |
+
+Metrics (`metrics` in `europe.yml`; a new one is a column name and `sum` or `mean`):
+
+- `mag_count`: `Archaeal Mag Count`, **summed** over a layer's samples. The soil sums equal the
+  sheet's own side table for the 114 sites it lists (bar Helsingor 2's soil 3: 12 there, 18 here
+  with the pooled fourth position). A site's sum grows with its number of samples:
+  the soil layers have three samples each, seawater 0 between 1 and 18 (stations and size fractions).
+- `archaea_16s`: `Archaea 16 abundance` (% of the 16S reads), the **mean** of a layer's samples.
+  The bar stacks the six layer means, so its height is a sum of percentages, not a percentage; the
+  spike is the mean of the site's layers. On the layer spike map each spike is one layer's value
+  (the sum for the MAG counts, the mean for the 16S share), so nothing is added up there.
+- `archaea_singlem`: `Archaea SingleM Relative Abundance` (% of archaea + bacteria; the table's
+  archaea and bacteria columns add up to 100 in every row), the **mean** of a layer's samples,
+  drawn like the 16S share. 23 of the 2 249 samples have no value.
+
+Two sites have more positions than the six layers: Helsingor 2's fourth soil position (3 km
+inland) is pooled with soil 3, Tallinn 1's second sediment position with the sediment. The names
+`Civitavechia` and `North Scotland` in the table are Tara stations without an LSI site (seawater 0 only).
+
 ## How the grid is built
 
 The path (inland end, shoreline, waypoints, stations) is boxed with margins in the path's
@@ -149,5 +193,6 @@ row (`render.camera.max_bottom_frac`).
 - EMODnet Bathymetry Consortium (2024). *EMODnet Digital Bathymetry (DTM 2024)*. https://doi.org/10.12770/cf51df64-56f9-4a99-b1aa-36b8d7b743a1 (CC BY)
 - Zanaga, D. et al. (2022). *ESA WorldCover 10 m 2021 v200*. https://doi.org/10.5281/zenodo.7254221 (CC BY 4.0)
 - Copernicus Land Monitoring Service, *Coastal Zones Land Cover/Land Use 2018 (vector)*, European Environment Agency. https://doi.org/10.2909/205e2db2-4e35-4b1b-bf84-271c4a82248c. Class colours are the product's legend, as the EEA map service of the layer draws it.
+- Natural Earth 5.1.2, 1:50m countries (public domain), https://www.naturalearthdata.com, read as GeoJSON from https://github.com/nvkelso/natural-earth-vector at the tag `v5.1.2` (the Europe maps).
 - Sample and site metadata: TREC data portal (EMBL). Publication of TREC data needs the consortium's consent.
 - Rendering: forge3d (https://github.com/milos-agathon/forge3d).

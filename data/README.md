@@ -9,6 +9,13 @@ the consortium's consent; the downloads are rebuilt by the scripts).
   the site table (positions, elevation, bathymetry, station names, related sites) is derived
   from their `Site ...` columns. Older exports (`TREC_sample_data_export.xlsx`,
   `TREC_sample_data_athens_marine_metagenome.xlsx`) are no longer read.
+- `Archaea_SingleM_abundance - Trec_Sample_info.tsv` (a sheet export, one row per sample: site name,
+  biome, position along the transect, archaeal MAG count, 16S and SingleM shares): the table of the
+  Europe maps (`config/europe.yml`, `scripts/40_europe_maps.py`). Its columns from the 22nd on are a
+  side table of the sheet and are not read.
+- `raw/naturalearth/`: Natural Earth country polygons (GeoJSON), `scripts/04_get_basemap.py`.
+- `derived/europe/`: the per-site tables behind the Europe maps (`<metric>_sites.csv`) and the
+  render caches of the spike maps.
 - `raw/dem/`: Copernicus GLO-30 windows per transect and tile, `scripts/00_get_dem.py`
   (the four full Athens tiles from the first runs can be deleted).
 - `raw/bathy/`: EMODnet Bathymetry WCS extracts, `scripts/01_get_bathymetry.py`.

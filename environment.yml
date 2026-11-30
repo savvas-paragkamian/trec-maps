@@ -8,14 +8,15 @@
 #
 #   CONDA_CHANNEL_PRIORITY=strict conda env create -f environment.yml
 #   conda activate trec-maps
-#   python -c "import forge3d as f3d; print(f3d.__version__, f3d.has_gpu())"   # 1.44.0 True
+#   python -c "import forge3d as f3d; print(f3d.__version__, f3d.has_gpu())"   # 1.52.0 True
 #
 # After this file changes:
 #
 #   CONDA_CHANNEL_PRIORITY=strict conda env update -n trec-maps -f environment.yml --prune
 #
 # forge3d (Rust/WebGPU path tracer, Metal on macOS arm64) ships only on PyPI,
-# hence the pip section. 1.44.0 is the version verified in ~/projects/crete3d.
+# hence the pip section. 1.52.0 is the verified version (2026-11-30: the Anavyssos
+# final render is identical, byte for byte, to the one of 1.44.0).
 name: trec-maps
 channels:
   - conda-forge
@@ -34,4 +35,4 @@ dependencies:
   - matplotlib-base
   - pip
   - pip:
-      - forge3d==1.44.0
+      - forge3d==1.52.0

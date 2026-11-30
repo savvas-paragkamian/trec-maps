@@ -1,6 +1,6 @@
 """forge3d path-traced terrain plate, rendered in tiles, plus the camera maths for overlays.
 
-Engine conventions (verified on forge3d 1.44.0, Metal, in ~/projects/crete3d):
+Engine conventions (verified on forge3d 1.44.0, Metal, in ~/projects/crete3d; unchanged in 1.52.0):
   * grid column -> +X (east), grid row -> +Z (south), height -> +Y;
   * the plate is centred on the origin, in units of ``spacing`` (metres here);
   * ``sun_azimuth_deg`` runs counter-clockwise relative to compass bearings;
@@ -100,16 +100,19 @@ def tile_grid(width: int, height: int, max_tile: int) -> tuple[int, int]:
 def render_plate(dem: np.ndarray, albedo_rgba: np.ndarray, *, cell_m: float, size_px: tuple[int, int], frames: int,
                  camera_cfg: dict, sun_cfg: dict, exaggeration: float, env_intensity: float, tile: int = 960,
                  albedo_sampling: str = "bilinear", turbidity: float = 1.0, seed: int = 11,
-                 earth_model: str | None = None, refraction_model: str | None = None, log=print) -> dict:
-    """Render the full frame as tiles; returns rgba (uint8) plus the depth/albedo/normal AOVs and the camera."""
+                 earth_model: str | None = None, refraction_model: str | None = None, camera: dict | None = None,
+                 log=print) -> dict:
+    """Render the full frame as tiles; returns rgba (uint8) plus the depth/albedo/normal AOVs and the camera.
+    `camera` replaces the one fitted to the plate (the Europe layer spike map fits it to spikes drawn later)."""
     from forge3d.path_tracing import hybrid_render_terrain_reference  # needs the GPU wheel: import late
 
     dem = np.ascontiguousarray(dem, dtype=np.float32)
     albedo_rgba = np.ascontiguousarray(albedo_rgba, dtype=np.float32)
     assert albedo_rgba.shape[:2] == dem.shape, (albedo_rgba.shape, dem.shape)
     width, height = size_px
-    camera = make_camera(dem.shape, cell_m, size_px, camera_cfg, exaggeration,
-                         y_range=float(dem.max() - dem.min()) * exaggeration, y_low=float(dem.min()) * exaggeration)
+    if camera is None:
+        camera = make_camera(dem.shape, cell_m, size_px, camera_cfg, exaggeration,
+                             y_range=float(dem.max() - dem.min()) * exaggeration, y_low=float(dem.min()) * exaggeration)
     sun_az = compass_to_engine_azimuth(sun_cfg["azimuth_deg"])
     extra = {}
     if earth_model:

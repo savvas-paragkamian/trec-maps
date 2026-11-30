@@ -13,6 +13,9 @@ with Tara stations TE_176 and TE_177. Owner: Savvas Paragkamian (EMBL CPP fellow
 metagenomes); the sibling repository `trec-coastal-microbiome` (R, targets) holds the
 analysis pipeline and the per-transect 2D maps.
 
+Since 2026-11-30 the repository also holds a second, separate workflow: Europe overview maps of a
+per-sample archaea table (MAG counts, 16S share), see "Europe maps" under Decisions.
+
 ## Hard rules
 
 - **TREC data never go to git**: `data/*` is ignored except `data/README.md`; no coordinates or
@@ -22,10 +25,15 @@ analysis pipeline and the per-transect 2D maps.
   `<file>.part` then rename, skip files that exist. `trecmaps/` never downloads anything.
 - **Conda from free channels only**: `conda-forge`, `bioconda`, `nodefaults`, strict priority,
   as in `trec-coastal-microbiome`. The environment lives in conda's envs dir, never inside
-  this Dropbox folder. forge3d comes from PyPI (pip section), 1.44.0 is the verified version.
+  this Dropbox folder. forge3d comes from PyPI (pip section), 1.52.0 is the verified version
+  (updated from 1.44.0 on 2026-11-30 at the user's request; the Anavyssos final render is identical).
 - **No `Co-Authored-By: Claude` lines** in commits or PRs. The user commits and merges.
-- Keep it small ("less is more"): eight modules, eight scripts, two YAML files. Nothing hard-coded
-  in `trecmaps/` that belongs in `config/params.yml`.
+- Keep it small ("less is more"): eight modules, eight scripts, two YAML files for the transects,
+  plus one module, two scripts and one YAML file for the Europe maps. Nothing hard-coded in
+  `trecmaps/` that belongs in `config/params.yml` (or `config/europe.yml`).
+- The Europe maps stay apart from the transect workflow (the user: "make this separate from the rest
+  of the workflow"): their own config, scripts and output folder, not part of `make maps` / `make all`.
+  `europe.py` may use `render`, `compose`, `fetch` and `config`; nothing of the transects imports it.
 - Do not name a data source that was not verified; the citations in `params.yml` are the ones to use.
 
 ## Layout
@@ -41,7 +49,11 @@ trecmaps/profile.py                  polyline, sea routing of marine legs, sampl
 trecmaps/render.py                   forge3d tiled render (from crete3d), albedo ramps, camera -> pixel projection
 trecmaps/compose.py                  keyed background, vignette, Page (matplotlib in pixel space), furniture
 scripts/00..30                       thin CLIs (00-03 download); scripts/_common.py adds the repo root to sys.path, applies transect overrides, lists transects
+config/europe.yml                    the Europe maps: table columns, layers, metrics, extent, bar and spike settings
+trecmaps/europe.py                   the table -> per-site layers, Natural Earth land, the bar map (box placement, leaders), the spike grid, render and page, the layer spike map (rows on trays, vector spikes)
+scripts/04_get_basemap.py, 40_europe_maps.py   the basemap download; the maps (--metric, --style bars|spikes|layers, --quality preview|final|print, --recompose, --set)
 data/raw, data/derived/<t>, output/<id>   <t> = the transect name (thrace_lsi_1), <id> = the name of its figures (042-01_thrace)
+data/raw/naturalearth, data/derived/europe, output/europe   the Europe maps
 ```
 
 ## Decisions
@@ -262,12 +274,86 @@ data/raw, data/derived/<t>, output/<id>   <t> = the transect name (thrace_lsi_1)
     with their render caches (`render_*_worldcover.npz`), so `--tag _worldcover --set
     albedo.land_mode=landcover --recompose` redoes their pages.
 
+- **Europe maps** (2026-11-30, the user: "a reproducible script for Archaea MAGS count, 16s rel abundance
+  european maps (basic map LAEA, whole europe) for all transects (site name) for stacked for biomes ... a plain
+  map first, no tilt, with labels. and then try a map like the turkiye.webp population density. make this
+  separate from the rest of the workflow and use the newly added data tsv"). The references are loose files in
+  the repository root, ignored by git: `image.png` (tilted stacked bars for 38 areas, the layer legend) and
+  `turkiye.webp` (a population-density spike map by Milos Popovic, the author of forge3d).
+  - Table: `data/Archaea_SingleM_abundance - Trec_Sample_info.tsv`, 2 249 samples. `Site name` is the LSI site
+    a sample belongs to, also for the Tara stations (`Site ID` TE_xxx); 116 names = 114 LSI sites plus
+    `Civitavechia` and `North Scotland`, two Tara stations without an LSI site. `transect number` is the
+    position: 0 = Tara station, 1 = nearest the shore, 3 = inland (median 69 / 139 / 272 m from the shoreline
+    water sample, checked). Columns 22 on are a side table of the sheet (soil sums per site) and are not read;
+    the duplicate `Site name` header there becomes `Site name.1` in pandas. `#N/A` and `no data` are missing.
+  - Layers, base to top (the order of `image.png`): soil 3, soil 2, soil 1, sediment, seawater 1 (LSI
+    shoreline water), seawater 0 (Tara). Helsingor 2's soil 4 is pooled with soil 3 and Tallinn 1's sediment 2
+    with the sediment (logged at each run); the agent's choice, not the user's.
+  - `archaea_singlem` (the user, the same day: "add the SingleM relative abundance maps too"): the column
+    `Archaea SingleM Relative Abundance`, the mean per layer like `archaea_16s`. It is the archaeal share of
+    archaea + bacteria (the two SingleM columns add up to 100 in every row, checked); 23 samples have none.
+  - Metrics: `mag_count` sums a layer's samples (as the sheet's own table does: the soil sums agree for all
+    114 sites, bar Helsingor 2's soil 3: 12 there, 18 here with the pooled fourth position), `archaea_16s` takes the mean. The bar stacks the layers; the spike is the sum of the layers for
+    a sum and the mean of the layers for a mean (a sum of percentages is not a percentage). Both choices are
+    the agent's and are stated on the figures.
+  - Plain map (`bars`): the sites of an area (site name without `_LSI_<n>`, 43 areas) stand side by side on
+    one baseline at the area's centroid, numbered, the name below. `europe.place_boxes` puts the largest
+    first and moves a box that would cover another, the scale or another area's place out in rings (25 km
+    steps, 24 directions) to the nearest free spot; a moved area gets a dot at its place and a leader line to
+    its bars or its name, which may not cross another area's bars or texts, as no box may sit on a leader.
+    About 8 areas move. Bars at the true site positions overlap hopelessly (sites of an area lie 2 to
+    260 km apart, a bar is 26 km wide on the page).
+  - Colours: the hue families of `image.png`, stepped apart with the dataviz skill's validator until the
+    neighbours in the stack pass (colour-blind separation 13, normal vision 15.9). The original soil 2 / soil 1
+    pair was under the normal-vision floor. The pale layers are under 3:1 against the sea, hence the hairline
+    round each bar; white hairlines separate the segments (0.25 pt: a count of 1 is 3 px tall).
+  - Spike map (`spikes`): a 2 km grid of the extent, floor 0, land a 14 km slab, a spike `(1 - r/R)^1.7` per
+    site with its apex on the centre of the site's cell (the exact height), neighbours merged by maximum,
+    coloured by the height through a ramp that is linear in the value. The tracer works in kilometres
+    (`europe.WORLD`). The sea is rendered as a floor for the shadows and then replaced by the page colour
+    times the shading (`europe.key_floor`), so the land stands on the page. Camera from the south at 44°,
+    sun high (60°) for short soft shadows; the first try at 42° threw shadows longer than the spikes.
+  - Layer spike map (`layers`, the user the same day: "create another one with spikes, now each layer has each own
+    color and spike for all transects. also increase the resolution for print level"): the bar map in the spike
+    map's view. Per site six spikes side by side, soil 3 on the left to seawater 0 on the right, in the layers'
+    colours; the sites of an area in one row on a tray (a pale pad at the slab's height, so a row stands level on
+    land and at sea), numbered and named below. A spike is one layer's value (max 98 MAGs, 18.4%), nothing is
+    stacked. `europe.layer_scene` reuses `place_boxes` on the ground: a row keeps free the ground its tallest
+    spike hides behind it (height x cos / sin of the camera's elevation) and the ground its texts take (page
+    pixels through the camera's scale). forge3d renders the land and the trays only; the spikes are drawn in the
+    page as shaded facets (`spike_solids`, the far spikes first, each spike whole) and their shadows as one flat
+    shape on the trays' plane along the render's sun. Reasons: a 7.5 km spike is under four 2 km grid cells, and
+    a mesh comes out unlit (see Gotchas). The spikes are vectors in the PDF.
+  - Placement order (`place_boxes`): six orders are tried (the largest first, sweeps from each side, the smallest
+    first), a box that finds no spot goes first in another round, and the order with the smallest sum of squared
+    moves wins. One fixed order left Roscoff or Lorient without any spot, or sent Roscoff to northern Spain.
+    The layout can differ a little between quality presets (text sizes round differently), so a render cache is
+    stamped with its grid and `--recompose` renders again when the trays moved.
+  - Print size: `spikes.quality.print` is 7680 x 5760 px (65 x 49 cm at 300 dpi), 64 tiles, 65 to 80 s per map.
+    The 2 km cells are 0.25 mm on such a print.
+  - Web size (the user, the same day: "make the equivalent for web res"): `spikes.quality.web` is 1920 x 1440 px
+    for the 3D maps, PNG only (`pdf: false`), and with `bars_dpi: 144` the bar map is drawn again on the same
+    page at 144 dpi (1872 x 2066 px) as `europe_<metric>_bars_web.png`; the other presets leave the bar map's
+    name and its 300 dpi alone. 0.46 to 0.71 MB per file. Texts scale with the frame, so the site numbers of
+    the layer spike map are about 8 px tall there: readable, no larger.
+  - Basemap: Natural Earth 5.1.2 countries, 1:50m, as GeoJSON from the project's GitHub repository at the tag
+    `v5.1.2` (verified 2026-11-30, 2.9 MiB); no shapefile reader in the environment. Greenland is left out
+    (`basemap.exclude`): its coast only touched the north-west corner as specks.
+
 ## Gotchas
 
-- forge3d (1.44.0, Metal): `sun_azimuth_deg` is counter-clockwise (pass 360 - bearing); hard
+- forge3d (1.52.0, Metal; the same held in 1.44.0): `sun_azimuth_deg` is counter-clockwise (pass 360 - bearing); hard
   512 MiB per call; tile sizes must be frame / 2^k; `min_frames >= 2`; `earth_model="flat"`
   needs `refraction_model="none"`. The depth AOV is the **ray distance** (verified: median
   rendered / projected = 1.0003 with `render.world_to_pixel`), NaN on misses.
+- forge3d's 512 MiB budget counts the grid and the tile: 5.5 M cells (1 750 m over Europe) pass with
+  800 x 600 tiles and fail with 960 x 720 ("terrain PT exceeds the memory budget", 560 MB), hence 2 km cells
+  for the spike map. The albedo AOV comes back within 0.001 of the albedo given, not equal to it: a mask on
+  a colour needs a tolerance (the spike map's floor weight is 1 up to 0.004 and fades to 0 at 0.03).
+- A triangle mesh (`mesh_vertices`, `mesh_indices` of `hybrid_render_terrain_reference`, 1.52.0) is traced, with
+  the right depth AOV and shadows on the terrain, but not lit: it comes out black with the albedo AOV (0.7, 0.7,
+  0.8), whatever the winding. It is slow as well: 40 000 triangles cost 24 s per tile call. The SDF builder has
+  spheres, boxes, cylinders, capsules, tori and planes, no cone. Tried for the layer spike map and dropped.
 - The plate is centred on the origin, column -> +X, row -> +Z, height -> +Y, in metres
   (`spacing = cell`); `render.grid_to_world` relies on this.
 - EMODnet `emodnet:mean` holds elevations: negative at sea, positive on land (up to 469 m in
@@ -344,15 +430,32 @@ data/raw, data/derived/<t>, output/<id>   <t> = the transect name (thrace_lsi_1)
 ## Verify
 
 ```bash
-make check                                   # forge3d 1.44.0 gpu True
+make check                                   # forge3d 1.52.0 gpu True
 make list                                    # 115 transects (6 explicit + 109 generated); 15 s the first time (xlsx -> pickle cache)
 python scripts/10_build_grid.py --force      # prints z range, land fraction, station depths vs recorded
 python scripts/20_profile_2d.py              # "leg ... routed through N waypoints", "marine legs stay at sea", station depth checks
 python scripts/30_render_3d.py               # "median rendered/projected = 1.000x" and "path: 100% visible"
 make all Q=preview                           # every transect, about 40 min; failures land in output/failed.txt
+make europe Q=final                          # "116 bars in 43 areas", "names on 16 areas", "474 spikes ... in 43 areas", no "no free spot" WARNING; 90 s (Q=print: 6 min, Q=web: 30 s)
 ```
 
-## Status and next steps (2026-11-20)
+## Status and next steps (2026-11-30)
+
+- Europe maps (2026-11-30): 24 figures in `output/europe/`, eight for each of `mag_count`, `archaea_16s` and
+  `archaea_singlem`: bars (and `_web`), spikes (`_final`, `_print`, `_web`) and layer spikes (`_print`, `_web`),
+  reviewed by eye. Open points, none asked for yet:
+  - The user has not seen the figures; the layout, the pooled positions and the two totals are the
+    agent's choices (see Europe maps under Decisions).
+  - The spike map names 16 areas; the land is cut straight at the frame in Russia and North Africa.
+  - Every map places its areas independently, so an area can stand in a slightly different spot on each.
+  - Layer spike map: 12 (MAG counts) and 9 (16S) areas stand off their place on a leader line; neighbouring
+    spikes of a site overlap at the base, the nearer drawn over the farther; a spike's shadow is drawn on the
+    trays' plane also where it falls on the sea.
+- forge3d is 1.52.0 in the conda environment and in `environment.yml`. Only Anavyssos was rendered
+  again with it (identical); the other transects keep their 1.44.0 figures.
+- Nothing of 2026-11-30 is committed (7 files changed, 4 new). `render.render_plate` gained an optional
+  `camera` argument; the Anavyssos final render is still identical.
+- The transect maps are as they were on 2026-11-20:
 
 - Every transect has final figures from the 2026-11-20 runs: ID-first names, Coastal Zones in the
   profile, the schematic and both block views. All 115 transects have the layer (none fell back
@@ -595,3 +698,61 @@ Done:
 
 On "kill" the agent stopped the batch but went on with other work, and the user had to type "stop".
 Both words mean: halt every job and all follow-up work, report the state, wait for "continue".
+
+### 2026-11-30 — forge3d 1.52.0, Europe maps of the archaea table
+
+Request: "check the repo, agents, claude etc. First update the the forge3d to the latest version in the conda
+env. The I wnat a reproducible script for Archaea MAGS count, 16s rel abundance european maps (basic map LAEA,
+whole europe) for all transects (site name) for stacked for biomes. check the image.png. I want a plain map
+first, no tilt, with labels. and then try a map like the turkiye.webp population density. make this separate
+from the rest of the workflow and use the newly added data tsv"
+
+Done:
+- forge3d 1.44.0 -> 1.52.0 (`pip install` in the `trec-maps` environment, pin in `environment.yml`). The
+  Anavyssos final render is identical to the cached 1.44.0 one (every pixel and depth value), the
+  calibration line still reads 1.0004.
+- The Europe workflow: `config/europe.yml`, `trecmaps/europe.py`, `scripts/04_get_basemap.py`,
+  `scripts/40_europe_maps.py`, `make basemap | europe`. Figures: `output/europe/europe_<metric>_bars` and
+  `europe_<metric>_spikes_final` (PNG + PDF) for `mag_count` and `archaea_16s`; tables in
+  `data/derived/europe/<metric>_sites.csv`.
+- `/*.webp` joined the ignored loose files of the repository root (`turkiye.webp` is a third party's image).
+
+"Stacked for biomes" was read as the six layers of `image.png`'s legend (biome x position), "all transects
+(site name)" as one bar per value of the table's `Site name` column. Both readings are the agent's.
+
+Found on the way: 1 750 m cells exceeded forge3d's memory budget at final size (2 km now); a mask on the
+exact floor albedo missed every pixel by 0.0004 (both under Gotchas); with the first placement rule a moved
+area's leader line ran through its neighbour's bars and one area found no free spot at all.
+
+### 2026-11-30 — layer spike map, print size
+
+Request: "create another one with spikes, now each layer has each own color and spike for all transects. also
+increase the resolution for print level"
+
+Done: `--style layers` (`europe.layer_scene`, `plot_layer_spikes`, `layer_spikes` in `europe.yml`) and the
+`print` quality preset (7680 x 5760 px). Figures: `europe_<metric>_layer_spikes_print` and, at the same size,
+`europe_<metric>_spikes_print` (PNG + PDF). "Each layer its own colour and spike" was read as six spikes per site,
+side by side; "print level" as 300 dpi at about A2. Both readings are the agent's.
+
+Tried and dropped: the spikes as a forge3d mesh (unlit, 24 s per tile). Changed on the way: `place_boxes` tries
+several orders (the bar maps were drawn again: 10 and 1 areas on leader lines instead of 9 and 7), leader lines
+end on a row's tray or name, the render cache is stamped with its grid.
+
+### 2026-11-30 — web size
+
+Request: "make the equivalent for web res"
+
+Done: the `web` preset (`make europe Q=web`, 30 s): `europe_<metric>_spikes_web.png` and
+`europe_<metric>_layer_spikes_web.png` at 1920 x 1440 px, `europe_<metric>_bars_web.png` at 1872 x 2066 px, no
+PDFs. "Web res" was read as about 1920 px wide, and "the equivalent" as all three map styles; both are the
+agent's readings. Found on the way: a one-pixel line, a shade darker than the page, along the plate's edge in
+the 3D maps (edge pixels are part floor, part the engine's grey backdrop); `europe.key_floor` now gives one
+more pixel round the plate to the page, and the print and final maps were composed again with it.
+
+### 2026-11-30 — SingleM
+
+Request: "add the SingleM relative abundance maps too"
+
+Done: the metric `archaea_singlem` in `europe.yml` and its eight figures (`europe_archaea_singlem_*`: bars,
+bars_web, spikes final / print / web, layer spikes print / web). The titles and the unit ("% of archaea +
+bacteria") are the agent's wording. No code changed.

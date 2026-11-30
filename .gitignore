@@ -23,5 +23,6 @@ __pycache__/
 # Loose files in the repository root (screenshots, exports, logs)
 /*.png
 /*.jpg
+/*.webp
 /*.pdf
 /*.log
