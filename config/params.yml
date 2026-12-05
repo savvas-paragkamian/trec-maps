@@ -7,8 +7,11 @@ paths:
   raw_dir: data/raw                                          # downloads (scripts/0*_get_*.py only)
   derived_dir: data/derived                                  # grids, profiles, render caches
   output_dir: output                                         # figures
+  basemap: data/raw/naturalearth/ne_50m_admin_0_countries.geojson   # Natural Earth countries, for a paper panel's locator map (make basemap fetches it)
 
 sources:
+  basemap:
+    citation: "Natural Earth 5.1.2 (public domain)"   # the file of the Europe maps (config/europe.yml, scripts/04_get_basemap.py)
   dem:
     # Copernicus DEM GLO-30 as cloud-optimised GeoTIFFs on the AWS open-data bucket.
     # {lat}/{lon} are the tile's south-west corner, e.g. N37 / E023 (1 x 1 degree tiles).
@@ -274,7 +277,16 @@ render:
     zoom: 1.5                           # texts, lines and markers are enlarged (a panel is printed small)
     background: "#ffffff"
     shadow: 0.0                         # the soft shadow under the block (0.45 on the page)
-    legend: true                        # under the drawing: the key (the site's name over its samples), the classes and the depth bar
+    draw_path: false                    # no line along the path: the triangles mark the land transect
+    compass: {radius_px: 44}            # a north arrow in a ring (reference pixels), one shape on every panel, in the legend row over the depth bar; up = the way the view looks
+    legend: true                        # under the drawing: the locator, the key (the site and its country over its samples, the station over the marks of its pin), the classes and the depth bar
+    legend_max_rows: 9                  # the legend is as many rows high as the key (five at least with the compass in it, else four); more classes to a column, up to this, when the row is wider than the frame
+    locator:                            # a small map of Europe with the site as a red dot (after the locator of trec-coastal-microbiome); remove for none
+      crs: "EPSG:3035"                  # ETRS89-extended / LAEA Europe
+      extent: [2350000, 1300000, 5900000, 4850000]   # xmin, ymin, xmax, ymax: Ireland to the Aegean, Gibraltar to the Arctic Circle
+      clip_lonlat: [-70, 15, 100, 88]   # the polygons are cut to this box before they are projected
+      exclude: [Greenland]
+      colors: {sea: "#a9c6d8", land: "#e9e4d8", home: "#cfc6b4", border: "#b9b1a3", dot: "#d7191c"}   # home: the site's country
     extra_rows_frac: 0.4                # canvas added under the frame for that legend, as a fraction of its height
     crop_px: 30                         # the page is cut to the drawing plus this margin (reference pixels of a 3840 px frame)
   env_intensity: 1.7
@@ -296,6 +308,7 @@ render:
     muted: "#5d6670"
     accent: "#8a5a2b"
     path: "#c8102e"
+    draw_path: true                     # the path as a line on the block
     station: "#c8102e"
     sample: "#20262e"                   # the land team's positions are triangles: soil ...
     sediment: "#c46a12"                 # ... the shoreline sediment ...

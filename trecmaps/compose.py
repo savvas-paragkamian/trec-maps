@@ -249,41 +249,113 @@ def draw_furniture(page: Page, *, title: str, subtitle: str, credits: list[str],
 
 
 def draw_symbol(page: Page, x: float, y: float, kind: str, colour) -> None:
-    """A sign of the symbol key: a station's pin (sea level, sampling depth, sea floor) or a sample's marker."""
+    """A sign of the symbol key: a station's pin (sea level, sampling depth, sea floor), one of its three marks
+    (`ring`, `dot`, `square`) or a sample's marker."""
     if kind == "pin":
         page.segment(x, y - page.px(16), x, y + page.px(16), color=colour, width=3, ls=(0, (2, 2)))
         page.marker(x, y - page.px(16), size=12, face="white", edge=colour, edge_width=2)
         page.marker(x, y, size=14, face=colour, edge="white")
         page.marker(x, y + page.px(16), size=10, face="white", edge=colour, edge_width=2, shape="s")
+    elif kind == "ring":
+        page.marker(x, y, size=15, face="white", edge=colour, edge_width=2.5)
+    elif kind == "dot":
+        page.marker(x, y, size=18, face=colour, edge="white")
+    elif kind == "square":
+        page.marker(x, y, size=13, face="white", edge=colour, edge_width=2.5, shape="s")
     else:
         page.marker(x, y, size=16, face=colour, edge="white", shape=kind)
 
 
-def draw_legend(page: Page, legend: dict, style: dict, x: float, y0: float, sea_bar: float | None = None) -> float:
+def draw_locator(page: Page, x: float, y: float, size: float, loc: dict, style: dict) -> float:
+    """A small map with a dot, `size` pixels high from (x, y) down: the polygons `loc["land"]` [(name, shapely
+    Polygon)] inside `loc["extent"]` (xmin, ymin, xmax, ymax), the country nearest the dot in the `home`
+    colour, the dot at `loc["dot"]` (same coordinates). Returns the map's width."""
+    from matplotlib.collections import PolyCollection
+    from matplotlib.patches import Rectangle
+    from shapely.geometry import Point
+
+    xmin, ymin, xmax, ymax = (float(v) for v in loc["extent"])
+    k = size / (ymax - ymin)                               # pixels per map unit
+    w, col = (xmax - xmin) * k, loc["colors"]
+    home = min(loc["land"], key=lambda ng: ng[1].distance(Point(*loc["dot"])))[0]
+    page.mark([x, x + w], [y, y + size])
+    page.ax.add_patch(Rectangle((x, y), w, size, facecolor=col["sea"], edgecolor="none", zorder=8))
+    for is_home in (False, True):                          # the site's country over its neighbours
+        rings = [np.asarray(g.simplify(0.5 / k).exterior.coords) for name, g in loc["land"]
+                 if (name == home) == is_home and g.area * k * k >= 2.0]
+        page.ax.add_collection(PolyCollection(
+            [np.column_stack([x + (r[:, 0] - xmin) * k, y + (ymax - r[:, 1]) * k]) for r in rings if len(r) >= 4],
+            facecolors=col["home" if is_home else "land"], edgecolors=col["border"], linewidths=page.pt(1.0), zorder=9), autolim=False)
+    page.ax.add_patch(Rectangle((x, y), w, size, facecolor="none", edgecolor=style["text"], lw=page.pt(1.5), zorder=10))
+    page.marker(x + (loc["dot"][0] - xmin) * k, y + (ymax - loc["dot"][1]) * k, size=16, face=col["dot"], edge="white",
+                edge_width=2.0, zorder=11)
+    return w
+
+
+def draw_compass(page: Page, x: float, y: float, east, north, style: dict, radius: float = 44.0) -> None:
+    """A north arrow for a tilted view, the same shape on every page: the two-tone arrow of
+    trec-coastal-microbiome (its west half dark) in a ring of `radius` reference pixels, "N" beyond its tip,
+    turned to where north lies for the viewer, straight up being the way the view looks. `east` and `north`
+    are the page vectors (pixels) of the same ground step either way at the middle of the block; only their
+    horizontal parts are used (an arrow laid on the ground, through the camera, was squat when it pointed
+    into the scene and long and thin when it pointed sideways). The sign keeps to a square of twice
+    `radius` + 42 about the ring's centre `x`, `y`, whatever its bearing."""
+    from matplotlib.patches import Circle, Polygon
+
+    r, reach = page.px(radius), page.px(radius + 42)       # the ring; the ring with the "N" beyond it
+    t = np.array([north[0], east[0]], float)               # north for the viewer: (to the right, away)
+    t /= np.linalg.norm(t)
+    at = lambda pts: np.array([[x + r * (a * t[1] + b * t[0]), y - r * (b * t[1] - a * t[0])] for a, b in pts])
+    page.mark([x - reach, x + reach], [y - reach, y + reach])
+    page.ax.add_patch(Circle((x, y), r, facecolor="none", edgecolor=style["muted"], lw=page.pt(2.0), zorder=6))
+    for side, face in ((-1.0, style["text"]), (1.0, "white")):
+        page.ax.add_patch(Polygon(at([(0.0, 1.0), (side * 0.42, -0.85), (0.0, -0.4)]), closed=True, facecolor=face,
+                                  edgecolor=style["text"], lw=page.pt(1.5), joinstyle="miter", zorder=7))
+    n = at([(0.0, 1.0 + page.px(26) / r)])[0]
+    page.text(n[0], n[1], "N", size=30, color=style["text"], ha="center", va="center", weight="bold")
+
+
+def draw_legend(page: Page, legend: dict, style: dict, x: float, y0: float, sea_bar: float | None = None,
+                rows: int = 4) -> float:
     """The land classes (or the elevation bar) and the sea-depth bar in one row; `y0` is the top of the bars,
-    the class rows end level with their foot and the titles stand above (about 220 reference pixels in all).
-    `legend["key"] = (title, [(label, kind, colour)])` puts a key of up to four signs before them, on the
-    same rows (the paper panel: the site's name over its samples). `sea_bar`: the width of the depth bar in
-    pixels, when the row has to be shorter. Returns the row's right end."""
+    the class rows (`rows` to a column) end level with their foot and the titles stand above (about 220
+    reference pixels in all with four rows). Before them, on the paper panel: `legend["locator"]`, a small
+    map with the site (`draw_locator`), as high as the legend, and `legend["keys"] = [(title, [(label, kind,
+    colour)])]`, keys of signs in one column on the same rows (the site's name over its samples; under
+    them the station, its title on a row of its own, over the marks of its pin), with `legend["key_sub"]`
+    as a line under the first title (the country). `legend["compass"]` (`east`, `north`, `radius`, see
+    `draw_compass`) stands over the depth bar, in the room a row of five or more leaves above its title.
+    `sea_bar`: the width of the depth bar in pixels, when the row has to be shorter. Returns the row's
+    right end."""
     text, muted = style["text"], style["muted"]
     bar_w, bar_h = page.px(620), page.px(30)
-    margin = x
-    rows, sw, row_h = 4, page.px(40), page.px(44)
+    sw, row_h = page.px(40), page.px(44)
     top = y0 + bar_h - rows * row_h + page.px(8)
     renderer = page.fig.canvas.get_renderer()
-    if legend.get("key"):
-        title, signs = legend["key"]
-        widest = page.text(x, top - page.px(44), title, size=30, color=text, va="bottom", weight="bold").get_window_extent(renderer).width
-        for r, (label, kind, colour) in enumerate(signs[:rows]):
-            cy = top + r * row_h + sw * 0.35
-            draw_symbol(page, x + page.px(14), cy, kind, colour)
-            t = page.text(x + page.px(44), cy, label, size=26, color=text, va="center")
-            widest = max(widest, page.px(44) + t.get_window_extent(renderer).width)
+    if legend.get("locator"):                              # from the titles down to the ticks of the bar
+        x += draw_locator(page, x, top - page.px(74), page.px(100) + rows * row_h, legend["locator"], style) + page.px(70)
+    if legend.get("keys"):
+        widest, r = 0.0, 0
+        for k, (title, signs) in enumerate(legend["keys"]):
+            if k == 0:
+                t = page.text(x, top - page.px(44), title, size=30, color=text, va="bottom", weight="bold")
+                if legend.get("key_sub"):                  # between the title and the first row
+                    sub = page.text(x, top - page.px(22), legend["key_sub"], size=26, color=muted, va="center")
+                    widest = max(widest, sub.get_window_extent(renderer).width)
+            else:                                          # a later key's title takes a row
+                t = page.text(x, top + r * row_h + sw * 0.35, title, size=30, color=text, va="center", weight="bold")
+                r += 1
+            widest = max(widest, t.get_window_extent(renderer).width)
+            for label, kind, colour in signs:
+                cy = top + r * row_h + sw * 0.35
+                draw_symbol(page, x + page.px(14), cy, kind, colour)
+                t = page.text(x + page.px(44), cy, label, size=26, color=text, va="center")
+                widest, r = max(widest, page.px(44) + t.get_window_extent(renderer).width), r + 1
         x += widest + page.px(90)
     if legend.get("classes"):
         title = page.text(x, top - page.px(44), legend.get("classes_title", "Land cover"), size=30, color=text, va="bottom")
         x_title = title.get_window_extent(renderer).x1
-        for c in range(0, len(legend["classes"]), rows):          # columns of four, each as wide as its longest label
+        for c in range(0, len(legend["classes"]), rows):          # columns of `rows`, each as wide as its longest label
             widest = 0.0
             for r, (label, colour) in enumerate(legend["classes"][c:c + rows]):
                 cy = top + r * row_h
@@ -307,4 +379,8 @@ def draw_legend(page: Page, legend: dict, style: dict, x: float, y0: float, sea_
     for frac, value in ((0.0, lo), (0.5, (lo + hi) / 2), (1.0, hi)):
         page.text(x + frac * bar_w, y0 + bar_h + page.px(10), f"{abs(value):.0f}", size=26, color=muted,
                   ha="center" if 0 < frac < 1 else ("left" if frac == 0 else "right"), va="top")
+    if legend.get("compass"):                              # between the row's top (and a little of the gap over it)
+        c = legend["compass"]                              # and the title of the depth bar
+        draw_compass(page, x + bar_w / 2, (top - page.px(90) + y0 - page.px(76)) / 2, c["east"], c["north"], style,
+                     radius=c["radius"])
     return x + bar_w

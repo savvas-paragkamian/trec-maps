@@ -253,6 +253,28 @@ def read_polygons(path: Path, bbox: dict) -> np.ndarray:
     return codes
 
 
+def read_countries(path: Path, crs: str, extent: list, clip_lonlat: list, exclude: list | None = None) -> list:
+    """The country polygons of a GeoJSON file inside `extent` (xmin, ymin, xmax, ymax in `crs`), as
+    [(name, shapely Polygon)]: the land of a panel's locator map (`europe.read_land` does the same for the
+    Europe maps, which stay apart)."""
+    import shapely
+    from shapely.geometry import box, shape
+
+    to_map = Transformer.from_crs("EPSG:4326", crs, always_xy=True)
+    clip, frame = box(*clip_lonlat), box(*extent)
+    project = lambda xy: np.column_stack(to_map.transform(xy[:, 0], xy[:, 1]))
+    out = []
+    for feature in read_json(path)["features"]:
+        name = feature["properties"].get("ADMIN")
+        geom = shapely.make_valid(shape(feature["geometry"])).intersection(clip)
+        if name in (exclude or []) or geom.is_empty:
+            continue
+        # straight lon/lat edges are curves in the map CRS: add vertices before projecting
+        geom = shapely.make_valid(shapely.transform(shapely.segmentize(geom, 0.2), project)).intersection(frame)
+        out += [(name, g) for g in getattr(geom, "geoms", [geom]) if g.geom_type == "Polygon" and not g.is_empty]
+    return out
+
+
 def read_bathy(path: Path, bbox: dict, resampling: str = "cubic") -> tuple[np.ndarray, dict]:
     """EMODnet extract onto the grid. Fill values, land and zero cells become nodata before resampling,
     and the sign is checked: the grid must hold negative metres below the datum."""

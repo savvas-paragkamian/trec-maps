@@ -211,6 +211,7 @@ def main() -> None:
         for name in page.callouts(items, occupied, top=top, under=under):
             log(f"WARNING: no room above the block for the label {name!r}: it covers the block")
 
+    north_sign = None                                          # the panel's north arrow, drawn in its legend row
     if not args.no_overlay:
         lift = 2.0 * exag   # metres above the surface so the path does not z-fight with the terrain
         world = render.grid_to_world(prof.x, prof.y, prof.z, meta, exag, sea_f)
@@ -257,9 +258,23 @@ def main() -> None:
                 page.text(float(bar["px"].mean()), y + page.px(16), f"{length / 1000:g} km" if length >= 1000 else f"{length:g} m",
                           size=28, color=axis_col, ha="center", va="top")
 
-        page.polyline(proj["px"][drawn], proj["py"][drawn], vis[drawn], color=page_style["path"], width=5)
+        over = paper if paper is not None else page_style    # what stands on this page besides the samples
+        if paper is not None and paper.get("compass"):       # true north at the shoreline position, for the viewer
+            to_grid = Transformer.from_crs("EPSG:4326", meta["crs"], always_xy=True)
+            lon, lat = float(ls.lon.iloc[0]), float(ls.lat.iloc[0])
+            (x_, xn), (y_, yn) = to_grid.transform([lon, lon], [lat, lat + 0.01])
+            north = np.array([xn - x_, yn - y_]) / math.hypot(xn - x_, yn - y_)
+            step = np.array([[0.0, 0.0], [north[1], -north[0]], north]) * 100.0   # the place, 100 m east of it, 100 m north
+            g = render.grid_to_world(x_ + step[:, 0], y_ + step[:, 1], np.zeros(3), meta, exag, sea_f)
+            g[:, [0, 2]] -= g[0, [0, 2]]                     # the same steps at the middle of the block: off it the
+            g = project(g)                                   # perspective leans every line into the scene towards the middle
+            north_sign = {"east": (g["px"][1] - g["px"][0], g["py"][1] - g["py"][0]),
+                          "north": (g["px"][2] - g["px"][0], g["py"][2] - g["py"][0]),
+                          "radius": float(paper["compass"].get("radius_px", 44))}
+        if over.get("draw_path", True):
+            page.polyline(proj["px"][drawn], proj["py"][drawn], vis[drawn], color=page_style["path"], width=5)
 
-        pins, items, shown = [], [], []                      # items: labels that stand off the block (callouts); shown: the stations drawn
+        pins, items, pinned, cast_drawn = [], [], [], False  # items: labels that stand off the block (callouts); pinned: the stations drawn
         outside = lambda p: max(abs(p[0, 0]) / meta["width"], abs(p[0, 2]) / meta["height"]) > 0.5 * meta["cell_m"]
         for _, st in stations.iterrows():
             casts = P.casts_of(st.cast_depths_m)
@@ -277,11 +292,12 @@ def main() -> None:
             page.marker(sx, sy, size=18, face="white", edge=page_style["station"], edge_width=2.5)
             for i, d in enumerate(casts):
                 page.marker(pr["px"][2 + i], pr["py"][2 + i], size=22, face=page_style["station"], edge="white")
+            cast_drawn = cast_drawn or bool(casts)
             depth_txt = P.floor_label(st)
             cast_txt = ("sampled at " + ", ".join(f"{d:g}" for d in casts) + " m") if casts else ""
             label = "\n".join(t for t in (P.station_title(st), cast_txt, depth_txt, f"{int(st.n_samples)} samples") if t)
             pins.append((sx, sy))
-            shown.append(str(st.alias))
+            pinned.append(str(st.alias))
             if callouts:                                     # the panel says "Tara"; which station is in its key
                 items.append((sx, sy - page.px(12), "Tara" if paper is not None else label, page_style["station"]))
             elif rotated:                                    # the sea is on the right: label beside the pin, on the water
@@ -390,14 +406,28 @@ def main() -> None:
     if shallow and not args.no_overlay:
         legend["symbols"].append((f"shallow water at the shoreline, {shallow['depth_min_m']:g}-{shallow['depth_max_m']:g} m",
                                   "v", page_style.get("shore_water", page_style["sample"])))
-    if paper is not None and not args.no_overlay:              # the panel's key: the site's name over the samples marked in the block
+    caption = []
+    if paper is not None and not args.no_overlay:              # the panel's keys: the site's name over the samples marked in the block,
         signs = [(name, "v", page_style.get(style, page_style["sample"])) for name, style, there in (
             ("soil", "sample", (land_samples.medium != "sediment").any()),
             ("shoreline sediment", "sediment", (land_samples.medium == "sediment").any()),
             ("shallow water", "shore_water", bool(shallow))) if there]
-        if shown:
-            signs.append((("Tara station " if len(shown) == 1 else "Tara stations ") + ", ".join(shown), "pin", page_style["station"]))
-        legend["key"] = (f"{tcfg['title']} ({tcfg['land_site']})", signs)
+        legend["keys"] = [(f"{tcfg['title']} ({tcfg['land_site']})", signs)]
+        country = str(sites.load_sites(params).country.get(tcfg["land_site"], ""))
+        legend["key_sub"] = country if country not in ("", "nan", "None") else None   # under the site's name
+        if pinned:                                             # ... the station over the marks of its pin,
+            marks = [("sea surface", "ring")] + [("sampling depth", "dot")] * cast_drawn + [("sea floor", "square")]
+            legend["keys"].append((("Tara station " if len(pinned) == 1 else "Tara stations ") + ", ".join(pinned),
+                                   [(name, kind, page_style["station"]) for name, kind in marks]))
+        L = paper.get("locator")
+        if L and not params["paths"]["basemap"].exists():
+            log(f"{params['paths']['basemap']} is missing (scripts/04_get_basemap.py fetches it): the panel has no locator map")
+        elif L:                                                # ... and before them a small map of Europe with the site
+            dot = Transformer.from_crs("EPSG:4326", L["crs"], always_xy=True).transform(float(ls.lon.iloc[0]), float(ls.lat.iloc[0]))
+            legend["locator"] = {"land": terrain.read_countries(params["paths"]["basemap"], L["crs"], L["extent"],
+                                                                L["clip_lonlat"], L.get("exclude")),
+                                 "extent": L["extent"], "dot": dot, "colors": L["colors"]}
+            caption = [f"Locator map: {params['sources']['basemap']['citation']}"]
     credits = [f"Land: {params['sources']['dem']['citation']}"]
     if layer:
         what, product = {"coastal_zones": ("Land cover / land use", "Copernicus Coastal Zones 2018"),
@@ -416,24 +446,36 @@ def main() -> None:
                                       legend=legend, style=page_style)
         if callouts and not args.no_overlay:                   # once the head of the page is there: the labels stay under it
             stand(items, page.px(float(page_style.get("callouts_top_px", 400))), head)
-    elif paper.get("legend", True):                            # the keys under the drawing, from its left edge
-        x0, _, x1, y1 = page.extent()
-        before, room, bar, y = page.state(), page.w - page.px(30), page.px(620), y1 + page.px(250)
-        end = compose.draw_legend(page, legend, page_style, x0, y)
-        if end > x1:                                           # wider than the drawing: a shorter depth bar,
-            bar = max(bar - (end - x1), page.px(300))
-            page.undo(before)
-            end = compose.draw_legend(page, legend, page_style, x0, y, sea_bar=bar)
-        if end > room:                                         # and wider than the frame: from further left
-            page.undo(before)
-            if compose.draw_legend(page, legend, page_style, max(x0 - (end - room), page.px(30)), y, sea_bar=bar) > room + 1:
-                log("WARNING: the legend is wider than the frame: its right end is cut")
+    elif paper.get("legend", True):                            # the locator, the keys, the classes and the depth bar
+        x0, _, x1, y1 = page.extent()                          # under the drawing, from its left edge
+        need = sum(len(signs) for _, signs in legend.get("keys") or []) + len(legend.get("keys") or [0]) - 1   # the keys' rows
+        if north_sign:
+            legend["compass"] = north_sign
+        first = max(5 if north_sign else 4, need)              # the compass over the depth bar needs five rows
+        before, room, most = page.state(), page.w - page.px(30), max(first, int(paper.get("legend_max_rows", 9)))
+        for rows in range(first, most + 1):
+            bar, y = page.px(620), y1 + page.px(238 + 44 * (rows - 4))
+            end = compose.draw_legend(page, legend, page_style, x0, y, rows=rows)
+            if end > x1:                                       # wider than the drawing: a shorter depth bar,
+                bar = max(bar - (end - x1), page.px(300))
+                page.undo(before)
+                end = compose.draw_legend(page, legend, page_style, x0, y, sea_bar=bar, rows=rows)
+            if end > room:                                     # wider than the frame: from further left,
+                page.undo(before)
+                end = compose.draw_legend(page, legend, page_style, max(x0 - (end - room), page.px(30)), y, sea_bar=bar, rows=rows)
+            if end <= room + 1 or rows == most:
+                break
+            page.undo(before)                                  # and still too wide: more classes to a column
+        if end > room + 1:
+            log("WARNING: the legend is wider than the frame: its right end is cut")
+        elif rows > first:
+            log(f"the legend's classes stand {rows} to a column: with {first} the row is wider than the frame")
     page.save(out_png, out_png.with_suffix(".pdf"), title=f"{tcfg['title']} land-sea block",
               crop=float(paper.get("crop_px", 30)) if paper is not None else None)
     log(f"wrote {out_png} and .pdf")
     if paper is not None:
         log(f"for the caption: vertical exaggeration x{exag:g} on land, x{exag * sea_f:g} below sea level; "
-            f"{meta['cell_m']:g} m grid; {'; '.join(credits[:-1])}")
+            f"{meta['cell_m']:g} m grid; {'; '.join(credits[:-1] + caption)}")
 
 
 if __name__ == "__main__":

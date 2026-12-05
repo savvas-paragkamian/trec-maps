@@ -20,7 +20,9 @@ per-sample archaea table (MAG counts, 16S share), see "Europe maps" under Decisi
 
 - **TREC data never go to git**: `data/*` is ignored except `data/README.md`; no coordinates or
   sample tables in `config/` (transects are defined by site IDs, read from the xlsx at run time).
-  Publication of TREC data needs the consortium's consent.
+  Publication of TREC data needs the consortium's consent. The repository is public on GitHub
+  (`savvas-paragkamian/trec-maps`): the same holds for its issues and for this file, which name stations,
+  depths and distances but give no coordinates.
 - **Network only in `scripts/0*_get_*.py`** (through `trecmaps/fetch.py`): `--dry-run`, write
   `<file>.part` then rename, skip files that exist. `trecmaps/` never downloads anything.
 - **Conda from free channels only**: `conda-forge`, `bioconda`, `nodefaults`, strict priority,
@@ -34,6 +36,9 @@ per-sample archaea table (MAG counts, 16S share), see "Europe maps" under Decisi
 - The Europe maps stay apart from the transect workflow (the user: "make this separate from the rest
   of the workflow"): their own config, scripts and output folder, not part of `make maps` / `make all`.
   `europe.py` may use `render`, `compose`, `fetch` and `config`; nothing of the transects imports it.
+  One data file is shared since 2026-12-05: the locator map of the paper panels is drawn from the Natural
+  Earth file that `04_get_basemap.py` fetches (`paths.basemap` in `params.yml`), read by the transects' own
+  `terrain.read_countries`; no import either way, and a panel without the file is drawn without the map.
 - Do not name a data source that was not verified; the citations in `params.yml` are the ones to use.
 
 ## Layout
@@ -44,10 +49,10 @@ trecmaps/config.py                   YAML loading, --set overrides, hex colours,
 trecmaps/sites.py                    exports (pickle-cached) -> sites, land positions (shore_distance), stations (cable_out), auto transects, path points
 trecmaps/fetch.py                    the download helper (HEAD size, .part, 404 = ocean tile), the COG window reader, the JSON GET for the map service
 trecmaps/schematic.py                the sampling-concept figure (symlog distance axis, two vertical scales, tubes, cones, boats)
-trecmaps/terrain.py                  grid box (UTM auto, cell cap), tile names, DEM/WorldCover windows, WCS request, Coastal Zones polygons (cut, burnt onto the grid), land/sea merge, build_grid, the section view's cut grid, the height at a place
+trecmaps/terrain.py                  grid box (UTM auto, cell cap), tile names, DEM/WorldCover windows, WCS request, Coastal Zones polygons (cut, burnt onto the grid), land/sea merge, build_grid, the section view's cut grid, the height at a place, the countries of a panel's locator map
 trecmaps/profile.py                  polyline, sea routing of marine legs, sampling, sample/station placement, checks, the 2D figure
 trecmaps/render.py                   forge3d tiled render (from crete3d), albedo ramps, camera -> pixel projection, the water surface (and its far end)
-trecmaps/compose.py                  keyed background, vignette, Page (matplotlib in pixel space; zoom, crop), labels on leader lines, furniture, the legend row with the panel's key
+trecmaps/compose.py                  keyed background, vignette, Page (matplotlib in pixel space; zoom, crop), labels on leader lines, furniture, the legend row with the panel's key and locator map, the compass
 scripts/00..30                       thin CLIs (00-03 download); scripts/_common.py adds the repo root to sys.path, applies transect overrides, lists transects
 config/europe.yml                    the Europe maps: table columns, layers, metrics, extent, bar and spike settings
 trecmaps/europe.py                   the table -> per-site layers, Natural Earth land, the bar map (box placement, leaders), the spike grid, render and page, the layer spike map (rows on trays, vector spikes)
@@ -66,7 +71,8 @@ data/raw/naturalearth, data/derived/europe, output/europe   the Europe maps
 - **Sampling depths** of the Tara stations are drawn from `cable_out` in the event attributes (the agent's
   choice of 2026-11-02, never put to the user). The review of 2026-12-05 found that `cable_out` is not the
   depth of the samples but the cable paid out by the rosette and by the nets; the samples' own fields say
-  0-3 m. The figures' "sampled at X m" stands until the user decides what the pins show (see Status).
+  0-3 m. The figures' "sampled at X m" stands until the user decides what the pins show (see Status). The panel's
+  key names the dot "sampling depth" since 2026-12-05, the user's choice of word (see The panel's key).
   Water depth per station: the site's `bathymetry` attribute (sounder values as fallback).
 - **Grid**: first EPSG:2100 (the user's default for Greek maps; EPSG:3035 is what the R pipeline
   uses), 10 m cells, margins 2.5 km north / 1.5 km elsewhere around the path's box. Anavyssos:
@@ -431,26 +437,81 @@ data/raw/naturalearth, data/derived/europe, output/europe   the Europe maps
   labels on the block until the user says otherwise; `--set page.callouts=true camera.min_top_frac=0.32`
   turns them (without the headroom Bergen 1's two labels found no room).
 - **Paper panel** (`--paper`, `..._paper`; the user: "an additional one with minimal tex in order to include in
-  a paper figure"): the page of any view on white, without title, credits, notes, symbol key, shadow or
-  vignette; labels are "Tara" for a station, "soil transect", "shoreline sediment" and "shallow water", the axis
+  a paper figure"): the page of any view on white, without title, credits, notes, symbol key, shadow,
+  vignette or the line along the path; labels are "Tara" for a station, "soil transect", "shoreline sediment" and "shallow water", the axis
   title is "m" and its ticks bare
-  numbers; under the drawing a key, the classes and the depth bar in one row (see The panel's key); every size x `paper.zoom` (1.5: 6 to 8 pt when
-  the panel is printed 18 cm wide); cropped to the drawing (`Page.save(crop=)`), 28 x 14 cm at 300 dpi.
+  numbers; under the drawing a locator map, a key, the classes and the depth bar with a north arrow over
+  it, in one row (see The panel's key and The panel's compass, locator map and path); every size x
+  `paper.zoom` (1.5: 6 to 8 pt when the panel is printed 18 cm wide); cropped to the drawing and that row
+  (`Page.save(crop=)`). The 115 section panels are 21 to 32 cm wide and 10 to 17 cm high at 300 dpi (median 28 x 15).
   It reuses the view's render (`make paper V=section Q=final`). The exaggeration and the sources are not on
   the panel: the script prints them for the caption. What "minimal" keeps is the agent's choice.
 - **The panel's key** (2026-12-05, the user: "add in the legend : the name of the site, and the sample names.
-  Replace the TE_# iwth Tara"). Read as the paper panel, whose legend had only the classes and the depth bar
-  and whose station label was the bare alias (`TE_067`). Now the station's label on the drawing is "Tara", and
-  the row under the drawing starts with a key: the site's name and ID in bold ("St abbs LSI 1 (018-01)",
-  the transect's `title` and `land_site`), under it the signs of the samples marked in the block with their
-  names: soil, shoreline sediment, shallow water, and the pin as "Tara station TE_067" ("Tara stations
-  TE_176, TE_177"), so the station's ID is still on the panel. Only what is drawn is listed (no shallow
-  water at Calabria 3, no station in the 17 blocks without one). `compose.draw_legend` draws the key from
-  `legend["key"]`; the page of a view is unchanged (it has its symbol key at the top right).
-  - The row can be wider than the drawing the panel is cropped to: the depth bar then shrinks (to no less
-    than 300 px of the 620), and a row still wider than the frame starts further left (`Page.state` /
-    `Page.undo` take a drawn row off again; Anavyssos: two stations and twelve classes with long names).
-  - The reading, the wording ("soil", "Tara station") and keeping the ID in the key are the agent's.
+  Replace the TE_# iwth Tara", then, asking "what the square means?" and offered the three marks in the key,
+  "yes add it to the key for all panels", then "add also the name of the country below the lsi name. change
+  cast depth."). Read as the paper panel, whose legend had only the classes and the
+  depth bar and whose station label was the bare alias (`TE_067`). Now the station's label on the drawing is
+  "Tara", and the row under the drawing has a key in one column: the site's name and ID in bold ("St abbs
+  LSI 1 (018-01)", the transect's `title` and `land_site`), under it in grey the country (the export's
+  `Event country` of the land site, `sites.load_sites`; `legend["key_sub"]`, a line between the title and the
+  first row), then the signs of the samples marked in the block
+  (soil, shoreline sediment, shallow water), then, on a row of its own, "Tara station TE_067" ("Tara stations
+  TE_176, TE_177") in bold over the three marks of the pin: the ring "sea surface", the dot "sampling depth", the
+  square "sea floor". So the station's ID is still on the panel. Only what is drawn is listed: no shallow
+  water at Calabria 3, no "sampling depth" where the station has no `cable_out` (Helsingor 2), no station key in
+  the 17 blocks without one. `compose.draw_legend` draws it from `legend["keys"]`; the page of a view is
+  unchanged (its symbol key at the top right says "Tara station: sea level, sampling depth, sea floor").
+  - The dot's name: first "cast depth", the agent's word, because the dot is the event's `cable_out` (see
+    Sampling depths), and reported to the user as such with "sampling depth" as the other wording. The user:
+    "change cast depth". Read as: take the other wording, the page's. The reading is the agent's; what the
+    dot shows has not changed.
+  - The legend is as many rows high as the key (seven with a station and a cast), five at least where the
+    compass stands in it (four without one), the classes stand that many to a column, the locator map is
+    that high. A row wider than the drawing the panel is
+    cropped to gets a shorter depth bar (no less than 300 px of the 620), one wider than the frame starts
+    further left, then stands its classes more to a column, up to `paper.legend_max_rows` (`Page.state` /
+    `Page.undo` take a drawn row off again).
+  - Tried first and dropped: the two keys side by side in the four rows of before. With the locator map the row
+    was 3 640 px, wider than the drawing (3 130 px at St Abbs), so the panel grew sideways and the block
+    printed smaller.
+  - The readings, the wording ("soil", "Tara station") and keeping the ID in the key are the agent's.
+- **The panel's compass, locator map and path** (2026-12-05, the user: "also remove the red line of the
+  transects. add a compass sign and a small europe map with a red dot. check the ../trec-coastal-microbiome
+  for that"). Read as the paper panels; the pages keep the path's line (`page.draw_path`) and get neither
+  compass nor map. The readings are the agent's.
+  - Path: `paper.draw_path: false`. The triangles mark the land transect.
+  - Compass (`paper.compass`, `compose.draw_compass`): the north arrow of `R/maps.R` in the R repository (a
+    two-tone arrowhead, the west half dark, a bold "N" beyond the tip) in a ring of 44 reference pixels, the
+    same shape on every panel, turned to where north lies for the viewer: straight up is the way the view
+    looks, so the arrow stands off the vertical by the view's bearing (St Abbs, looking towards 351 degrees:
+    9 degrees right of up; Schinias, towards 67: 67 degrees left of up). North is true north at the shoreline
+    position (not grid north of the UTM zone): ground steps east and north at the middle of the block go
+    through the camera and their horizontal parts on the page give the angle. The sign keeps to a square
+    of 172 reference pixels, whatever its bearing.
+    - Its place (2026-12-05, the user: "the compass it taking valuable space. can you move it somewhere else
+      to have a more compact figure and legend to minimise white space"): in the legend row, centred over the
+      depth bar (`legend["compass"]`, drawn by `draw_legend`). The bar stands at the foot of the row and the
+      room over its title was empty: 180 reference pixels in a row of five, 268 in one of seven. Hence five
+      rows at least (the 17 panels without a station had four). The sign is centred 8 pixels higher than
+      that room, into the gap over the row: centred in it and pointing down, its "N" stood 15 px over the
+      bar's title in a row of five (Rostock 1, Klaipeda 1). The row also starts 26 reference pixels under
+      the drawing, not 38. Until then the sign had a square of its own under the block, left of the scale
+      bar, and the legend stood under that square: a band of about 100 reference pixels across the panel for
+      one sign. The panels are 1.4 cm lower for it at 300 dpi (a median height of 14.6 cm, from 16.0: St Abbs
+      16.2 from 17.7, Bergen 2 17.0 from 18.4; without a station 0.9 cm, Schinias 13.7 from 14.6). Where the
+      sign went, the fifth row and the smaller gap are the agent's choices. Without the legend row
+      (`paper.legend: false`) there is no compass.
+    - The first version lay on the ground of the tilted view (a circle on the ground, an ellipse on the page,
+      the arrow drawn through the camera): at 18 degrees the ground is seen at 31%, so an arrow pointing into
+      the scene was squat and one pointing sideways long and thin. The user: "the compass is changing shape
+      all the time". Read as: one shape, only turned. The reading and the ring are the agent's.
+  - Locator map (`paper.locator`, `compose.draw_locator`, `terrain.read_countries`): Europe in EPSG:3035
+    from Ireland to the Aegean and from Gibraltar to the Arctic Circle (a tighter frame than the Europe
+    maps', all 114 sites inside), in the colours of the R repository's `locator_map` (sea, land, the site's
+    country darker, the site a red dot with a white rim), at the left end of the legend row, as high as the
+    legend. The country of the site is the polygon nearest the dot. Natural Earth 5.1.2, 1:50m, the file of
+    the Europe maps (`paths.basemap`, `sources.basemap.citation`); the script adds it to the sources it
+    prints for the caption. The R locator shows one country with its neighbours; the user asked for Europe.
 - **The land team's steps in the block** (2026-12-05, the user on the St Abbs panel: "where is shore line and
   shallow water ?"). Until then the block had one kind of triangle for the four land positions under one label,
   "soil transect" (its leader ended on the sediment position at St Abbs), and the water the land team sampled
@@ -605,6 +666,11 @@ data/raw/naturalearth, data/derived/europe, output/europe   the Europe maps
   evening of 2026-12-05 (five tries over an hour). A transect whose grid box grows cannot be built while
   it is down: `03_get_coastal_zones.py` stops, the old file and grid stay. Helsingor 2's DEM, bathymetry and
   WorldCover windows were fetched for a wider box that evening and are larger than its grid needs.
+- A direction on the ground has no single direction on the page of a perspective view: lines into the scene
+  lean towards the middle of the frame. The compass first took its ground steps at the shoreline position:
+  at St Abbs (land on the left) north leaned some 20 degrees more to the right than at the middle, at
+  Anavyssos (land on the right) to the left. It takes them at the middle of the block, where "into the
+  scene" is straight up.
 - `--set` is applied after `section.overrides`, so `--set camera.elevation_deg=25` works in the section view;
   `side_overrides` still come after `--set`.
 
@@ -617,6 +683,7 @@ python scripts/10_build_grid.py --force      # prints z range, land fraction, st
 python scripts/20_profile_2d.py              # "leg ... routed through N waypoints", "marine legs stay at sea", station depth checks
 python scripts/30_render_3d.py               # "median rendered/projected = 1.000x" and "path: 100% visible"
 python scripts/30_render_3d.py --transect st_abbs_lsi_1 --view section   # "section through shoreline and TE_067: front 5.15 km, 2.32 km deep, 20% land, line turned 2.0 deg about TE_067 (500 m in front of the land points)", no WARNING
+make paper T=st_abbs_lsi_1 V=section Q=final # the panel from its saved render: no "is missing" line (the locator's basemap), no WARNING; "for the caption: ... Locator map: Natural Earth 5.1.2 (public domain)"
 make sections Q=final J=4                    # the section view and its paper panel of every transect, four at a time: 115 "done", "failed:" empty, 16 min; logs in output/logs, no WARNING in them (TS="a b" for some)
 make all Q=preview                           # every transect, about 40 min; failures land in output/failed.txt
 make europe Q=final                          # "116 bars in 43 areas", "names on 16 areas", "474 spikes ... in 43 areas", no "no free spot" WARNING; 90 s (Q=print: 6 min, Q=web: 30 s)
@@ -651,7 +718,9 @@ make europe Q=final                          # "116 bars in 43 areas", "names on
     depth better where the events are: over 300 m apart (44 entries) a median of 1.8 m off against 4.0 m.
     It explains the depth notes (recorded / grid at the site position / grid at the rosette): TE_178
     22 / 76 / 18 m, TE_146 20 / 90 / 15, TE_015 12 / 24 / 12, TE_133 44 / 21 / 40, TE_144 148 / 99 / 142 (its
-    cast "in the ground"), and Sylt 2's TE_017 on land (19 / +2 / 19). By the events' places the auto rule
+    cast "in the ground"), and Sylt 2's TE_017 on land (19 / +2 / 19; the user asked about it on 2026-12-05, see the log: its site
+    position is on the island, heath in every layer, its rosette went down 2.78 km east of it in 19.5 m of the
+    grid; told so, not moved; issue #1 on GitHub holds the finding and the steps of a fix). By the events' places the auto rule
     takes TE_002 (1.4 km) for Roscoff 1 instead of TE_003 (8.6 km) and TE_127 as Pisa 1's second station.
     Moving the stations moves paths and grids (three event places lie outside their grid: TE_073, TE_128,
     TE_159) and every figure of those transects.
@@ -685,8 +754,9 @@ make europe Q=final                          # "116 bars in 43 areas", "names on
 - Section view of every transect (2026-12-05, see the log; rendered twice that day): all 115 have
   `<id>_block_final_section` and `_section_paper` (PNG + PDF) in `output/<id>/`, from the second
   `make sections Q=final J=4` (`output/batch_sections_final_2026-12-05b.log`: none failed, no WARNING in
-  `output/logs/section_final_*.log`), the cut 500 m in front of the station; the panels were composed once
-  more with their key (`output/recompose_sections_paper_2026-12-05.log`). Fronts of 1.58 to 22.4 km (median
+  `output/logs/section_final_*.log`), the cut 500 m in front of the station; the panels were composed four times
+  more from the saved renders, last with the compass in the legend row
+  (`output/recompose_sections_paper_2026-12-05d.log`: 115 done, no WARNING). Fronts of 1.58 to 22.4 km (median
   4.2); the cut is turned 0 to 9.4 degrees (median 0.7). In all 115 the nearest land point is 500 m behind
   the cut (Anavyssos 521 m) and the station 500 m (Helsingor 2: 250 m). Every page was looked at on contact
   sheets (800 px a figure), St Abbs 1, Bergen 1 and 2, Kotor 1, Helsingor 2, Anavyssos and its nearshore zoom
@@ -701,8 +771,10 @@ make europe Q=final                          # "116 bars in 43 areas", "names on
       Galway 4, Sopot 1, Faro 3, Roscoff 1, Villefranche 1, Lorient 1, St Andrews 1, Naples 1, Thoriko.
       Anavyssos has its nearshore zoom for that (an explicit entry: one station, small margins, 5 m cells);
       the others have nothing of the kind.
-    - A station on the grid's land stands on the land of the block: Sylt 2 (TE_017: 19 m recorded, 2 m in
-      EMODnet) and Roscoff 3 (TE_004), both in the list of marine legs over land below. Blocks that are
+    - A station on the grid's land stands on the land of the block: Sylt 2's TE_017, the only one of the 98
+      (19 m recorded; at its site position the DEM has 2 m, WorldCover grassland, Coastal Zones heathland and
+      moorland). Roscoff 3's TE_004 stands in 2.5 m of water of a flat's sand colour. Both transects are in
+      the list of marine legs over land below. Blocks that are
       mostly land (over 75%): Rostock 1 (88), Sylt 2 (80), Ferrol 1 (80), Bilbao 2 (79). 10% land or less:
       Oostende 2 and Texel 1 (5), St Abbs 2 and Mallorca 3 (9), St Andrews 2 (10).
     - Seas that are one sand colour (the floor near 0 m, see the flats below): Texel 2, Sylt 1, Klaipeda 1,
@@ -720,11 +792,20 @@ make europe Q=final                          # "116 bars in 43 areas", "names on
       the recorded place).
     - Kotor 1 keeps `target_shift_north_frac: 0.4` from the first batch (its label then found no room under
       the symbol key); not tried without it on the new cut, where the page is in order.
-- The panels, looked at on sheets (1 060 px a figure; Anavyssos, Oostende 1, St Abbs 1 and Bergen 1 larger):
-    every key lists what its block marks (no shallow water at Baie de Veys 2, Cadiz 1, Lorient 3 and
-    Calabria 3, no sediment at Rostock 1 and Southampton 2, no station in 17), no row is cut, the depth
-    bar is shorter where the row is wide. Seen, left: over Bergen 1's narrow fjord "shallow water" and
-    "Tara" stand side by side; in Anavyssos' the "Tara" of TE_176 stands next to the land team's labels.
+  - The panels, looked at on sheets (1 060 px a figure; St Abbs 1, Anavyssos and its nearshore zoom, Schinias,
+    Helsingor 2, Naples 1, Bergen 1 and 2, Southampton 1 and Kotor 1 larger): every key lists what its block
+    marks (no shallow water at Baie de Veys 2, Cadiz 1, Lorient 3 and Calabria 3, no sediment at Rostock 1
+    and Southampton 2; the station's key in 98 panels, with "sampling depth" in 79 of them, none in the 17
+    without a station), no row is cut, the compass stands over the depth bar, clear of its title and of the scale bar above
+    the row, and the locator shades the country the export gives for the site, at all 114 sites. No legend needs more rows than its key and the compass ask for (Southampton 1 stood its classes five to a column before; five is now the least). Seen, left:
+    - In 26 panels a cast of 0 m (a `cable_out` of 0: a net towed at the surface, see the review) is drawn on
+      the pin's ring, so the pin shows a dot at the surface where the key shows a ring; in four of them
+      (Roscoff 2 and 3, Aarhus 3, Faro 1) it is the only cast. A cast under the floor (La Tremblade 2,
+      Calabria 2) is a dot below the square. Both wait for the decision on what the pin shows.
+    - The locator is as high as the legend: 5.2 cm at 300 dpi beside a station's key, 4.1 cm in the 17
+      panels without one.
+    - Over Bergen 1's narrow fjord "shallow water" and "Tara" stand side by side; in Anavyssos' the "Tara" of
+      TE_176 stands next to the land team's labels.
   - Not decided: a nearshore block for the long cuts; `through` for the two-station transects; whether
     the 2 km offshore end is the right pivot for the station-less ones.
   - Whether the front and side views get their labels off the block too (`page.callouts`), and whether all
@@ -744,9 +825,10 @@ make europe Q=final                          # "116 bars in 43 areas", "names on
     its key (Schinias; the panel's key does not); Anavyssos' soil label stands some 180 px left of its
     positions on a slanted leader; in the nearshore block TE_176's three pin markers touch (3.5 m in 9 m of
     water); Bergen's four soil markers overlap.
-  - The user committed the first batch's changes on 2026-12-05 (650b591). Not committed: the review's fix,
-    the station's 500 m and the panel's key (`AGENTS.md`, `README.md`, `config/params.yml`,
-    `config/transects.yml`, `scripts/30_render_3d.py`, `trecmaps/compose.py`, `trecmaps/terrain.py`).
+  - The user committed the first batch's changes on 2026-12-05 (650b591). The review's fix, the
+    station's 500 m and the panel's key followed that evening (8a6f058). Not committed: the pin's marks in
+    the key, the country, the compass, the locator map and the path's line off (`AGENTS.md`, `Makefile`, `README.md`,
+    `config/params.yml`, `scripts/30_render_3d.py`, `trecmaps/compose.py`, `trecmaps/terrain.py`).
 - Europe maps, review of 2026-12-03 (see the log): the arithmetic and the drawing are right; open in the
   table itself, not fixed:
   - `Site name` is a grouping name, not a place (the user, 2026-12-03: "dont worry about the name and the
@@ -1348,3 +1430,74 @@ no WARNING. The pages (with title and credits) are unchanged: their labels still
 
 On the way: Anavyssos' row (two stations, twelve classes) ran off the frame, its depth bar cut at "150";
 hence the shrinking bar and the start further left.
+
+### 2026-12-05 — the pin's marks in the key, no path line, a compass, a locator map
+
+Requests: "what the square means?" (answered: the sea floor under the station; the ring is the sea surface,
+the dot the cast's `cable_out`; the panel's key did not say so), then "yes add it to the key for all panels.
+also remove the red line of the transects. add a compass sign and a small europe map with a red dot. check the
+../trec-coastal-microbiome for that"
+
+Read as four changes to the paper panels (see The panel's key and The panel's compass, locator map and path
+under Decisions); the pages are as they were. From the R repository: the north arrow's shape and the
+locator's colours and red dot (`R/maps.R`, `R/palettes.R`); its locator shows the site's country, here it is
+Europe, as asked.
+
+Done: `compose.draw_locator`, `draw_compass`, the marks in `draw_symbol`, the stacked keys and `rows` in
+`draw_legend`; `terrain.read_countries`; the compass, the locator, `draw_path` and the fitting of the row in
+`30_render_3d.py`; `paths.basemap`, `sources.basemap`, `page.draw_path` and `paper.draw_path`, `compass`,
+`locator`, `legend_max_rows` in `params.yml`; README, the Makefile's comment. All 115 panels composed again
+from their saved renders, four at a time (`output/recompose_sections_paper_2026-12-05b.log`). The section
+page of St Abbs, composed again with the new code, is the file of before, byte for byte.
+
+On the way: the two keys side by side made the row wider than the drawing (dropped for one column); the
+compass measured at the shoreline position leaned with the perspective (see Gotchas).
+
+### 2026-12-05 — the country in the key, "sampling depth", a compass of one shape, TE_017 on land
+
+Request: "add also the name of the country below the lsi name. change cast depth. the compass is changing shape
+all the time. also why the tara is on land at 005-02_sylt_block_final_section_paper ? is it data error?"
+
+Readings, the agent's: the country as a line under the site's name in the panel's key; "change cast depth" as
+"take the other wording" ("sampling depth", offered in the report before); the compass as one shape that only
+turns (see The panel's compass, locator map and path under Decisions).
+
+Done: `legend["key_sub"]` in `compose.draw_legend`, `compose.draw_compass` written again, the country, the
+word and the compass's place in `30_render_3d.py`, `paper.compass` in `params.yml`, README. All 115 panels
+composed again from their saved renders, four at a time (`output/recompose_sections_paper_2026-12-05c.log`).
+
+The question, answered from the export and the grid, nothing changed: yes, a data error, in the export and
+not in the drawing. The site position of TE_017 ("Sylt North") is on the island (DEM 2 m, WorldCover
+grassland, Coastal Zones heathland and moorland). The station's rosette cast is recorded 2.78 km east of it,
+in the channel off List, where the grid is 19.5 m deep and the station's recorded depth is 19 m; its net
+events start within 400 m of the rosette, bar those at a position rounded to two decimals, 9.6 km west. It
+is the only station of the 98 panels on a land cell of its grid. Drawing it where the rosette went down
+means a rule for it (no coordinates in `config/`), a new path and grid for Sylt 2 and all its figures
+again: offered to the user, not done. (No coordinates here: this file is in git.)
+
+### 2026-12-05 — an issue for Sylt 2
+
+Request: "make an issue for the sylt."
+
+Done: issue #1 of the repository on GitHub, "Sylt 2 (005-02): Tara station TE_017 is drawn on land", labelled
+`bug`: what is seen, the cause (the export's site coordinates; the events' places), the proposed fix as a
+list of steps. The repository is public, so the issue gives distances and depths and no coordinates. The
+title, the label and the list are the agent's. Nothing else changed.
+
+### 2026-12-05 — the compass into the legend row
+
+Request: "the compass it taking valuable space. can you move it somewhere else to have a more compact figure and
+legend to minimise white space"
+
+Read as: the paper panels; the square the compass had under the block pushed the legend down, so the sign
+goes where the panel is empty anyway and the legend moves up. The reading and the place are the agent's (see
+The panel's compass, locator map and path under Decisions).
+
+Done: `compose.draw_compass` takes its centre, `draw_legend` draws `legend["compass"]` over the depth bar;
+in `30_render_3d.py` the sign's vectors go into the legend, the legend has five rows at least with it and
+starts 26 reference pixels under the drawing; the comment in `params.yml`, README. All 115 panels composed
+again from their saved renders, four at a time (`output/recompose_sections_paper_2026-12-05d.log`). The panels
+are 1.4 cm lower for it at 300 dpi (a median height of 14.6 cm, from 16.0: St Abbs 16.2 from 17.7, Bergen 2 17.0
+from 18.4; without a station 0.9 cm, Schinias 13.7 from 14.6).
+
+Not changed: the scale bar's band under the block (the bar is drawn on the pages too), the pages themselves.

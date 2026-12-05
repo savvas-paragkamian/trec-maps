@@ -54,7 +54,7 @@ sections:                                                  # the section view an
 	    $(PY) scripts/30_render_3d.py --transect $$0 --quality $(Q) --view section --recompose --paper; } \
 	  > output/logs/section_$(Q)_$$0.log 2>&1 && echo "done $$0" || { echo "FAILED $$0"; echo $$0 >> output/failed_sections.txt; }'
 	@echo "failed: $$(cat output/failed_sections.txt | tr '\n' ' ')"
-basemap:                                                   # Natural Earth countries for the Europe maps (once)
+basemap:                                                   # Natural Earth countries for the Europe maps and the paper panels' locator (once)
 	$(PY) scripts/04_get_basemap.py
 europe: basemap                                            # the archaea table on Europe: stacked bars per site, spike maps, layer spike maps
 	$(PY) scripts/40_europe_maps.py --quality $(Q)
