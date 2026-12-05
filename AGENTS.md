@@ -44,10 +44,10 @@ trecmaps/config.py                   YAML loading, --set overrides, hex colours,
 trecmaps/sites.py                    exports (pickle-cached) -> sites, land positions (shore_distance), stations (cable_out), auto transects, path points
 trecmaps/fetch.py                    the download helper (HEAD size, .part, 404 = ocean tile), the COG window reader, the JSON GET for the map service
 trecmaps/schematic.py                the sampling-concept figure (symlog distance axis, two vertical scales, tubes, cones, boats)
-trecmaps/terrain.py                  grid box (UTM auto, cell cap), tile names, DEM/WorldCover windows, WCS request, Coastal Zones polygons (cut, burnt onto the grid), land/sea merge, build_grid
+trecmaps/terrain.py                  grid box (UTM auto, cell cap), tile names, DEM/WorldCover windows, WCS request, Coastal Zones polygons (cut, burnt onto the grid), land/sea merge, build_grid, the section view's cut grid
 trecmaps/profile.py                  polyline, sea routing of marine legs, sampling, sample/station placement, checks, the 2D figure
-trecmaps/render.py                   forge3d tiled render (from crete3d), albedo ramps, camera -> pixel projection
-trecmaps/compose.py                  keyed background, vignette, Page (matplotlib in pixel space), furniture
+trecmaps/render.py                   forge3d tiled render (from crete3d), albedo ramps, camera -> pixel projection, the water surface (and its far end)
+trecmaps/compose.py                  keyed background, vignette, Page (matplotlib in pixel space; zoom, crop), labels on leader lines, furniture
 scripts/00..30                       thin CLIs (00-03 download); scripts/_common.py adds the repo root to sys.path, applies transect overrides, lists transects
 config/europe.yml                    the Europe maps: table columns, layers, metrics, extent, bar and spike settings
 trecmaps/europe.py                   the table -> per-site layers, Natural Earth land, the bar map (box placement, leaders), the spike grid, render and page, the layer spike map (rows on trays, vector spikes)
@@ -291,7 +291,8 @@ data/raw/naturalearth, data/derived/europe, output/europe   the Europe maps
     with the sediment (logged at each run); the agent's choice, not the user's.
   - `archaea_singlem` (the user, the same day: "add the SingleM relative abundance maps too"): the column
     `Archaea SingleM Relative Abundance`, the mean per layer like `archaea_16s`. It is the archaeal share of
-    archaea + bacteria (the two SingleM columns add up to 100 in every row, checked); 23 samples have none.
+    archaea + bacteria (the two SingleM columns add up to 100 in every row, checked); 23 samples had none on
+    2026-11-30, one (TE_035, `Size` S20-S) in the table of 2026-12-03.
   - Metrics: `mag_count` sums a layer's samples (as the sheet's own table does: the soil sums agree for all
     114 sites, bar Helsingor 2's soil 3: 12 there, 18 here with the pooled fourth position), `archaea_16s` takes the mean. The bar stacks the layers; the spike is the sum of the layers for
     a sum and the mean of the layers for a mean (a sum of percentages is not a percentage). Both choices are
@@ -339,6 +340,98 @@ data/raw/naturalearth, data/derived/europe, output/europe   the Europe maps
   - Basemap: Natural Earth 5.1.2 countries, 1:50m, as GeoJSON from the project's GitHub repository at the tag
     `v5.1.2` (verified 2026-11-30, 2.9 MiB); no shapefile reader in the environment. Greenland is left out
     (`basemap.exclude`): its coast only touched the north-west corner as specks.
+
+- **Section view** (`--view section`, `block_<quality>_section`; 2026-12-04, the user: "better angles to view
+  also the land sampling and see also inside the see the sampling point of tara oceans"). The front and side
+  views keep the whole plate, so the path lies 1.5 km or more behind the front wall: a station's pin floats on
+  the surface and its cast is a dot drawn over the sea, the soil positions are specks far back. Here the block
+  is cut along the line through the land transect's shoreline position and the nearest station
+  (`render.section.through: auto`; without a station the end of the path; Anavyssos: `[TE_177, TE_176]`, the
+  shoreline lies 20 m off that line), turned about the station until the land team's positions stand 500 m
+  into the block (see Room in front of the points), and seen at right angles to the cut: the pin hangs in the
+  water of the cut, the sampling depth above the sea floor.
+  - `terrain.section_grid` resamples the transect's grid onto a rectangle whose last row is the cut (heights
+    bilinear, land mask and classes nearest), so the cut is a grid edge and everything downstream is the
+    ordinary plate seen from its "south": rim, walls, water column, sea-level line, axis. Its `meta["axes"]`
+    says where columns and rows run on the map; `render.grid_to_world` reads it. The camera azimuth is 180 in
+    that frame; the log gives the true bearing of the view.
+  - Room in front of the points (2026-12-05, the user: "give 50m slack in front of the points, they are on the
+    edge", then, shown St Abbs with 150 m, "do the same for all", then "instead of 150m , go back 500 meters"):
+    the cut passes `station_clearance_m` (30) in front of the station, so its pin hangs in the cut face, and
+    is turned about the station by the least angle that leaves `clearance_m` (500) of ground in front of
+    every land position and the shallow water samples: St Abbs 8.8 degrees, the nearshore zoom 22.7, Bergen 1
+    51.8 (its station is 0.6 km from the shore: the view is no longer across the fjord but along it to the
+    north-west, the far shore a sliver at the right edge). `section_grid(pivots=)`: of two stations on the
+    line (Anavyssos) the cut turns about the one that asks for the smaller turn (TE_177, 2.8 degrees; TE_176
+    then stands 539 m behind the cut, a dot on the surface of its 9 m bay). Until 500 m such a line was not
+    turned but moved, both stations with it (129 m at 150 m of room); at 500 m TE_177's cast at 115 m would
+    have read about 90 m against the axis. Where no turn gives the room (a station nearer to a land point
+    than `clearance_m` less `station_clearance_m`) the cut is moved instead, the station with it. The page's
+    footnote states both distances as they came out. The block is also at least `clearance_m` deeper than
+    its inland-most point. History: one clearance of 30 m for all points (Bergen 1's water samples stood
+    23 m from the edge), then 50 m (9 px at St Abbs: the camera at 18 degrees shows ground depth at 31%),
+    then 150 m (27 px, against triangles of 16 px, 24 in the paper panel), now 500 m, the user's figure.
+    The front runs `margin_frac`
+    (0.15) of the line's length beyond either end, at least `margin_min_m` (400), and the block is
+    `depth_frac` (0.45) of the front deep, shrunk to fit the grid by the largest area (an end on the grid's
+    edge leaves no depth behind it: Anavyssos came out 6 cells deep at first). `side: auto` keeps the left of
+    a -> b (land on the viewer's left, as in the profile) unless that side has under 8% land.
+  - `section.overrides`: camera elevation 18, `min_top_frac` 0.30 (room for the labels), the height cap as
+    0.18 of the front's length (the cap of the plates is on the shorter side). Bergen 1 gets
+    `margin_m: [500, 1400]` so the cut reaches the fjord's far shore, and `overrides: {block: {axis:
+    {step_land_m: 50}}}` for this view: the land of its section block tops out at 69 m, no tick at 100.
+  - Only the land transect of the path is drawn (its marine legs run in front of the cut or along it); a
+    station outside the block is not drawn and is logged; a scale bar runs along the foot of the cut (a
+    length is true along the cut only).
+  - Tried first and dropped: carving the block out of the unrotated plate (heights ramped to the base outside
+    a footprint). A cut that is not along the grid came out as a sawtooth wall, 77 teeth on St Abbs' 5 km.
+- **Labels off the block** (`render.page.callouts`, on in the section view and in every paper panel; the user:
+  "move the labels and text out of the colors"): `Page.callouts` stands the station and soil labels on the
+  page above the block, over their points, pushed apart where they would touch, as low as the block under
+  them allows, each on a leader line cased in white where it crosses the render. A label that finds no room
+  under `callouts_top_px` covers the block and is logged as a WARNING. The front and side views keep their
+  labels on the block until the user says otherwise; `--set page.callouts=true camera.min_top_frac=0.32`
+  turns them (without the headroom Bergen 1's two labels found no room).
+- **Paper panel** (`--paper`, `..._paper`; the user: "an additional one with minimal tex in order to include in
+  a paper figure"): the page of any view on white, without title, credits, notes, symbol key, shadow or
+  vignette; labels are the station alias, "soil transect", "shoreline sediment" and "shallow water", the axis
+  title is "m" and its ticks bare
+  numbers; the classes and the depth bar under the drawing; every size x `paper.zoom` (1.5: 6 to 8 pt when
+  the panel is printed 18 cm wide); cropped to the drawing (`Page.save(crop=)`), 28 x 14 cm at 300 dpi.
+  It reuses the view's render (`make paper V=section Q=final`). The exaggeration and the sources are not on
+  the panel: the script prints them for the caption. What "minimal" keeps is the agent's choice.
+- **The land team's steps in the block** (2026-12-05, the user on the St Abbs panel: "where is shore line and
+  shallow water ?"). Until then the block had one kind of triangle for the four land positions under one label,
+  "soil transect" (its leader ended on the sediment position at St Abbs), and the water the land team sampled
+  at the shoreline was drawn in the schematic only. Now three triangles: soil (`page.sample`), the shoreline
+  sediment (`page.sediment`, `medium == sediment`: one position in 112 transects, none at Rostock 1 and
+  Southampton 2, two at Tallinn 1) and the shallow water (`page.shore_water`; `sites.load_shoreline_water`,
+  0-3 m, about 60 samples per site), on the sea surface at its recorded place. "Shallow water" is the user's
+  word for what the schematic calls shoreline water. The water marker is placed on the page
+  (`render.marker_on_water`, 2026-12-05, the user on the nearshore panel: "swallow water in on land"): on
+  the sea cell nearest the recorded place around which a square of 1.5 x the triangle shows open water only
+  (pixels whose ray meets the sea surface more than the shoreline ring + 2 cells from the land), within
+  `render.shore_water_search_m` (200); else on the nearest sea cell. The first rule, the nearest sea cell
+  (5 to 14 m from the record), put the point on the water and the triangle on the land: at 18 degrees a
+  24 px triangle is 50 m of ground tall, and the first sea cells carry the pale shoreline ring. The marker
+  now stands 51 to 59 m from the recorded place in the St Abbs and nearshore panels and 146 m in Bergen 1's
+  (10 m cells; figures of the 500 m cuts). The open water is tested where the ray meets the surface, not at
+  the floor the pixel shows: under a steep shore that faces the viewer every ray through the water ends on
+  the slope next to the land, and Bergen 1's marker fell back onto its sediment triangle. It is a sign for "the shallow water by this transect", not a surveyed point. In
+  the long Anavyssos cut the triangle is wider than the water in front of the shore, so it falls back. The
+  page and the paper panel of one view can place it some metres apart (their triangles differ in size).
+  With callouts each step has its label (paper: "soil transect", "shoreline
+  sediment", "shallow water"); on the block (front and side views) the one label is the soil transect, which
+  now counts the soil positions only, and the symbol key names the other two.
+  The water itself is not to be seen in a cut: the floor is 0.5 m deep for the first cells off the shore, a
+  pixel or two at any of these scales. Shallow water is the sand colour of the top face.
+- **The sea up to the block's far faces** (`render.far_water`, `water.fill_far`): a ray through the water that
+  leaves the block before it meets the floor is a miss in the render, so the sea surface of every block
+  stopped short of its far edge by the floor's depth x the exaggeration / tan(elevation): a quarter of St Abbs'
+  side view, and it would have been half of the section block's sea. Those pixels now take the depth of a
+  floor going on at the depth it has where the ray leaves, and the median colour of the floor seen through the
+  water. This changes the front and side views too when they are rendered or recomposed (the top face becomes
+  the whole parallelogram); the figures of 2026-11-20 were not redone.
 
 ## Gotchas
 
@@ -426,6 +519,21 @@ data/raw/naturalearth, data/derived/europe, output/europe   the Europe maps
   said nothing. Write the commands out, or loop over one word.
 - Dropbox: `PYTHONDONTWRITEBYTECODE=1` in the Makefile, `*conflicted copy*` ignored, no venv here.
 - Timings (M1 Max): preview 1600x900 x 6 frames about 1 s; final 3840x2160 x 64 frames about 12 s (plus a few seconds for the page).
+- `far_water` needs two outlines: the water ends at the top of the walls (the centres of the rim's first ring),
+  but a far wall seen from inside shows its rim from the centres of the outermost data cells on (the cut
+  colour bleeds that far with bilinear albedo). With one outline either a one-pixel brown line ran through
+  the water along the far edge, or the water stopped 1.5 cells short of the wall. A ray under the block's
+  base is a miss too: without the test against the base the mask took a quarter of the frame.
+- Pinholes: a few rays of every render slip through the block and come back as misses of one pixel in the
+  middle of it (3 to 59 pixels in the twelve final renders counted, front, side and section alike).
+  `compose.key_background` keys a miss to the page and grows it by a pixel, so each was a five-pixel cross in
+  the page colour: pale on the cream page, white on a paper panel (the user saw them in the dark water of
+  Bergen 1's cut). `render.fill_pinholes` gives a group of up to four misses the median colour, depth and wall
+  mark of the hits round it, after the render or the cache is read; the cache stays raw.
+- A long credit line ran into a long title ("Anavyssos, the land-sea interface", in the figures since
+  2026-11-20): `draw_furniture` now puts such a line's last sentence (the doi) on a line of its own.
+- `--set` is applied after `section.overrides`, so `--set camera.elevation_deg=25` works in the section view;
+  `side_overrides` still come after `--set`.
 
 ## Verify
 
@@ -435,13 +543,53 @@ make list                                    # 115 transects (6 explicit + 109 g
 python scripts/10_build_grid.py --force      # prints z range, land fraction, station depths vs recorded
 python scripts/20_profile_2d.py              # "leg ... routed through N waypoints", "marine legs stay at sea", station depth checks
 python scripts/30_render_3d.py               # "median rendered/projected = 1.000x" and "path: 100% visible"
+python scripts/30_render_3d.py --transect st_abbs_lsi_1 --view section   # "section through shoreline and TE_067: front 5.13 km, 2.31 km deep, 22% land, line turned 8.8 deg about TE_067 (500 m in front of the land points)", no WARNING
 make all Q=preview                           # every transect, about 40 min; failures land in output/failed.txt
 make europe Q=final                          # "116 bars in 43 areas", "names on 16 areas", "474 spikes ... in 43 areas", no "no free spot" WARNING; 90 s (Q=print: 6 min, Q=web: 30 s)
 ```
 
-## Status and next steps (2026-11-30)
+## Status and next steps (2026-12-05)
 
-- Europe maps (2026-11-30): 24 figures in `output/europe/`, eight for each of `mag_count`, `archaea_16s` and
+- Section view, labels off the block, paper panel (2026-12-04, see the log): done for the three blocks
+  proposed that day and the nearshore zoom, nothing else. `output/top3/` holds them. Open:
+  - The user has not seen them. To roll out: `make final V=section` and `make paper V=section Q=final` per
+    transect (not in `make maps` / `make all`); the other 111 transects are untested in this view. Expect
+    the land transect to be a speck where the station is far (the block is as long as that distance), a cut
+    through land where the marine leg was routed round a cape, and two-station transects to need `through`.
+  - Whether the front and side views get their labels off the block too (`page.callouts`), and whether all
+    230 old blocks are redone with the sea up to their far faces.
+  - `018-01_st_abbs_block_final_section_slack150[_paper]` (also in `output/top3/`) is the comparison the
+    user saw before "do the same for all": the whole cut moved 150 m, the pin with it. Stale since the
+    500 m of the same day; to delete when the user agrees.
+  - `016-01_bergen_block_final_section_moved500[_paper]` (also in `output/top3/`): Bergen 1 with the whole
+    cut moved 500 m instead of turned (`--tag _moved500 --set section.station_clearance_m=500
+    block.axis.step_land_m=100`). The fjord stays in cross-section with both shores, but the pin stands
+    500 m behind the cut face and its cast at 222.8 m reads about 130 m against the axis. Made unasked, for
+    the user to choose; the turned block is what the settings make.
+  - The front and side figures of 2026-11-20 (230 blocks) still have their pinhole crosses (see Gotchas;
+    `--recompose` heals them), four dark triangles and no shallow
+    water; the eleven figures in `output/top3/` have the three kinds (2026-12-05).
+  - Seen, left: St Abbs' shoreline sediment position stands off the red line, on the 31 m cliff top of the
+    30 m DEM (recorded 80 m from the shore, 21 m from the shallow water samples; the red line ends at the
+    coastal position, 16 m, which is also the cut's anchor); where the land transect is short against the
+    block (Bergen 1, the long Anavyssos cut) the three land labels fan out from one spot; a page without a
+    Tara station still lists the pin in its key (Schinias); Anavyssos' soil label stands some 180 px left of its positions on a slanted leader; in the nearshore
+    block TE_176's three pin markers touch (3.5 m in 9 m of water); Bergen's four soil markers overlap.
+  - Nothing of 2026-12-04 is committed (9 files changed).
+- Europe maps, review of 2026-12-03 (see the log): the arithmetic and the drawing are right; open in the
+  table itself, not fixed:
+  - `Site name` is a grouping name, not a place (the user, 2026-12-03: "dont worry about the name and the
+    distance. it is just a name not area"): a Tara station far from the site it is listed under is not an
+    error and is not to be flagged or re-paired by distance (Barcelona 1 / 2 and Banyuls 1 / 2 carry stations
+    100 km away, nearer to the other site). One row is odd within itself: SAMEA112493161 (TE_002, under Porto 1)
+    has `transect name` ...-seawater-1 and `transect number` 0; it is drawn as seawater 0.
+  - MAG sums grow with the number of samples behind a layer (1 to 18 for seawater 0: one to six stations, three
+    size fractions); the seawater means mix the size fractions of `Size` (16S: 1.95 / 0.50 / 0.13% for S023-S, S320-S and S20-S, read by the agent as
+    0.2-3, 3-20 and over 20 µm) and 32 site-layers lack a fraction for 16S.
+  - The user moved the figures of 2026-11-30 to `output/europe/old/` and ran `Q=final` on 2026-12-03 with a
+    newer table: MAG and 16S figures are byte-identical, the SingleM ones changed (the `_print` and `_web`
+    SingleM figures in `old/` are from the older table).
+- Europe maps (2026-11-30): 24 figures (now in `output/europe/old/`), eight for each of `mag_count`, `archaea_16s` and
   `archaea_singlem`: bars (and `_web`), spikes (`_final`, `_print`, `_web`) and layer spikes (`_print`, `_web`),
   reviewed by eye. Open points, none asked for yet:
   - The user has not seen the figures; the layout, the pooled positions and the two totals are the
@@ -756,3 +904,186 @@ Request: "add the SingleM relative abundance maps too"
 Done: the metric `archaea_singlem` in `europe.yml` and its eight figures (`europe_archaea_singlem_*`: bars,
 bars_web, spikes final / print / web, layer spikes print / web). The titles and the unit ("% of archaea +
 bacteria") are the agent's wording. No code changed.
+
+### 2026-12-03 — review of the Europe maps
+
+Request: "make a review of the europe maps and check that all calculations are correct. which columns where used
+from the data and how, python functions"
+
+No code or config changed. Checked:
+- Columns read (8 of 29): `Site name` (the first of the two headers of that name), `Site Latitude`,
+  `Site Longitude`, `Biome`, `transect number`, and one value column per metric (`Archaeal Mag Count`,
+  `Archaea 16 abundance`, `Archaea SingleM Relative Abundance`). `Size`, `Site ID`, the sample positions and
+  `Archaea 16s Counts` are not read.
+- `read_samples` / `site_table` against a recomputation with the csv module: all 116 sites x 6 layers x 3
+  metrics agree (largest difference 7e-15), as do the sample counts, `stack` and `total`. All 2 249 samples
+  fall in a layer. The sheet's side table agrees with the soil MAG sums at all 114 sites (its Helsingor 2 total,
+  39, includes the fourth position, as here).
+- The drawing, read back from the figure objects: every bar segment, spike apex and layer spike has its value's
+  height (errors under 1e-12), the stacks are in layer order without gaps, the scale ticks sit at their values.
+  EPSG:3035 gives its defined origin. A height is drawn the same length all over the 3D maps (0.999 to 1.006 x
+  the scale's): at 44° the distance and the viewing angle cancel.
+- `Archaea 16 abundance` is a percentage: counts / (abundance / 100) is a whole number in every row (median
+  734 000 reads). What that total holds is not in the table; "% of 16S reads" stays the agent's wording.
+- Spike map: 11 (MAG), 9 (16S) and 6 (SingleM) sites stand inside a taller neighbour's spike and cannot be seen
+  (64 sites have another within the 45 km radius).
+
+Found in the table: see Status (sampling effort, size fractions). The agent also reported Tara stations listed
+under a site over 100 km away as an error; the user answered "dont worry about the name and the distance. it
+is just a name not area", so the pairing of `Site name` stands as it is.
+
+### 2026-12-04 — the three most representative profiles and blocks
+
+Request: "check all the maps and find me the top 3 representatives of provile views and 3d maps. showning the
+connection of tara and lsi team and the terrestrial ecosystem. it would be nice to have see depth and altitude
+on land and various coastal zones"
+
+No code, config or figure changed. All 115 transects were screened on numbers from `data/derived/<t>` (stations,
+rise of the land transect, depth along the path, Coastal Zones classes on the land transect, land on the marine
+leg) and all 115 profiles and front blocks were looked at on contact sheets; about 20 at full size, with their
+side views. Copies of the six figures (PNG + PDF) are in `output/top3/`.
+
+- Profiles: Riga 1 (011-01: two stations at 3 and 18.5 km, a 17 m dune, four land classes), Calabria 4 (036-04:
+  two stations, the shelf break to 214 m, forest / railway / sands), St Abbs 1 (018-01: a 41 m cliff, four land
+  classes, one station at 57 m). Next: Galway 1, Naples 4, Anavyssos (one land class on its transect), Psatha.
+- Blocks: Anavyssos (041-03, front), St Abbs 1 (018-01, the side view: land left, sea right), Bergen 1 (016-01,
+  the fjord in section, +400 to -400 m; its station is 0.6 km out). Next: Thoriko (the label carries the 22 m /
+  76 m depth note), Kotor 1 (the soil label and the TE_167 label print over each other), Psatha (labels touch),
+  Galway 1 (clean, two stations, but flat and shallow), Kristineberg 2.
+- The best profiles are poor blocks: Riga 1 and Calabria 4 are long thin strips of sea with the land at one end.
+  St Abbs 1 is the only transect in both lists.
+- Seen on the picks, not fixed: Calabria 4's TE_147 is labelled "sea floor 176 m" (recorded) while the floor is
+  drawn at 214 m (EMODnet; 22% apart, under the 25% of `profile.floor_label`); Riga 1's TE_038 has a cast at 46 m
+  under a 41 m floor, so that marker is not seen; St Abbs 1's shoreline position is recorded 80 m from the
+  shore, behind the coastal one at 16 m. Barcelona 4's soil label is unreadable on dark forest (front block).
+
+The weighting is the agent's: the Tara link and the land transect first, then depth, relief and the number of
+classes; a transect with a known flaw (land on the marine leg, colliding labels, a depth note) was passed over.
+
+### 2026-12-04 — section view, labels off the block, paper panel
+
+Request: "the 3d views i want better angles to view also the land sampling and see also inside the see the
+sampling point of tara oceans. do it for the proposed ones first. also move the labels and text out of the
+colors and make an additional one with minimal tex in order to include in a paper figure"
+
+Readings, all the agent's: "better angles ... see inside the sea" as a block cut through the land transect and
+the station, seen side-on, so the cast hangs in the water of the cut (a higher or turned camera on the whole
+plate was not tried: the cast stays a dot drawn over the surface); "the proposed ones" as the three blocks of
+the entry above; "out of the colors" as off the rendered block, onto the page; "minimal text" as in Paper panel
+under Decisions.
+
+Done (see Decisions: Section view, Labels off the block, Paper panel, The sea up to the block's far faces):
+- `--view section` and `--paper` in `30_render_3d.py`, `terrain.section_grid`, `render.far_water` and
+  `nice_length`, `Page.callouts` / `extent` / `mark` / zoom / crop and `draw_legend` in `compose.py`,
+  `render.section`, `render.paper`, `page.callouts` and `water.fill_far` in `params.yml`, the `through` of
+  Anavyssos and the margins of Bergen 1 in `transects.yml`, `make paper`, README.
+- Figures, final quality, PNG + PDF, in their `output/<id>/` and copied to `output/top3/`:
+  - `<id>_block_final_section` and `_section_paper` for St Abbs 1 (018-01, front 5.15 km, x3 / x6), Bergen 1
+    (016-01, 2.5 km across the fjord, x1 / x2), Anavyssos (041-03, 13.2 km through TE_177 and TE_176, x3 / x6;
+    its front view is x2.1 / x4.2) and the Anavyssos nearshore zoom (2.1 km, 5 m cells, x1.8 / x3.6), added
+    because the long Anavyssos cut shows the land transect as a speck.
+  - The three views proposed before with their labels off the block: `041-03_anavyssos_block_final_callouts`,
+    `018-01_st_abbs_block_final_side_callouts`, `016-01_bergen_block_final_callouts`.
+- Checked by eye at half size and on 1:1 crops (the cut's corners, the far edge of the sea, the soil
+  positions). A station-less transect (Schinias) and an old side view (St Abbs) were run once at preview /
+  draft size with the new code and removed again.
+
+On the way: the first design (a block carved out of the unrotated plate) was written, rendered and dropped
+for the resampled grid; `git checkout` of `render.py` to undo it was refused by the session's permissions,
+so the edits were reversed by hand (the file had no other changes).
+
+### 2026-12-05 — shoreline sediment and shallow water in the block
+
+Request: "018-01_st_abbs_block_final_section_paper where is shore line and shallow water ?"
+
+Read as: the two steps of the land team between the soil positions and the Tara station, the shoreline
+(sediment) and the shallow water sampled there, are not to be found on the panel. The reading is the agent's;
+the answer was that the sediment position was one of four like triangles under "soil transect" and the
+shallow water samples (64 at St Abbs) were not drawn in any block.
+
+Done (see Decisions: The land team's steps in the block): three kinds of triangle and their labels in
+`30_render_3d.py`, `terrain.nearest_sea`, `page.sediment`, `page.shore_water` and `shore_water_snap_m` in
+`params.yml`, README. Recomposed from the saved renders, no new render: the section page and paper panel of
+St Abbs 1, Bergen 1, Anavyssos and the Anavyssos nearshore zoom, and the three `_callouts` pages; copied to
+`output/top3/`. A front view (nearshore zoom) and a station-less section (Schinias) were run at draft size
+and removed. The marker colours and the label wording are the agent's choices.
+
+### 2026-12-05 — 50 m in front of the points
+
+Request: "give 50m slack in front of the points, they are on the edge"
+
+Done: `render.section.clearance_m` 30 -> 50, and the shallow water samples count among the points the cut
+stays in front of (`30_render_3d.py`). The four sections were rendered again at final quality (a new cut is a
+new render) with their paper panels, and copied to `output/top3/`. Measured: every land position, the shallow
+water samples and the station are 50 m or more behind the cut in all four.
+
+"The points" was read as every sampling point of the block, the station included; the reading is the agent's.
+Because 50 m is 9 px at St Abbs, a comparison with 150 m was made for that block alone (`_slack150`), not asked
+for.
+
+### 2026-12-05 — 150 m in front of the points, for all four sections
+
+Request: "do the same for all" (after the St Abbs comparison with 150 m, and the offer to make it the setting
+for all four).
+
+Read as: 150 m for the four section blocks and as the setting from now on, not the section view for all 115
+transects. The reading is the agent's.
+
+Done: `clearance_m` 150. With the whole cut moved 150 m (what the comparison showed) the station's pin left
+the cut face: in the nearshore zoom ring, cast and floor square all stood on the sea surface, about 80 px above the
+sea-level line, and in Bergen 1 the floor square hung about 55 px above the floor of the cut. So the rule changed
+(see Section view under Decisions): `station_clearance_m` 30 for the station, the cut turned about it for the
+land points' 150 m, `terrain.section_grid(pivot=)`. This goes beyond what was asked; it was said to the user.
+The four sections were rendered again at final quality with their paper panels and copied to `output/top3/`.
+Measured: every land position and the shallow water samples 150 m or more behind the cut, the stations 30 m
+(Anavyssos' two 129 m).
+
+On the way: St Abbs is x2.9 / x5.8 now (the turned block is a little taller against its front); the nearshore
+block's land tops out at 94 m, so its axis had no tick above sea level: `block.axis.step_land_m: 50` in its
+transect entry.
+
+### 2026-12-05 — the shallow water marker on the water
+
+Request: "041-03_anavyssos_nearshore_block_final_section_paper swallow water in on land"
+
+Done: `render.marker_on_water` and `render.shore_water_search_m` (see The land team's steps in the block
+under Decisions); `terrain.nearest_sea` and `shore_water_snap_m` are gone again, the section's cut keeps
+clear of the recorded place. Three rounds on 2x crops: a square of the triangle's size passed with its top
+on the shoreline ring; so did 1.5 x the size, because the ring is painted on sea cells and counted as water;
+the ring and two cells more are now left out, looked up at the floor each pixel shows. Recomposed, no new
+render but Bergen 1's (its cut moved 0.9 degrees with the keep point): the four section pages and panels
+and the three `_callouts` pages, copied to `output/top3/`.
+
+### 2026-12-05 — 500 m in front of the points
+
+Request: "instead of 150m , go back 500 meters"
+
+Read as: `clearance_m` 500 for the section view, the station's pin still in the cut face. The reading is the
+agent's; both ways of making the room were tried at preview size on the four blocks first (the cut turned
+about the station, the whole cut moved).
+
+Done (see Room in front of the points under Decisions): `render.section.clearance_m` 500; `section_grid`
+takes `pivots` and turns a two-station line about the station that asks for less (Anavyssos: TE_177); the
+footnote of a section page gives the cut's distance from the station and from the land team's positions
+(it said "cut along the line through 016-01 and TE_060", no longer true of a turned cut); the log line names
+the pivot. `render.marker_on_water` tests open water at the sea surface (Bergen 1's marker had fallen back).
+Bergen 1's section has a land tick at 50 m. The four sections were rendered again at final quality with
+their paper panels, the three `_callouts` pages recomposed, all copied to `output/top3/`. Measured: the
+nearest land point 500 m behind the cut in all four, the pivot station 30 m, TE_176 in the long Anavyssos
+cut 539 m. A station-less transect (Schinias, 13.6 degrees about the end of its path) was run at preview
+size and removed.
+
+Not asked for: the Bergen 1 comparison `_moved500` (see Status), because its turned view is a different
+picture from the one the user had seen.
+
+### 2026-12-05 — white crosses in the water
+
+Request: "there are some white crosses in the water  016-01_bergen_block_final_section_paper.png"
+
+Found: three pixels of the render where the ray missed the block, keyed to the white page and grown to
+crosses (see Pinholes under Gotchas). Done: `render.fill_pinholes`, called in `30_render_3d.py` for a fresh
+render and for a cache. Recomposed, no new render: the four section pages and paper panels (3, 6, 12 and 3
+pixels healed) and the three `_callouts` pages (16, 10, 13), copied to `output/top3/`. Each paper panel was
+compared with its copy of before: it differs at the crosses and nowhere else. Why the tracer misses there was
+not looked into.
+

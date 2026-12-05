@@ -432,3 +432,109 @@ def xy_to_rowcol(x, y, meta: dict) -> tuple[np.ndarray, np.ndarray]:
     col = (np.asarray(x, float) - meta["minx"]) / meta["cell_m"] - 0.5
     row = (meta["maxy"] - np.asarray(y, float)) / meta["cell_m"] - 0.5
     return row, col
+
+
+def section_grid(grid: dict, a_xy, b_xy, keep_xy, cfg: dict, *, pivots=None) -> dict:
+    """The grid of the section view: a rectangle standing on the line through `a_xy` and `b_xy` (map
+    coordinates), resampled so that the line is its front edge: rendered like any other plate from its
+    'south', the block's front wall is a section through both points.
+
+    The cut passes `station_clearance_m` in front of a pivot (a station: its pin hangs in the cut face) and
+    is turned about it by the least angle that leaves `clearance_m` of ground in front of every point of
+    `keep_xy` (the land positions, the shallow water). `pivots`: the points the cut may turn about (b when
+    none is given); of two stations on the line the one that asks for the smaller turn, the other then
+    stands further behind the cut. Where no turn gives that room (a station nearer to a point than the
+    room asked for) the line is moved towards the viewer instead, its points with it.
+    The front runs on beyond the outermost point
+    at either end (`margin_m`: one number or [before a, beyond b]; else `margin_frac` of the line's
+    length, at least `margin_min_m`) and the rectangle reaches `depth_frac` of the front's length behind
+    it, all inside the grid. `side`: the side of a -> b that is kept, left (a is then on the viewer's
+    left), right, or auto = left unless that side has under `min_land_frac` of land and the other more.
+    Returns a grid like `load_grid`'s (z bilinear, the land mask and the classes nearest) whose `meta`
+    holds `axes` (where its columns and rows run on the map) and `section` (what was cut)."""
+    meta = grid["meta"]
+    cell = float(meta["cell_m"])
+    A, B = np.asarray(a_xy, float), np.asarray(b_xy, float)
+    pts = np.vstack([np.atleast_2d(np.asarray(keep_xy, float)).reshape(-1, 2), A[None], B[None]])
+    lo = np.array([meta["minx"], meta["miny"]]) + 2 * cell             # the grid, less a rim
+    hi = np.array([meta["maxx"], meta["maxy"]]) - 2 * cell
+    clear, near = float(cfg.get("clearance_m", 30.0)), float(cfg.get("station_clearance_m", 30.0))
+    gap = np.r_[np.full(len(pts) - 2, clear - near), 0.0, 0.0]         # how far behind the line through b each point must be
+    span = float(np.linalg.norm(B - A))
+    margin = cfg.get("margin_m")
+    if margin is None:
+        margin = max(float(cfg.get("margin_min_m", 400.0)), float(cfg.get("margin_frac", 0.15)) * span)
+    margin = [float(m) for m in margin] if isinstance(margin, (list, tuple)) else [float(margin)] * 2
+    u0 = (B - A) / span
+
+    def room(p, v) -> float:                                   # from p along v to the edge of the grid
+        with np.errstate(divide="ignore", invalid="ignore"):
+            t = np.where(v > 0, (hi - p) / v, np.where(v < 0, (lo - p) / v, np.inf))
+        return float(max(t.min(), 0.0))
+
+    pivots = [B] if pivots is None else [np.asarray(p, float) for p in pivots]
+
+    def build(side: int) -> dict:                              # side +1: the left of a -> b is kept
+        into = lambda v: side * np.array([-v[1], v[0]])        # into the block, away from the viewer
+        short = lambda q, v: float((gap - (pts - q) @ into(v)).max())   # what the points lack behind the line through q
+        pivot, u = len(pivots) - 1, u0
+        for k, q in enumerate(pivots):
+            cands = [u0]
+            for p, g in zip(pts, gap):                         # the lines through q that pass a point at just its distance
+                r = float(np.linalg.norm(q - p))
+                if r > max(cell, abs(g)):
+                    base = math.atan2(q[1] - p[1], q[0] - p[0])
+                    for t in (base + math.asin(g / r), base - math.asin(g / r)):
+                        c = np.array([math.cos(t), math.sin(t)])
+                        cands.append(c if c @ u0 >= 0 else -c)  # a -> b stays the sense of the line
+            fits = [c for c in cands if short(q, c) <= 1e-6]
+            if fits:
+                c = max(fits, key=lambda c: float(c @ u0))      # the least turned
+                if short(pivots[pivot], u) > 1e-6 or c @ u0 > u @ u0:
+                    pivot, u = k, c
+        n = into(u)
+        origin = pivots[pivot] - n * (near + max(0.0, short(pivots[pivot], u)))
+        al = (pts - origin) @ u
+        need = float(((pts - origin) @ n).max()) + clear       # the depth that holds every point
+        frac = float(cfg.get("depth_frac", 0.45))
+        best = None
+        for k in np.linspace(1.0, 0.0, 41):                    # the margins shrink until the rectangle is largest inside the
+            a0 = float(al.min()) - min(k * margin[0], room(origin + u * al.min(), -u))   # grid: an end on the grid's edge
+            a1 = float(al.max()) + min(k * margin[1], room(origin + u * al.max(), u))    # can leave no depth behind it
+            ends = (origin + u * a0, origin + u * a1)
+            depth = min(max(frac * (a1 - a0), need), room(ends[0], n), room(ends[1], n))
+            if best is None or (depth >= need, (a1 - a0) * depth) > best[0]:
+                best = ((depth >= need, (a1 - a0) * depth), a0, a1, ends, depth)
+        _, a0, a1, ends, depth = best
+        rows, cols = max(int(round(depth / cell)), 2), max(int(round((a1 - a0) / cell)), 2)
+        lr = u * side                                          # the viewer's left -> right
+        corner = (ends[0] if side > 0 else ends[1]) + n * rows * cell   # the far left corner: cell (0, 0)
+        c, r = np.meshgrid(np.arange(cols) + 0.5, np.arange(rows) + 0.5)
+        x = corner[0] + lr[0] * c * cell - n[0] * r * cell
+        y = corner[1] + lr[1] * c * cell - n[1] * r * cell
+        src = list(xy_to_rowcol(x, y, meta))
+        land = ndimage.map_coordinates(grid["land"].astype(np.uint8), src, order=0, mode="nearest").astype(bool)
+        return {"u": u, "n": n, "lr": lr, "corner": corner, "rows": rows, "cols": cols, "src": src, "land": land,
+                "pivot": pivot, "turned_deg": math.degrees(math.acos(min(1.0, float(u @ u0)))),
+                "pivot_m": float((pivots[pivot] - origin) @ n), "room_m": float(((pts[:-2] - origin) @ n).min(initial=np.inf))}
+
+    side = str(cfg.get("side", "auto")).lower()
+    if side in ("left", "right"):
+        s = build(1 if side == "left" else -1)
+    else:
+        s, other = build(1), build(-1)
+        if s["land"].mean() < float(cfg.get("min_land_frac", 0.08)) and other["land"].mean() > s["land"].mean():
+            s = other
+    land, src = s["land"], s["src"]
+    z = ndimage.map_coordinates(grid["z"].astype(np.float32), src, order=1, mode="nearest")
+    z_near = ndimage.map_coordinates(grid["z"].astype(np.float32), src, order=0, mode="nearest")
+    z = np.where(land, np.where(z_near > 0, np.maximum(z, np.minimum(z_near, 0.5)), z), np.minimum(z, -0.5))   # dry land, a floor under the sea
+    out = {"z": np.ascontiguousarray(z, np.float32), "land": land,
+           **{k: ndimage.map_coordinates(grid[k], src, order=0, mode="nearest") for k in ("landcover", "coastal_zones")}}
+    out["meta"] = {"crs": meta["crs"], "cell_m": cell, "width": s["cols"], "height": s["rows"],
+                   "axes": {"origin": s["corner"].tolist(), "col": s["lr"].tolist(), "row": (-s["n"]).tolist()},
+                   "section": {"length_m": s["cols"] * cell, "depth_m": s["rows"] * cell, "land_fraction": float(land.mean()),
+                               "turned_deg": s["turned_deg"], "pivot": s["pivot"],
+                               "pivot_m": s["pivot_m"], "room_m": s["room_m"],   # the pivot and the nearest kept point behind the cut
+                               "view_bearing_deg": math.degrees(math.atan2(s["n"][0], s["n"][1])) % 360.0}}
+    return out

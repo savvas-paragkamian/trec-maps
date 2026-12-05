@@ -6,7 +6,7 @@ PY ?= python
 export PYTHONDONTWRITEBYTECODE = 1   # no __pycache__ churn inside Dropbox
 
 help:
-	@echo "make env | check | list | dem | bathy | landcover | coastal | grid | profile | schematic | render | final | pilot | maps | all   (T=$(T) Q=$(Q) V=$(V): front or side)"
+	@echo "make env | check | list | dem | bathy | landcover | coastal | grid | profile | schematic | render | final | paper | pilot | maps | all   (T=$(T) Q=$(Q) V=$(V): front, side or section)"
 	@echo "make basemap | europe   (the Europe maps of config/europe.yml, apart from the transects; Q=preview, final, print or web)"
 env:
 	CONDA_CHANNEL_PRIORITY=strict conda env create -f environment.yml
@@ -32,6 +32,8 @@ render:
 	$(PY) scripts/30_render_3d.py --transect $(T) --quality $(Q) --view $(V)
 final:
 	$(PY) scripts/30_render_3d.py --transect $(T) --quality final --view $(V)
+paper:                                                     # the panel for a figure of a view, from its saved render
+	$(PY) scripts/30_render_3d.py --transect $(T) --quality $(Q) --view $(V) --recompose --paper
 pilot: dem bathy landcover coastal grid profile schematic render
 list:
 	$(PY) scripts/_common.py
@@ -47,4 +49,4 @@ basemap:                                                   # Natural Earth count
 	$(PY) scripts/04_get_basemap.py
 europe: basemap                                            # the archaea table on Europe: stacked bars per site, spike maps, layer spike maps
 	$(PY) scripts/40_europe_maps.py --quality $(Q)
-.PHONY: help env env-update check dem bathy landcover coastal grid profile schematic render final pilot list maps all basemap europe
+.PHONY: help env env-update check dem bathy landcover coastal grid profile schematic render final paper pilot list maps all basemap europe

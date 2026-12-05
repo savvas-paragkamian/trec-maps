@@ -4,15 +4,21 @@
 The block is a solid: the grid is rimmed with cells at a base depth, so the heightfield drops into cut
 walls along its edges; sea level is drawn along the walls and a vertical axis stands at the south-west
 corner. Depths are exaggerated `exaggeration * sea_exaggeration_factor`, land `exaggeration` (legend note).
+
+`--view section` cuts the block along the line through the land transect and a Tara station and looks at
+that face: the soil positions stand on its edge, the station's casts hang in the water of the section.
+The land team's positions are triangles: soil, the shoreline sediment and the shallow water sampled there.
+`--paper` makes the panel for a figure of any view: short labels, no title or credits, cropped.
 """
 import json
 import math
 
 import numpy as np
 import pandas as pd
+from pyproj import Transformer
 
 from _common import C, parser, setup
-from trecmaps import compose, profile as P, render, terrain
+from trecmaps import compose, profile as P, render, sites, terrain
 
 
 def main() -> None:
@@ -24,24 +30,55 @@ def main() -> None:
     ap.add_argument("--recompose", action="store_true", help="reuse the cached render, redo the page only")
     ap.add_argument("--no-overlay", action="store_true", help="skip the path, station and axis overlay")
     ap.add_argument("--dpi", type=int, default=200, help="dpi of the page (changes the physical size only)")
-    ap.add_argument("--view", choices=["front", "side"], default="front",
+    ap.add_argument("--view", choices=["front", "side", "section"], default="front",
                     help="front: camera over the sea looking at the coast; side: camera 90 degrees round, "
-                         "land on the left and sea on the right, the transect running left to right")
+                         "land on the left and sea on the right, the transect running left to right; "
+                         "section: the block cut along the line from the land transect to the station")
+    ap.add_argument("--paper", action="store_true",
+                    help="the panel for a figure: short labels off the block, no title, credits or notes, "
+                         "cropped to the drawing (with --recompose it reuses the view's render)")
     args = ap.parse_args()
     params, tcfg = setup(args)
     R = params["render"]
+    section = args.view == "section"
+    S = R.get("section") or {}
+    if section and isinstance(S.get("overrides"), dict):
+        C.deep_update(R, S["overrides"])
     R = C.apply_overrides(R, args.set)
     log = lambda m: C.log("render", m)
     derived, out, stem = C.transect_dirs(params, tcfg)
     grid = terrain.load_grid(derived)
-    meta, z, land = grid["meta"], grid["z"], grid["land"]
-    layer = render.land_layer(R["albedo"].get("land_mode"), grid, params["sources"])   # the classes that colour the land
+    prof = pd.read_csv(derived / "profile.csv")
+    stations = pd.read_csv(derived / "stations.csv")
+    land_samples = pd.read_csv(derived / "land_samples.csv")
+    ls = land_samples.sort_values("shore_distance_m")
+    shallow = sites.load_shoreline_water(params, tcfg["land_site"])   # the land team's water samples at the shoreline
+    if shallow:                                              # their recorded place, in the grid's coordinates
+        shallow["x"], shallow["y"] = Transformer.from_crs("EPSG:4326", grid["meta"]["crs"], always_xy=True).transform(
+            shallow["lon"], shallow["lat"])
     camera_cfg = R["camera"]
     side = args.view == "side"
     rotated = False
-    if side or str(camera_cfg.get("azimuth_deg", "auto")).lower() == "auto":
+    if section:                                              # the grid becomes the rectangle behind the cut, seen from its front
+        named = {"shoreline": (ls.x.iloc[0], ls.y.iloc[0]), "end": (prof.x.iloc[-1], prof.y.iloc[-1]),
+                 **{st.alias: (st.x, st.y) for _, st in stations.iterrows()}}
+        through = S.get("through", "auto")
+        if str(through).lower() == "auto":                   # the nearest station; without one the end of the path
+            through = ["shoreline", stations.alias.iloc[0] if len(stations) else "end"]
+        keep = ls[["x", "y"]].to_numpy()                      # every point drawn on the land side stays behind the cut
+        if shallow:
+            keep = np.vstack([keep, [[shallow["x"], shallow["y"]]]])
+        about = [t for t in through if t in set(stations.alias)] or [through[1]]   # the cut turns about a station (else the path's end)
+        grid = terrain.section_grid(grid, named[through[0]], named[through[1]], keep, S, pivots=[named[t] for t in about])
+        sec = grid["meta"]["section"]
+        camera_cfg["azimuth_deg"] = 180.0                    # in the cut grid's own frame: its front
+        log(f"section through {through[0]} and {through[1]}: front {sec['length_m'] / 1000:.2f} km, {sec['depth_m'] / 1000:.2f} km deep, "
+            f"{sec['land_fraction']:.0%} land, line turned {sec['turned_deg']:.1f} deg about {about[sec['pivot']]} "
+            f"({sec['room_m']:.0f} m in front of the land points), seen looking towards {sec['view_bearing_deg']:.0f} deg")
+    meta, z, land = grid["meta"], grid["z"], grid["land"]
+    layer = render.land_layer(R["albedo"].get("land_mode"), grid, params["sources"])   # the classes that colour the land
+    if not section and (side or str(camera_cfg.get("azimuth_deg", "auto")).lower() == "auto"):
         from pyproj import Geod
-        ls = pd.read_csv(derived / "land_samples.csv").sort_values("shore_distance_m")
         shore, inland = ls.iloc[0], ls.iloc[-1]
         bearing, _, _ = Geod(ellps="WGS84").inv(float(inland.lon), float(inland.lat), float(shore.lon), float(shore.lat))
         snap = float(camera_cfg.get("azimuth_snap_deg", 90) or 0)
@@ -50,9 +87,8 @@ def main() -> None:
             else float(camera_cfg["azimuth_deg"])
         if side:
             # the plate-edge bearing that lays the path out left to right (land left where the geometry allows)
-            prof_path = pd.read_csv(derived / "profile.csv")
-            dx = float(prof_path.x.iloc[-1] - prof_path.x.iloc[0])
-            dz = -float(prof_path.y.iloc[-1] - prof_path.y.iloc[0])
+            dx = float(prof.x.iloc[-1] - prof.x.iloc[0])
+            dz = -float(prof.y.iloc[-1] - prof.y.iloc[0])
             if camera_cfg.get("side_azimuth_deg") is not None:
                 choice = {"azimuth_deg": float(camera_cfg["side_azimuth_deg"]), "lr": float("nan")}
             else:
@@ -66,7 +102,7 @@ def main() -> None:
             az = front_az
             log(f"camera azimuth {az:.0f} deg (seaward bearing {bearing % 360:.0f} deg of the land transect)")
         camera_cfg["azimuth_deg"] = float(az)
-    view_tag = "_side" if side else ""
+    view_tag = {"front": "", "side": "_side", "section": "_section"}[args.view]
     if str(R["sun"].get("azimuth_deg", "auto")).lower() == "auto":
         R["sun"]["azimuth_deg"] = (float(camera_cfg["azimuth_deg"]) + float(R["sun"].get("offset_from_camera_deg", -55))) % 360
     if rotated and isinstance(R.get("side_overrides"), dict):
@@ -78,27 +114,33 @@ def main() -> None:
     sea_f = float(R.get("sea_exaggeration_factor", 1.0))
     B = R.get("block") or {}
     pad = int(B.get("pad_cells", 0) or 0)
+    top_z = float(z[land].max()) if land.any() else 0.0
     base_z = B.get("base_depth_m")
     if base_z is None:
         base_z = math.floor((float(z.min()) - 25.0) / 50.0) * 50.0
     base_z = float(base_z)
     cap = float(R.get("max_block_height_frac", 0) or 0)
     if cap > 0:                                              # scale both exaggerations down when the block would be taller than
-        top = float(z[land].max()) if land.any() else 0.0    # `cap` x the plate's shorter side (deep fjords close to the shore)
-        height = exag * max(top, 0.0) + exag * sea_f * max(-base_z, 0.0)
-        limit = cap * min(meta["width"], meta["height"]) * meta["cell_m"]
+        height = exag * max(top_z, 0.0) + exag * sea_f * max(-base_z, 0.0)   # `cap` x the plate's shorter side (deep fjords
+        limit = cap * min(meta["width"], meta["height"]) * meta["cell_m"]    # close to the shore); a section: x its front
+        if section:
+            limit = cap * sec["length_m"]
         if height > limit:
             exag = max(1.0, math.floor(exag * limit / height * 10) / 10)   # one decimal; the sea factor (land/sea ratio) stays
             log(f"block {height / 1000:.1f} km tall against a {limit / cap / 1000:.1f} km plate: "
                 f"exaggeration reduced to x{exag:g} on land, x{exag * sea_f:g} at sea")
     cache = derived / f"render_{args.quality}{view_tag}{args.tag}.npz"
     cam_file = derived / f"camera_{args.quality}{view_tag}{args.tag}.json"
+    stamp = json.loads(json.dumps(meta.get("axes")))         # the section's cut, as it comes back from the camera file
 
-    if args.recompose and cache.exists():
+    saved = json.loads(cam_file.read_text()) if args.recompose and cache.exists() and cam_file.exists() else None
+    if saved is not None and (saved.get("axes") != stamp or saved.get("cells", [meta["width"], meta["height"]]) != [meta["width"], meta["height"]]):
+        log(f"{cache.name} was rendered for another cut: rendering again")
+        saved = None
+    if saved is not None:
         data = np.load(cache)
         rgba, depth = data["rgba"], data["depth"]
         cut = data["cut"] if "cut" in data.files else None
-        saved = json.loads(cam_file.read_text())
         camera = {k: saved[k] for k in ("model", "origin", "look_at", "up", "fov_y")}
         exag, sea_f, pad, base_z = saved.get("exaggeration", exag), saved.get("sea_factor", sea_f), \
             saved.get("pad", pad), saved.get("base_z", base_z)
@@ -106,11 +148,11 @@ def main() -> None:
             camera_cfg["azimuth_deg"] = float(saved["azimuth_deg"])
         log(f"reusing {cache.name}")
     else:
+        cut_rgb = C.hex_to_rgb(B.get("cut_face_color", "#c9bfae"))
         albedo = render.make_albedo(z, land, R["albedo"], layer)
         z_render = render.exaggerate_sea(z, sea_f)
         if pad > 0:
-            z_render, albedo = render.pad_block(z_render, albedo, pad, base_z * sea_f,
-                                                C.hex_to_rgb(B.get("cut_face_color", "#c9bfae")))
+            z_render, albedo = render.pad_block(z_render, albedo, pad, base_z * sea_f, cut_rgb)
         log(f"{W}x{H} px, {frames} frames, {z_render.shape[1]}x{z_render.shape[0]} cells, exaggeration x{exag:g} "
             f"(sea x{exag * sea_f:g}), block base {base_z:g} m")
         res = render.render_plate(z_render, albedo, cell_m=meta["cell_m"], size_px=size, frames=frames,
@@ -119,38 +161,57 @@ def main() -> None:
                                   albedo_sampling=R["albedo_sampling"], turbidity=R["turbidity"], seed=int(R["seed"]),
                                   earth_model=R.get("earth_model"), refraction_model=R.get("refraction_model"), log=log)
         rgba, depth, camera = res["rgba"], res["depth"], res["camera"]
-        cut_lin = render.srgb_to_linear(C.hex_to_rgb(B.get("cut_face_color", "#c9bfae")))
+        cut_lin = render.srgb_to_linear(cut_rgb)
         cut = np.all(np.abs(res["albedo"] - cut_lin[None, None, :]) < 0.005, axis=-1) if pad > 0 else np.zeros(depth.shape, bool)
         np.savez_compressed(cache, rgba=rgba, depth=depth, cut=cut)
-        cam_file.write_text(json.dumps({**camera, "size": size, "exaggeration": exag, "sea_factor": sea_f,
-                                        "pad": pad, "base_z": base_z, "azimuth_deg": float(camera_cfg["azimuth_deg"])}, indent=2))
+        cam_file.write_text(json.dumps({**camera, "size": size, "exaggeration": exag, "sea_factor": sea_f, "pad": pad,
+                                        "base_z": base_z, "azimuth_deg": float(camera_cfg["azimuth_deg"]), "axes": stamp,
+                                        "cells": [meta["width"], meta["height"]]}, indent=2))
         log(f"rendered in {res['seconds']:.0f} s; misses {np.isnan(depth).mean():.1%} of the frame")
+    rgba, depth, cut, holes = render.fill_pinholes(rgba, depth, cut)   # rays that slipped through the block
+    if holes:
+        log(f"{holes} pinhole pixels inside the block filled from their neighbours")
 
     page_style = R["page"]
+    paper = (R.get("paper") or {}) if args.paper else None     # the panel for a figure
+    callouts = paper is not None or bool(page_style.get("callouts"))
+    background = paper.get("background", "#ffffff") if paper is not None else page_style["background"]
     rgb = rgba[..., :3]
     water = R.get("water") or {}
     if water.get("enabled", True):
-        rgb = render.water_surface(rgb, depth, camera, meta, pad, exag, sea_f, R["sun"], water, cut=cut)
-    rgb = compose.vignette(compose.key_background(np.dstack([rgb, rgba[..., 3]]), depth, page_style["background"]),
-                           float(page_style["vignette"]))
-    page = compose.Page(rgb, dpi=args.dpi)
+        far = None
+        if water.get("fill_far", True):                        # the sea up to the block's far faces
+            depth, far = render.far_water(depth, camera, z, meta, base_z, exag, sea_f)
+            cut = cut & ~far if cut is not None else None
+        rgb = render.water_surface(rgb, depth, camera, meta, pad, exag, sea_f, R["sun"], water, cut=cut, far=far)
+    rgb = compose.key_background(np.dstack([rgb, rgba[..., 3]]), depth, background,
+                                 shadow=float(paper.get("shadow", 0.0)) if paper is not None else 0.45)
+    occupied = np.isfinite(depth)                              # the block on the page
+    if paper is None:
+        rgb = compose.vignette(rgb, float(page_style["vignette"]))
+    else:                                                      # room under the block for the legend; cropped in the end
+        extra = int(float(paper.get("extra_rows_frac", 0.4)) * H)
+        rgb = np.concatenate([rgb, np.broadcast_to(np.rint(C.hex_to_rgb(background) * 255).astype(np.uint8), (extra, W, 3))])
+        occupied = np.pad(occupied, ((0, extra), (0, 0)))
+    page = compose.Page(rgb, dpi=args.dpi, zoom=float(paper.get("zoom", 1.0)) if paper is not None else 1.0)
+    rows_on, cols_on = np.flatnonzero(occupied.any(axis=1)), np.flatnonzero(occupied.any(axis=0))
+    page.mark(cols_on[[0, -1]], rows_on[[0, -1]])
 
     def project(points):
         return render.world_to_pixel(np.asarray(points, float), camera, W, H)
 
     if not args.no_overlay:
-        prof = pd.read_csv(derived / "profile.csv")
-        stations = pd.read_csv(derived / "stations.csv")
-        land_samples = pd.read_csv(derived / "land_samples.csv")
         lift = 2.0 * exag   # metres above the surface so the path does not z-fight with the terrain
         world = render.grid_to_world(prof.x, prof.y, prof.z, meta, exag, sea_f)
         world[:, 1] += lift
         proj = project(world)
-        kind, ratio = render.depth_kind(proj, depth)
+        # the section shows the land transect only: its marine legs run in front of the cut or along it
+        drawn = prof.s.to_numpy() <= 0 if section else np.ones(len(prof), bool)
+        kind, ratio = render.depth_kind(proj, depth, mask=drawn)
         log(f"depth AOV matches the {'ray distance' if kind == 'dist' else 'camera-axis depth'} "
             f"(median rendered/projected = {ratio:.4f}; 1.0000 means the overlay is calibrated)")
         vis = render.visible(proj, depth, kind)
-        log(f"path: {vis.mean():.0%} of {len(vis)} points visible")
+        log(f"path: {vis[drawn].mean():.0%} of {int(drawn.sum())} points visible")
 
         # sea level along the walls, and the vertical axis at the south-west corner
         if pad > 0:
@@ -159,7 +220,7 @@ def main() -> None:
             wl_vis = render.visible(wl, depth, kind, rel_tol=0.03, miss_ok=True)
             page.polyline(wl["px"], wl["py"], wl_vis, color=B.get("waterline_color", "#2f6fa3"), width=3.0, occluded_alpha=0.0)
             A = B.get("axis") or {}
-            ax_geo = render.depth_axis(meta, pad, base_z, float(z[land].max()) if land.any() else 0.0, exag, sea_f,
+            ax_geo = render.depth_axis(meta, pad, base_z, top_z, exag, sea_f,
                                        float(A.get("step_land_m", 100)), float(A.get("step_sea_m", 50)), azimuth_deg=az,
                                        max_ticks=int(A.get("max_ticks", 8)))
             ln = project(ax_geo["line"])
@@ -168,19 +229,34 @@ def main() -> None:
             for pt, label in ax_geo["ticks"]:
                 t = project([pt])
                 page.segment(t["px"][0] - page.px(12), t["py"][0], t["px"][0], t["py"][0], color=axis_col, width=2.5)
-                page.text(t["px"][0] - page.px(18), t["py"][0], label, size=26, color=axis_col, ha="right", va="center")
+                page.text(t["px"][0] - page.px(18), t["py"][0], label.split()[0] if paper is not None else label,
+                          size=26, color=axis_col, ha="right", va="center")
             top = project([ax_geo["line"][1]])
             page.text(top["px"][0] - page.px(14), top["py"][0] - page.px(40),
-                      f"metres above /\nbelow sea level\n(x{exag:g} land, x{exag * sea_f:g} sea)",
-                      size=26, color=page_style["muted"], ha="right", va="bottom", linespacing=1.15)
+                      "m" if paper is not None else f"metres above /\nbelow sea level\n(x{exag:g} land, x{exag * sea_f:g} sea)",
+                      size=26, color=page_style["text" if paper is not None else "muted"], ha="right", va="bottom", linespacing=1.15)
+            if section:                                      # a scale along the foot of the cut (true along it only)
+                length = render.nice_length(float(S.get("scale_bar_frac", 0.25)) * sec["length_m"])
+                o, y_base = render.block_outline(meta, pad), float(render.world_y(base_z, exag, sea_f))
+                bar = project([[x, y_base, o["z_south"]] for x in (o["x_east"] - length, o["x_east"])])
+                y = float(bar["py"].max()) + page.px(40)
+                page.segment(bar["px"][0], y, bar["px"][1], y, color=axis_col, width=3.5)
+                for x in bar["px"]:
+                    page.segment(x, y - page.px(10), x, y + page.px(10), color=axis_col, width=3.5)
+                page.text(float(bar["px"].mean()), y + page.px(16), f"{length / 1000:g} km" if length >= 1000 else f"{length:g} m",
+                          size=28, color=axis_col, ha="center", va="top")
 
-        page.polyline(proj["px"], proj["py"], vis, color=page_style["path"], width=5)
+        page.polyline(proj["px"][drawn], proj["py"][drawn], vis[drawn], color=page_style["path"], width=5)
 
-        pins = []
+        pins, items = [], []                                 # items: labels that stand off the block (callouts)
+        outside = lambda p: max(abs(p[0, 0]) / meta["width"], abs(p[0, 2]) / meta["height"]) > 0.5 * meta["cell_m"]
         for _, st in stations.iterrows():
             casts = P.casts_of(st.cast_depths_m)
             pts = render.grid_to_world([st.x] * (2 + len(casts)), [st.y] * (2 + len(casts)),
                                        [0.0, float(st.z_grid)] + [-d for d in casts], meta, exag, sea_f)
+            if outside(pts):
+                log(f"{st.alias} lies outside the block: not drawn")
+                continue
             pr = project(pts)
             v = render.visible(pr, depth, kind, rel_tol=0.03, miss_ok=True)
             sx, sy, fx, fy = pr["px"][0], pr["py"][0], pr["px"][1], pr["py"][1]
@@ -194,7 +270,9 @@ def main() -> None:
             cast_txt = ("sampled at " + ", ".join(f"{d:g}" for d in casts) + " m") if casts else ""
             label = "\n".join(t for t in (P.station_title(st), cast_txt, depth_txt, f"{int(st.n_samples)} samples") if t)
             pins.append((sx, sy))
-            if rotated:                                      # the sea is on the right: label beside the pin, on the water
+            if callouts:
+                items.append((sx, sy - page.px(12), str(st.alias) if paper is not None else label, page_style["station"]))
+            elif rotated:                                    # the sea is on the right: label beside the pin, on the water
                 lab = page.text(sx + page.px(34), sy, label, size=34, color=page_style["station"], ha="left",
                                 va="center", linespacing=1.15, weight="bold")
                 if lab.get_window_extent(page.fig.canvas.get_renderer()).x1 > W - page.px(40):
@@ -207,14 +285,45 @@ def main() -> None:
                           size=34, color=page_style["station"], ha=ha, va="top" if below else "bottom",
                           linespacing=1.15, weight="bold")
 
+        # the land team: soil positions, the shoreline sediment and the shallow water sampled there, as triangles
         pts = render.grid_to_world(land_samples.x, land_samples.y, land_samples.z + 1.0, meta, exag, sea_f)
         pr = project(pts)
-        for i in range(len(pr["px"])):
-            page.marker(pr["px"][i], pr["py"][i], size=16, face=page_style["sample"], edge="white", shape="v")
-        if len(pr["px"]):
+        sed = (land_samples.medium == "sediment").to_numpy()
+        sed_col, water_col = page_style.get("sediment", page_style["sample"]), page_style.get("shore_water", page_style["sample"])
+        for i in np.argsort(sed, kind="stable"):             # the sediment over the soil positions
+            page.marker(pr["px"][i], pr["py"][i], size=16, face=sed_col if sed[i] else page_style["sample"], edge="white", shape="v")
+        if shallow:
+            wp = render.grid_to_world([shallow["x"]], [shallow["y"]], [0.0], meta, exag, sea_f)
+            if outside(wp):
+                log("the shallow water samples lie outside the block: not drawn")
+                shallow = None
+            else:                                            # the triangle stands wholly on water, as near as that allows
+                reach = float(R.get("shore_water_search_m", 200))
+                spot = render.marker_on_water(wp[0], land, meta, depth, camera, page.px(16), reach, cut=cut,
+                                              rim_cells=int((R["albedo"].get("shoreline") or {}).get("width_cells", 0)) + 2)
+                if spot is not None:
+                    wp = spot[0][None]
+                    log(f"shallow water samples: marker {spot[1]:.0f} m from the recorded place, " +
+                        ("where it stands on water" if spot[2] else f"on the nearest sea cell (no room on water within {reach:g} m)"))
+                else:
+                    log(f"shallow water samples: no sea cell within {reach:g} m, marker at the recorded place")
+                wp = project(wp)
+                page.marker(wp["px"][0], wp["py"][0], size=16, face=water_col, edge="white", shape="v")
+        soil = land_samples[~sed]
+        soil_label = (f"{tcfg['land_site']} soil transect\n{len(soil)} positions, "
+                      f"{soil.shore_distance_m.min():g}-{soil.shore_distance_m.max():g} m from the shore") if len(soil) else ""
+        if callouts:                                         # each from its marker highest on the page
+            for mask, text, short, colour in (
+                    (~sed, soil_label, "soil\ntransect", page_style["sample"]),
+                    (sed, f"shoreline sediment\n{int(land_samples.n_samples[sed].sum())} samples", "shoreline\nsediment", sed_col)):
+                if mask.any():
+                    i = int(np.flatnonzero(mask)[np.argmin(pr["py"][mask])])
+                    items.append((pr["px"][i], pr["py"][i] - page.px(14), short if paper is not None else text, colour))
+            if shallow:
+                items.append((wp["px"][0], wp["py"][0] - page.px(14), "shallow\nwater" if paper is not None else
+                              f"shallow water {shallow['depth_min_m']:g}-{shallow['depth_max_m']:g} m\n{shallow['n_samples']} samples", water_col))
+        elif len(soil):
             i = int(np.argmax(np.asarray(land_samples.shore_distance_m)))   # the inland-most position
-            soil_label = (f"{tcfg['land_site']} soil transect\n{len(land_samples)} positions, "
-                          f"{land_samples.shore_distance_m.min():g}-{land_samples.shore_distance_m.max():g} m from the shore")
             crowded = any(abs(px - pr["px"][i]) < 0.25 * W and abs(py - pr["py"][i]) < 0.16 * H for px, py in pins)
             renderer, margin = page.fig.canvas.get_renderer(), page.px(40)
             avoid = [t.get_window_extent(renderer) for t in page.ax.texts]   # station labels, the axis and its title
@@ -236,20 +345,35 @@ def main() -> None:
             if ha_ == "center":                              # kept inside the frame
                 lab.set_x(px_ + max(margin - box.x0, 0.0) - max(box.x1 - (W - margin), 0.0))
         renderer = page.fig.canvas.get_renderer()
+        if callouts:                                         # on the page above the block; the axis texts count as taken
+            for t in page.ax.texts:
+                b = t.get_window_extent(renderer)
+                occupied[max(int(page.h - b.y1), 0):int(page.h - b.y0) + 1, max(int(b.x0), 0):int(b.x1) + 1] = True
+            for name in page.callouts(items, occupied, top=0.0 if paper is not None else page.px(float(page_style.get("callouts_top_px", 400)))):
+                log(f"WARNING: no room above the block for the label {name!r}: it covers the block")
         for t in page.ax.texts:                              # a label off the page is a placement bug: say so
             box = t.get_window_extent(renderer)
-            if box.x0 < 0 or box.x1 > W or box.y0 < 0 or box.y1 > H:
+            if box.x0 < 0 or box.x1 > page.w or box.y0 < 0 or box.y1 > page.h:
                 log(f"WARNING: label {t.get_text().splitlines()[0]!r} runs off the frame")
 
     lo_sea = math.floor(float(z.min()) / 25) * 25
-    hi_land = max(25.0, math.ceil(float(z[land].max()) / 25) * 25) if land.any() else 25.0
+    hi_land = max(25.0, math.ceil(top_z / 25) * 25)
     note = f"Vertical exaggeration x{exag:g} on land" + (f", x{exag * sea_f:g} below sea level" if sea_f != 1 else "") \
         + f". Block base {base_z:g} m. Grid {meta['cell_m']:g} m, {meta['crs']}."
+    if section:
+        at = {"end": "the end of the path"}.get(about[sec["pivot"]], about[sec["pivot"]])
+        note = (f"The cut runs {sec['pivot_m']:.0f} m in front of {at} and {sec['room_m']:.0f} m in front of the land team's "
+                f"positions ({tcfg['land_site']}). ") + note
     legend = {"land": (render.legend_gradient(R["albedo"]["land"], 0.0, hi_land), 0.0, hi_land),
               "sea": (render.sea_legend_gradient(R["albedo"]["sea"], 0.0, lo_sea, water), 0.0, lo_sea),
               "note": note,
               "symbols": [("Tara station: sea level, sampling depth, sea floor", "pin", page_style["station"]),
-                          ("soil / sediment sampling position", "v", page_style["sample"])]}
+                          ("soil sampling position", "v", page_style["sample"])]}
+    if (land_samples.medium == "sediment").any():
+        legend["symbols"].append(("shoreline sediment", "v", page_style.get("sediment", page_style["sample"])))
+    if shallow and not args.no_overlay:
+        legend["symbols"].append((f"shallow water at the shoreline, {shallow['depth_min_m']:g}-{shallow['depth_max_m']:g} m",
+                                  "v", page_style.get("shore_water", page_style["sample"])))
     credits = [f"Land: {params['sources']['dem']['citation']}"]
     if layer:
         what, product = {"coastal_zones": ("Land cover / land use", "Copernicus Coastal Zones 2018"),
@@ -257,15 +381,24 @@ def main() -> None:
         present = [c for c, f in sorted(layer["fractions"].items(), key=lambda kv: -kv[1]) if c in layer["labels"] and f >= 0.01]
         shown = present[:int(R["albedo"].get("legend_max_classes", 12))]
         legend["classes"] = [(layer["labels"][c], tuple(float(v) for v in layer["colours"][c])) for c in shown]
-        legend["classes_title"] = f"{what} ({product}" + (f", the {len(shown)} largest classes)" if len(shown) < len(present) else ")")
+        legend["classes_title"] = what if paper is not None else \
+            f"{what} ({product}" + (f", the {len(shown)} largest classes)" if len(shown) < len(present) else ")")
         credits.append(f"{what}: {layer['citation']}")
     credits += [f"Sea floor: {params['sources']['bathymetry']['citation']}",
                 "Samples: TREC (EMBL) data portal. Rendered with forge3d."]
-    compose.draw_furniture(page, title=tcfg["title"], subtitle=tcfg.get("subtitle", ""), credits=credits,
-                           legend=legend, style=page_style)
-    out_png = out / f"{stem}_block_{args.quality}{view_tag}{args.tag}.png"
-    page.save(out_png, out_png.with_suffix(".pdf"), title=f"{tcfg['title']} land-sea block")
+    out_png = out / f"{stem}_block_{args.quality}{view_tag}{args.tag}{'_paper' if paper is not None else ''}.png"
+    if paper is None:
+        compose.draw_furniture(page, title=tcfg["title"], subtitle=tcfg.get("subtitle", ""), credits=credits,
+                               legend=legend, style=page_style)
+    elif paper.get("legend", True):                            # the key to the colours under the drawing
+        x0, _, _, y1 = page.extent()
+        compose.draw_legend(page, legend, page_style, x0, y1 + page.px(250))
+    page.save(out_png, out_png.with_suffix(".pdf"), title=f"{tcfg['title']} land-sea block",
+              crop=float(paper.get("crop_px", 30)) if paper is not None else None)
     log(f"wrote {out_png} and .pdf")
+    if paper is not None:
+        log(f"for the caption: vertical exaggeration x{exag:g} on land, x{exag * sea_f:g} below sea level; "
+            f"{meta['cell_m']:g} m grid; {'; '.join(credits[:-1])}")
 
 
 if __name__ == "__main__":

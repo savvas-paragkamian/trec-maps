@@ -29,6 +29,8 @@ auto:
     kotor_lsi_1:        {grid: {margin_m: 5000}}
     thrace_lsi_4:       {grid: {margin_m: 5000}}
     tallinn_lsi_1:      {grid: {margin_m: 5000}}   # the route round the Kopli peninsula followed the box edge
+    # the section view (`--view section`): the cut runs on to the fjord's far shore
+    bergen_lsi_1:       {render: {section: {margin_m: [500, 1400], overrides: {block: {axis: {step_land_m: 50}}}}}}   # the section's land tops out at 69 m
 transects:
   anavyssos:
     title: "Anavyssos"
@@ -39,6 +41,7 @@ transects:
       - after: "041-11"
         points: [[23.9240, 37.7105], [23.8980, 37.7025]]
     land_path: from_samples
+    render: {section: {through: [TE_177, TE_176]}}   # the section view cuts through both stations; the shoreline lies 20 m off that line
   anavyssos_nearshore:
     title: "Anavyssos, the land-sea interface"
     subtitle: "TREC soil transect 041-03 (HCMR supersite) and Tara station TE_176, 1.2 km offshore"
@@ -52,6 +55,7 @@ transects:
       exaggeration: 3
       camera: {azimuth_deg: 175, elevation_deg: 22, fill: 0.66, target_shift_north_frac: -0.06}
       water: {depth_scale_m: 6, surface: {wave_scale: 0.3, refraction_gain: 100}}   # a bay under 10 m deep, 2.4 km wide
+      block: {axis: {step_land_m: 50}}   # the land of the section block tops out at 94 m: no tick at the 100 m step
   psatha:
     title: "Psatha"
     subtitle: "TREC land-sea transect 041-01 (Gulf of Corinth) with Tara station TE_172"

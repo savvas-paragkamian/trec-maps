@@ -265,10 +265,13 @@ def pad_block(z: np.ndarray, albedo: np.ndarray, pad: int, base_z: float, cut_rg
 
 def grid_to_world(x, y, z, meta: dict, exaggeration: float, sea_factor: float = 1.0) -> np.ndarray:
     """Map coordinates (metres in the grid CRS) and height -> engine world coordinates (N, 3) = (X east, Y up, Z south).
-    The plate is centred on the origin, so symmetric padding does not move the real cells."""
+    The plate is centred on the origin, so symmetric padding does not move the real cells. A grid that
+    does not lie north-up (`terrain.section_grid`) says where its columns and rows run in `meta["axes"]`."""
     cell = meta["cell_m"]
-    col = (np.asarray(x, float) - meta["minx"]) / cell
-    row = (meta["maxy"] - np.asarray(y, float)) / cell
+    ax = meta.get("axes") or {"origin": (meta["minx"], meta["maxy"]), "col": (1.0, 0.0), "row": (0.0, -1.0)}
+    dx, dy = np.asarray(x, float) - ax["origin"][0], np.asarray(y, float) - ax["origin"][1]
+    col = (dx * ax["col"][0] + dy * ax["col"][1]) / cell
+    row = (dx * ax["row"][0] + dy * ax["row"][1]) / cell
     X = (col - meta["width"] / 2.0) * cell
     Z = (row - meta["height"] / 2.0) * cell
     return np.column_stack([X, world_y(z, exaggeration, sea_factor), Z])
@@ -397,6 +400,70 @@ def visible(proj: dict, depth: np.ndarray, kind: str = "dist", rel_tol: float = 
     return out
 
 
+def fill_pinholes(rgba: np.ndarray, depth: np.ndarray, cut: np.ndarray | None = None, max_px: int = 4):
+    """Heal the pinholes of a render: a ray that slips through the block is a miss of a pixel or two in the
+    middle of it, which the page keys to its background (grown by a pixel: a small cross, white in the water
+    of a paper panel). A group of up to `max_px` misses takes the median colour, depth and wall mark of the
+    hits around it. Returns (rgba, depth, cut, the number of pixels filled); the saved render stays raw."""
+    lab, n = ndimage.label(~np.isfinite(depth))
+    holes = [(k + 1, sl) for k, sl in enumerate(ndimage.find_objects(lab))
+             if (sl[0].stop - sl[0].start) * (sl[1].stop - sl[1].start) <= max_px ** 2 and (lab[sl] == k + 1).sum() <= max_px]
+    if not holes:
+        return rgba, depth, cut, 0
+    rgba, depth, cut, filled = rgba.copy(), depth.copy(), None if cut is None else cut.copy(), 0
+    for k, sl in holes:
+        win = tuple(slice(max(s.start - 1, 0), s.stop + 1) for s in sl)   # the hole and the ring round it
+        hole, hit = lab[win] == k, np.isfinite(depth[win])
+        if not hit.any():
+            continue
+        depth[win][hole] = np.median(depth[win][hit])
+        rgba[win][hole] = np.median(rgba[win][hit], axis=0).astype(rgba.dtype)
+        if cut is not None:
+            cut[win][hole] = cut[win][hit].mean() > 0.5
+        filled += int(hole.sum())
+    return rgba, depth, cut, filled
+
+
+def marker_on_water(point, land: np.ndarray, meta: dict, depth: np.ndarray, camera: dict, size_px: float,
+                    max_m: float, cut: np.ndarray | None = None, rim_cells: int = 2):
+    """Where the marker of a water sample goes: the centre of the sea cell nearest `point` (world X, Y, Z,
+    its recorded place) around which a square of 1.5 x `size_px` on the page shows open water only: sea
+    more than `rim_cells` from the land, whose first cells carry the pale shoreline ring. In a low view a
+    marker is tens of metres of ground tall, so one on the first sea cell off a beach covers the ring and
+    the land behind it and reads as a sample on land. Returns (world point at sea level, metres from `point`,
+    True), or with False the nearest sea cell when no such place lies within `max_m`, or None without
+    a sea cell that near."""
+    cell = meta["cell_m"]
+    rows, cols = np.nonzero(~land)
+    X, Z = (cols + 0.5 - meta["width"] / 2.0) * cell, (rows + 0.5 - meta["height"] / 2.0) * cell
+    dist = np.hypot(X - point[0], Z - point[2])
+    near = np.flatnonzero(dist <= max_m)
+    if not len(near):
+        return None
+    near = near[np.argsort(dist[near])]
+    cand = np.column_stack([X[near], np.zeros(len(near)), Z[near]])
+    h, w = depth.shape
+    origin, rays = np.asarray(camera["origin"], float), pixel_rays(camera, w, h)
+    wet = np.isfinite(depth) & (origin[1] + rays[..., 1] * depth < 0.0)
+    if cut is not None:
+        wet &= ~cut                                            # the walls under sea level are ground
+    with np.errstate(divide="ignore", invalid="ignore"):       # the cell where each pixel's ray meets the sea surface (the
+        t = np.where(rays[..., 1] < 0, -origin[1] / rays[..., 1], np.nan)   # floor it shows lies under the shore where that is steep)
+        col = np.floor((origin[0] + rays[..., 0] * t) / cell + meta["width"] / 2.0)
+        row = np.floor((origin[2] + rays[..., 2] * t) / cell + meta["height"] / 2.0)
+        inside = (row >= 0) & (row < land.shape[0]) & (col >= 0) & (col < land.shape[1])
+    open_sea = ndimage.distance_transform_edt(~land) > rim_cells
+    wet &= inside
+    wet[inside] &= open_sea[row[inside].astype(int), col[inside].astype(int)]
+    pr, half = world_to_pixel(cand, camera, w, h), int(math.ceil(0.75 * size_px))   # half as large again: off the waterline
+    for i in range(len(near)):
+        r0, c0 = int(round(float(pr["py"][i]))), int(round(float(pr["px"][i])))
+        if half <= r0 < h - half and half <= c0 < w - half and \
+                wet[r0 - half:r0 + half + 1, c0 - half:c0 + half + 1].mean() >= 0.995:   # a stray pixel is no land
+            return cand[i], float(dist[near[i]]), True
+    return cand[0], float(dist[near[0]]), False
+
+
 def pixel_rays(camera: dict, width: int, height: int) -> np.ndarray:
     """Unit ray direction of every pixel centre, (H, W, 3): the engine's pinhole ray generation."""
     origin, forward, right, up = camera_basis(camera)
@@ -477,8 +544,44 @@ def wave_slopes(X: np.ndarray, Z: np.ndarray, outline: dict, cfg: dict) -> tuple
     return sx, sz
 
 
+def far_water(depth: np.ndarray, camera: dict, z: np.ndarray, meta: dict, base_z: float, exaggeration: float,
+              sea_factor: float) -> tuple[np.ndarray, np.ndarray]:
+    """Where the sea reaches a far face of the block, a ray through the water leaves the block before it
+    meets the floor and the tracer reports a miss (or the rim behind the far wall): the sea surface stopped
+    short of the block's edge, by the floor's depth over the tangent of the camera's elevation. For those
+    pixels (`far`) the depth becomes that of a floor going on at the depth it has where the ray leaves.
+    Returns depth and mask."""
+    h, w = depth.shape
+    cell = float(meta["cell_m"])
+    origin = np.asarray(camera["origin"], float)
+    dirs = pixel_rays(camera, w, h)
+
+    def crossing(pad: float) -> tuple[np.ndarray, np.ndarray]:    # where a ray enters and leaves an outline
+        o = block_outline(meta, pad)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            tx = np.stack([(o["x_west"] - origin[0]) / dirs[..., 0], (o["x_east"] - origin[0]) / dirs[..., 0]])
+            tz = np.stack([(o["z_north"] - origin[2]) / dirs[..., 2], (o["z_south"] - origin[2]) / dirs[..., 2]])
+        return np.maximum(np.maximum(tx.min(axis=0), tz.min(axis=0)), 0.0), np.minimum(tx.max(axis=0), tz.max(axis=0))
+
+    t_in, t_out = crossing(0.5)                           # the top of the walls: the water ends there
+    c_in, c_out = crossing(-0.5)                          # the centres of the outermost cells: the rim's colour starts there
+    hit = np.isfinite(depth)                              # a hit past them is the rim seen from inside, through the water
+    far = (~hit | ((np.where(hit, depth, 0.0) >= c_out) & (c_in < c_out))) & np.isfinite(t_out) & (t_in < t_out)
+    t = np.where(far, np.where(hit, c_out, t_out), 0.0)   # where the ray leaves the water (the rim's top lies on the floor's level)
+    y_out = origin[1] + dirs[..., 1] * t
+    col = (origin[0] + dirs[..., 0] * t) / cell + meta["width"] / 2.0 - 0.5
+    row = (origin[2] + dirs[..., 2] * t) / cell + meta["height"] / 2.0 - 0.5
+    y_floor = world_y(np.minimum(ndimage.map_coordinates(z.astype(np.float32), [row, col], order=1, mode="nearest"), -0.5),
+                      exaggeration, sea_factor)
+    far &= (y_out < 0.0) & (y_out > y_floor) & (y_out > float(world_y(base_z, exaggeration, sea_factor)))
+    with np.errstate(divide="ignore", invalid="ignore"):
+        out = np.where(far, (y_floor - origin[1]) / dirs[..., 1], depth)
+    return out.astype(np.float32), far
+
+
 def water_surface(rgb: np.ndarray, depth: np.ndarray, camera: dict, meta: dict, pad: int, exaggeration: float,
-                  sea_factor: float, sun_cfg: dict, cfg: dict, cut: np.ndarray | None = None) -> np.ndarray:
+                  sea_factor: float, sun_cfg: dict, cfg: dict, cut: np.ndarray | None = None,
+                  far: np.ndarray | None = None) -> np.ndarray:
     """Composite a semi-transparent, wavy sea surface at Y = 0 over everything seen through it.
 
     Per pixel: the ray's crossing of sea level inside the block (the surface point), the hit point
@@ -486,7 +589,8 @@ def water_surface(rgb: np.ndarray, depth: np.ndarray, camera: dict, meta: dict, 
     by the wave slope: refraction), a wave normal and Fresnel reflection of the sky. Rays that pass
     under sea level through the front of the block and hit the floor behind it get the depth tint only
     (the water column in cross-section). The cut walls (`cut`, pixels with the wall albedo) are the
-    ground under the sea floor and keep their own colour."""
+    ground under the sea floor and keep their own colour. The pixels of `far_water` (`far`) have no
+    render under them: they take the median colour of the floor seen through the water."""
     h, w = depth.shape
     S = cfg.get("surface") or {}
     origin = np.asarray(camera["origin"], np.float32)
@@ -514,6 +618,9 @@ def water_surface(rgb: np.ndarray, depth: np.ndarray, camera: dict, meta: dict, 
     base = rgb.astype(np.float32)
     floor = np.stack([ndimage.map_coordinates(base[..., c], [r2, c2], order=1, mode="nearest") for c in range(3)], axis=-1)
     floor = np.where(water[..., None], floor, base)
+    if far is not None and far.any():
+        seen_floor = under & ~far & ~(cut if cut is not None else False)
+        floor[far] = np.median(base[seen_floor], axis=0) if seen_floor.any() else water_color(depth_m, cfg)[far]
     a_body = water_alpha(depth_m, cfg)
     if cut is not None:
         a_body = np.where(cut & ~water, 0.0, a_body)                  # the wall below the sea floor is ground, not water
@@ -564,3 +671,9 @@ def side_view_azimuth(path_dx: float, path_dz: float, seaward_bearing_deg: float
         if best is None or score > best["score"]:
             best = {"azimuth_deg": float(az), "lr": float(lr), "score": float(score)}
     return best
+
+
+def nice_length(max_m: float) -> float:
+    """The largest of 1, 2, 5 x 10^k metres that is not over `max_m` (a scale bar)."""
+    k = 10.0 ** math.floor(math.log10(max(max_m, 1.0)))
+    return max(f * k for f in (1, 2, 5) if f * k <= max_m)

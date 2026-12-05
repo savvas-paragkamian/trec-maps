@@ -208,6 +208,8 @@ schematic:                              # the TREC sampling-concept figure drawn
 render:
   exaggeration: 3.0                     # vertical exaggeration on top of true metres (land)
   sea_exaggeration_factor: 2.0          # depths get exaggeration x this factor, so the sea floor reads as relief; stated in the legend
+  shore_water_search_m: 200             # the shallow water marker stands on the sea cell nearest its recorded place where the whole triangle is over open water,
+                                        # within this distance; else on the nearest sea cell (a block so small on the page that the triangle is wider than the bay)
   max_block_height_frac: 0.25           # the exaggerations shrink when the block would be taller than this x the plate's shorter side
   block:
     pad_cells: 2                        # rim around the grid: one ring at the edge heights, then the base; renders the cut walls
@@ -217,6 +219,7 @@ render:
     axis: {step_land_m: 100, step_sea_m: 50, max_ticks: 8, color: "#20262e"}   # the vertical axis at the front-left corner; steps coarsen above max_ticks
   water:                                # post-processed sea: depth attenuation plus a wavy, semi-transparent surface at sea level
     enabled: true
+    fill_far: true                      # the sea reaches the block's far faces (a ray through water that leaves the block is a miss in the render)
     color_stops: [[0, "#7fe0df"], [5, "#4cc6cd"], [15, "#2aa5bd"], [40, "#1d7aa8"], [90, "#15508c"], [160, "#0e3468"], [260, "#09244c"]]   # water body by depth: turquoise to deep blue
     depth_scale_m: 8                    # metres below sea level for 63% of max_alpha: shallow sandy bays read turquoise, not beige
     max_alpha: 0.85                     # leaves a little of the lit floor relief visible at depth
@@ -251,6 +254,29 @@ render:
   sun: {azimuth_deg: auto, offset_from_camera_deg: -55, elevation_deg: 35, intensity: 12}   # auto = camera azimuth + offset (180 -> 125)
   side_overrides:                       # merged over this section when `--view side` turns the camera (transect left to right)
     camera: {elevation_deg: 24, fill_vertical: 0.6, target_shift_north_frac: -0.13}
+  section:                              # `--view section`: the block is cut along the line through the land transect and a station
+    through: auto                       # and seen at right angles to it. auto = the shoreline position and the nearest station (without one
+                                        # the end of the path); or [a, b] of shoreline, end and station aliases (TE_176)
+    side: auto                          # the side of the line a -> b that is kept: left (a is on the viewer's left), right,
+    min_land_frac: 0.08                 # auto = left, unless that side has under this share of land and the other side more
+    clearance_m: 500                    # ground kept in front of the land positions and the shallow water samples: the cut is turned about the station for it
+    station_clearance_m: 30             # the cut face stands this far in front of the station, so its pin hangs in the cut (of two stations on the line
+                                        # the one that asks for the smaller turn; the other stands further behind the cut)
+    margin_frac: 0.15                   # the face runs on this fraction of the line's length beyond the outermost position at
+    margin_min_m: 400                   # either end, at least this far, as far as the grid goes; `margin_m: [before a, beyond b]` sets both
+    depth_frac: 0.45                    # the block reaches this fraction of the face's length behind it
+    scale_bar_frac: 0.25                # the scale bar is the round length that fits this fraction of the face
+    overrides:                          # merged over this section for the view
+      max_block_height_frac: 0.18       # here x the length of the block's front
+      camera: {elevation_deg: 18, fill: 0.80, fill_vertical: 0.5, target_shift_north_frac: 0.0, min_top_frac: 0.30}
+      page: {callouts: true}            # the labels stand on the page above the block, each on a leader line
+  paper:                                # `--paper`: the panel for a figure, of any view
+    zoom: 1.5                           # texts, lines and markers are enlarged (a panel is printed small)
+    background: "#ffffff"
+    shadow: 0.0                         # the soft shadow under the block (0.45 on the page)
+    legend: true                        # the classes and the depth bar under the drawing
+    extra_rows_frac: 0.4                # canvas added under the frame for that legend, as a fraction of its height
+    crop_px: 30                         # the page is cut to the drawing plus this margin (reference pixels of a 3840 px frame)
   env_intensity: 1.7
   turbidity: 1.4
   seed: 11
@@ -271,5 +297,9 @@ render:
     accent: "#8a5a2b"
     path: "#c8102e"
     station: "#c8102e"
-    sample: "#20262e"
+    sample: "#20262e"                   # the land team's positions are triangles: soil ...
+    sediment: "#c46a12"                 # ... the shoreline sediment ...
+    shore_water: "#1d5fa8"              # ... and the shallow water sampled at the shoreline (0-3 m)
     vignette: 0.12
+    callouts: false                     # true: station and soil labels on the page above the block, on leader lines, not on the render
+    callouts_top_px: 400                # ... no higher than this (the title, the credits and the key; reference pixels)
