@@ -2,11 +2,13 @@
 T  ?= anavyssos
 Q  ?= preview
 V  ?= front
+J  ?= 1
+TS ?= $(shell $(PY) scripts/_common.py | cut -d' ' -f1)
 PY ?= python
 export PYTHONDONTWRITEBYTECODE = 1   # no __pycache__ churn inside Dropbox
 
 help:
-	@echo "make env | check | list | dem | bathy | landcover | coastal | grid | profile | schematic | render | final | paper | pilot | maps | all   (T=$(T) Q=$(Q) V=$(V): front, side or section)"
+	@echo "make env | check | list | dem | bathy | landcover | coastal | grid | profile | schematic | render | final | paper | pilot | maps | all | sections   (T=$(T) Q=$(Q) V=$(V): front, side or section; sections J=$(J): renders at a time)"
 	@echo "make basemap | europe   (the Europe maps of config/europe.yml, apart from the transects; Q=preview, final, print or web)"
 env:
 	CONDA_CHANNEL_PRIORITY=strict conda env create -f environment.yml
@@ -45,8 +47,15 @@ all:                                                       # every transect one 
 	@for t in $$($(PY) scripts/_common.py | cut -d' ' -f1); do echo "=== $$t"; \
 	  $(MAKE) --no-print-directory maps T=$$t Q=$(Q) || echo "$$t" >> output/failed.txt; done
 	@echo "failed: $$(cat output/failed.txt | tr '\n' ' ')"
+sections:                                                  # the section view and its paper panel for every transect (or TS="a b"), J at a time
+	@mkdir -p output/logs; : > output/failed_sections.txt
+	@printf '%s\n' $(TS) | xargs -P $(J) -n 1 sh -c '\
+	  { $(PY) scripts/30_render_3d.py --transect $$0 --quality $(Q) --view section && \
+	    $(PY) scripts/30_render_3d.py --transect $$0 --quality $(Q) --view section --recompose --paper; } \
+	  > output/logs/section_$(Q)_$$0.log 2>&1 && echo "done $$0" || { echo "FAILED $$0"; echo $$0 >> output/failed_sections.txt; }'
+	@echo "failed: $$(cat output/failed_sections.txt | tr '\n' ' ')"
 basemap:                                                   # Natural Earth countries for the Europe maps (once)
 	$(PY) scripts/04_get_basemap.py
 europe: basemap                                            # the archaea table on Europe: stacked bars per site, spike maps, layer spike maps
 	$(PY) scripts/40_europe_maps.py --quality $(Q)
-.PHONY: help env env-update check dem bathy landcover coastal grid profile schematic render final paper pilot list maps all basemap europe
+.PHONY: help env env-update check dem bathy landcover coastal grid profile schematic render final paper pilot list maps all sections basemap europe

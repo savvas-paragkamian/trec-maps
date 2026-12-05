@@ -26,7 +26,8 @@ auto:
     ferrol_lsi_1:       {grid: {margin_m: 5000}}
     galway_lsi_4:       {grid: {margin_m: 5000}}
     helsingor_lsi_1:    {grid: {margin_m: 5000}}
-    kotor_lsi_1:        {grid: {margin_m: 5000}}
+    kotor_lsi_1:        {grid: {margin_m: 5000},   # section view: the block lower in the frame, TE_167's four-line label stood on the ridge
+                         render: {section: {overrides: {camera: {target_shift_north_frac: 0.4}}}}}
     thrace_lsi_4:       {grid: {margin_m: 5000}}
     tallinn_lsi_1:      {grid: {margin_m: 5000}}   # the route round the Kopli peninsula followed the box edge
     # the section view (`--view section`): the cut runs on to the fjord's far shore

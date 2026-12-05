@@ -152,16 +152,21 @@ class Page:
             self.fig.savefig(out_pdf, dpi=self.dpi, metadata={"Title": title, "Creator": "trec-maps / forge3d"}, **kw)
         self.plt.close(self.fig)
 
-    def callouts(self, items: list, occupied: np.ndarray, *, top: float, size: float = 34, gap: float = 36) -> list:
+    def callouts(self, items: list, occupied: np.ndarray, *, top: float, under=(), size: float = 34, gap: float = 36) -> list:
         """Labels on the page above the block, each joined to its point by a leader line: no text on the
         render. items = [(x, y, text, colour)] with the point in pixels; `occupied` (H, W) is true where
-        the block, or anything else a label may not cover, is; `top` is the highest a label may reach
-        (the title). Labels stand over their points, are pushed apart where they would touch and come as
-        low as the block under them allows. Returns the first lines of the labels that found no room
-        above the block and cover it."""
+        the block, or anything else a label may not cover, is; `top` is the highest a label may reach,
+        and it stays below the texts of `under` that stand over it (the title, the credits, the key).
+        Labels stand over their points, are pushed apart where they would touch and come as low as the
+        block under them allows. Returns the first lines of the labels that found no room above the
+        block and cover it."""
         if not items:
             return []
         renderer, margin, pad = self.fig.canvas.get_renderer(), self.px(60), self.px(40)
+        ceiling = np.full(self.w, float(top))
+        for b in (t.get_window_extent(renderer) for t in under):
+            c = slice(max(int(b.x0), 0), int(b.x1) + 1)
+            ceiling[c] = np.maximum(ceiling[c], self.h - b.y0 + self.px(12))
         labels = []
         for x, y, text, colour in sorted(items, key=lambda it: it[0]):
             t = self.text(x, y, text, size=size, color=colour, ha="center", va="bottom", linespacing=1.15, weight="bold")
@@ -185,9 +190,10 @@ class Page:
             col = occupied[:, c0:c1 + 1].any(axis=1)
             roof = float(rows[col].min()) if col.any() else lab["ay"]
             bottom = min(roof, lab["ay"]) - self.px(gap)
-            if bottom < top + lab["h"]:
-                bottom = top + lab["h"]
-                blocked.append(lab["t"].get_text().splitlines()[0])
+            if bottom < ceiling[c0:c1 + 1].max() + lab["h"]:      # no room for the gap: nearer to the block, or on it
+                bottom = float(ceiling[c0:c1 + 1].max()) + lab["h"]
+                if bottom > min(roof, lab["ay"]):
+                    blocked.append(lab["t"].get_text().splitlines()[0])
             lab["t"].set_position((lab["x"], bottom))
             for colour, width, alpha in (("white", 6.0, 0.75), (lab["colour"], 2.4, 1.0)):   # cased: it crosses the block
                 self.segment(lab["x"], bottom + self.px(10), lab["ax"], lab["ay"], color=colour, width=width, alpha=alpha, zorder=6)
@@ -196,12 +202,13 @@ class Page:
 
 # ----------------------------------------------------------------------------- furniture
 
-def draw_furniture(page: Page, *, title: str, subtitle: str, credits: list[str], legend: dict, style: dict) -> None:
+def draw_furniture(page: Page, *, title: str, subtitle: str, credits: list[str], legend: dict, style: dict) -> list:
     """Title block top-left, the land and sea legends bottom-left, credits and the symbol key top-right.
+    Returns the texts at the head of the page (title, credits, key), which labels above the block stay under.
 
     legend = {"land": (strip, lo, hi), "sea": (strip, lo, hi), "note": str}
     """
-    W, H = page.w, page.h
+    W, H, n_before = page.w, page.h, len(page.ax.texts)
     text, muted, accent = style["text"], style["muted"], style["accent"]
     margin = page.px(110)
     head = page.text(margin, margin, title, size=104, color=text, serif=True, weight="bold", va="top")
@@ -209,10 +216,6 @@ def draw_furniture(page: Page, *, title: str, subtitle: str, credits: list[str],
     clear = head.get_window_extent(renderer).x1 + page.px(60)         # the credits keep to the right of the title
     page.segment(margin, margin + page.px(135), margin + page.px(150), margin + page.px(135), color=accent, width=4)
     page.text(margin, margin + page.px(160), subtitle, size=40, color=muted, va="top")
-
-    draw_legend(page, legend, style, margin, H - margin - page.px(150))
-    if legend.get("note"):
-        page.text(margin, H - margin - page.px(50), legend["note"], size=26, color=muted, va="top")
     y = margin + page.px(10)
     for line in credits:
         t = page.text(W - margin, y, line, size=24, color=muted, ha="right", va="top")
@@ -233,6 +236,11 @@ def draw_furniture(page: Page, *, title: str, subtitle: str, credits: list[str],
         else:
             page.marker(sx, sy, size=16, face=colour, edge="white", shape=kind)
         page.text(sx + page.px(34), sy, label, size=26, color=text, va="center")
+    head = list(page.ax.texts)[n_before:]
+    draw_legend(page, legend, style, margin, H - margin - page.px(150))
+    if legend.get("note"):
+        page.text(margin, H - margin - page.px(50), legend["note"], size=26, color=muted, va="top")
+    return head
 
 
 def draw_legend(page: Page, legend: dict, style: dict, x: float, y0: float) -> None:

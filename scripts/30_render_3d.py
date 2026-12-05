@@ -66,8 +66,12 @@ def main() -> None:
         if str(through).lower() == "auto":                   # the nearest station; without one the end of the path
             through = ["shoreline", stations.alias.iloc[0] if len(stations) else "end"]
         keep = ls[["x", "y"]].to_numpy()                      # every point drawn on the land side stays behind the cut
-        if shallow:
-            keep = np.vstack([keep, [[shallow["x"], shallow["y"]]]])
+        if shallow:                                          # the shallow water too, where it was recorded by the land positions
+            off = float(np.hypot(keep[:, 0] - shallow["x"], keep[:, 1] - shallow["y"]).min())
+            if off <= float(S.get("clearance_m", 30.0)):
+                keep = np.vstack([keep, [[shallow["x"], shallow["y"]]]])
+            else:
+                log(f"the shallow water samples are recorded {off:.0f} m from the land positions: not counted for the cut")
         about = [t for t in through if t in set(stations.alias)] or [through[1]]   # the cut turns about a station (else the path's end)
         grid = terrain.section_grid(grid, named[through[0]], named[through[1]], keep, S, pivots=[named[t] for t in about])
         sec = grid["meta"]["section"]
@@ -200,6 +204,10 @@ def main() -> None:
     def project(points):
         return render.world_to_pixel(np.asarray(points, float), camera, W, H)
 
+    def stand(items, top, under=()):                           # the labels on the page above the block (callouts)
+        for name in page.callouts(items, occupied, top=top, under=under):
+            log(f"WARNING: no room above the block for the label {name!r}: it covers the block")
+
     if not args.no_overlay:
         lift = 2.0 * exag   # metres above the surface so the path does not z-fight with the terrain
         world = render.grid_to_world(prof.x, prof.y, prof.z, meta, exag, sea_f)
@@ -287,6 +295,10 @@ def main() -> None:
 
         # the land team: soil positions, the shoreline sediment and the shallow water sampled there, as triangles
         pts = render.grid_to_world(land_samples.x, land_samples.y, land_samples.z + 1.0, meta, exag, sea_f)
+        inside = (np.abs(pts[:, 0]) <= 0.5 * meta["width"] * meta["cell_m"]) & (np.abs(pts[:, 2]) <= 0.5 * meta["height"] * meta["cell_m"])
+        if not inside.all():                                 # a section too shallow for a far position (Ancona 2's lie 2.3 km inland)
+            log(f"WARNING: {int((~inside).sum())} of {len(inside)} land positions lie outside the block: not drawn")
+            land_samples, pts = land_samples[inside], pts[inside]
         pr = project(pts)
         sed = (land_samples.medium == "sediment").to_numpy()
         sed_col, water_col = page_style.get("sediment", page_style["sample"]), page_style.get("shore_water", page_style["sample"])
@@ -349,8 +361,8 @@ def main() -> None:
             for t in page.ax.texts:
                 b = t.get_window_extent(renderer)
                 occupied[max(int(page.h - b.y1), 0):int(page.h - b.y0) + 1, max(int(b.x0), 0):int(b.x1) + 1] = True
-            for name in page.callouts(items, occupied, top=0.0 if paper is not None else page.px(float(page_style.get("callouts_top_px", 400)))):
-                log(f"WARNING: no room above the block for the label {name!r}: it covers the block")
+            if paper is not None:
+                stand(items, 0.0)
         for t in page.ax.texts:                              # a label off the page is a placement bug: say so
             box = t.get_window_extent(renderer)
             if box.x0 < 0 or box.x1 > page.w or box.y0 < 0 or box.y1 > page.h:
@@ -388,8 +400,10 @@ def main() -> None:
                 "Samples: TREC (EMBL) data portal. Rendered with forge3d."]
     out_png = out / f"{stem}_block_{args.quality}{view_tag}{args.tag}{'_paper' if paper is not None else ''}.png"
     if paper is None:
-        compose.draw_furniture(page, title=tcfg["title"], subtitle=tcfg.get("subtitle", ""), credits=credits,
-                               legend=legend, style=page_style)
+        head = compose.draw_furniture(page, title=tcfg["title"], subtitle=tcfg.get("subtitle", ""), credits=credits,
+                                      legend=legend, style=page_style)
+        if callouts and not args.no_overlay:                   # once the head of the page is there: the labels stay under it
+            stand(items, page.px(float(page_style.get("callouts_top_px", 400))), head)
     elif paper.get("legend", True):                            # the key to the colours under the drawing
         x0, _, _, y1 = page.extent()
         compose.draw_legend(page, legend, page_style, x0, y1 + page.px(250))

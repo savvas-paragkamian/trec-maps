@@ -373,23 +373,46 @@ data/raw/naturalearth, data/derived/europe, output/europe   the Europe maps
     then 150 m (27 px, against triangles of 16 px, 24 in the paper panel), now 500 m, the user's figure.
     The front runs `margin_frac`
     (0.15) of the line's length beyond either end, at least `margin_min_m` (400), and the block is
-    `depth_frac` (0.45) of the front deep, shrunk to fit the grid by the largest area (an end on the grid's
-    edge leaves no depth behind it: Anavyssos came out 6 cells deep at first). `side: auto` keeps the left of
+    `depth_frac` (0.45) of the front deep. `side: auto` keeps the left of
     a -> b (land on the viewer's left, as in the profile) unless that side has under 8% land.
+  - Fitting the block into the grid (2026-12-05, found in a dry run of all 115 cuts before the batch): the
+    end margins shrink in 41 steps and the step wins that is first deep enough for every point (the farthest
+    point behind the cut + `clearance_m`) and then the largest (an end on the grid's edge leaves no depth
+    behind it: Anavyssos came out 6 cells deep at first; by the largest area alone Ancona 2's positions stood
+    on the back edge). An end margin does not go under min(margin, `clearance_m`), so no point is nearer to
+    the block's side than to its front (five long transects had the station and the inland position on the
+    side edges), unless a far point then falls behind the block (Helsingor 2's sample 3 km inland): then that
+    floor is dropped. The shallow water samples count among the points the cut keeps clear of only when they
+    are recorded within `clearance_m` of the nearest land position (Lorient 3's lie 1 km out, at the station,
+    and pushed the cut 1.2 km in front of it); otherwise the log says so, and they are not drawn when they
+    fall outside the block. A land position outside the block is not drawn and is a WARNING.
   - `section.overrides`: camera elevation 18, `min_top_frac` 0.30 (room for the labels), the height cap as
     0.18 of the front's length (the cap of the plates is on the shorter side). Bergen 1 gets
     `margin_m: [500, 1400]` so the cut reaches the fjord's far shore, and `overrides: {block: {axis:
     {step_land_m: 50}}}` for this view: the land of its section block tops out at 69 m, no tick at 100.
+    Kotor 1 gets `overrides: {camera: {target_shift_north_frac: 0.4}}`: the block stands lower in the frame,
+    because TE_167's four-line label found no room between the symbol key and the ridge under it (0.25 was
+    not enough; `min_top_frac` does nothing here: it only limits how far `make_camera` lifts a block whose
+    base is under `max_bottom_frac`).
   - Only the land transect of the path is drawn (its marine legs run in front of the cut or along it); a
     station outside the block is not drawn and is logged; a scale bar runs along the foot of the cut (a
     length is true along the cut only).
+  - Every transect: `make sections Q=final J=4` renders the view and composes its paper panel for all 115
+    (or `TS="a b"`), `J` at a time (2026-12-05, the user: "render 4 at the time at most"), one log per
+    transect in `output/logs`. It is not part of `make maps` / `make all`, which still run one at a time.
   - Tried first and dropped: carving the block out of the unrotated plate (heights ramped to the base outside
     a footprint). A cut that is not along the grid came out as a sawtooth wall, 77 teeth on St Abbs' 5 km.
 - **Labels off the block** (`render.page.callouts`, on in the section view and in every paper panel; the user:
   "move the labels and text out of the colors"): `Page.callouts` stands the station and soil labels on the
   page above the block, over their points, pushed apart where they would touch, as low as the block under
   them allows, each on a leader line cased in white where it crosses the render. A label that finds no room
-  under `callouts_top_px` covers the block and is logged as a WARNING. The front and side views keep their
+  under `callouts_top_px` comes nearer to the block than the 36 px gap; one that then reaches the block is
+  logged as a WARNING (Bergen 2's TE_061 label stands 24 px over its block, without one). On a page the
+  labels are stood once the title, the credits and the symbol key are drawn, and stay 12 px under any of
+  those texts that stand over them (`callouts(under=)`; `draw_furniture` returns the texts):
+  `callouts_top_px` (400) dates from a key of two lines, the four lines of 2026-12-05 end at 443 px (477
+  under a credit line broken in two), and Kotor 1's TE_167 label was printed over the last one, Bergen 2's
+  touched it. The front and side views keep their
   labels on the block until the user says otherwise; `--set page.callouts=true camera.min_top_frac=0.32`
   turns them (without the headroom Bergen 1's two labels found no room).
 - **Paper panel** (`--paper`, `..._paper`; the user: "an additional one with minimal tex in order to include in
@@ -517,6 +540,8 @@ data/raw/naturalearth, data/derived/europe, output/europe   the Europe maps
   tries again). Cutting such a polygon to the box with shapely takes 0.02 s.
 - zsh does not split an unquoted `$var` into words: a test loop with `set -- $spec` ran nothing and
   said nothing. Write the commands out, or loop over one word.
+- `conda run -n trec-maps python - <<'EOF'` runs nothing and says nothing (conda run does not pass stdin on):
+  a patch script "applied" that way had changed no file. Write the script to a file, or use `python -c`.
 - Dropbox: `PYTHONDONTWRITEBYTECODE=1` in the Makefile, `*conflicted copy*` ignored, no venv here.
 - Timings (M1 Max): preview 1600x900 x 6 frames about 1 s; final 3840x2160 x 64 frames about 12 s (plus a few seconds for the page).
 - `far_water` needs two outlines: the water ends at the top of the walls (the centres of the rim's first ring),
@@ -544,18 +569,51 @@ python scripts/10_build_grid.py --force      # prints z range, land fraction, st
 python scripts/20_profile_2d.py              # "leg ... routed through N waypoints", "marine legs stay at sea", station depth checks
 python scripts/30_render_3d.py               # "median rendered/projected = 1.000x" and "path: 100% visible"
 python scripts/30_render_3d.py --transect st_abbs_lsi_1 --view section   # "section through shoreline and TE_067: front 5.13 km, 2.31 km deep, 22% land, line turned 8.8 deg about TE_067 (500 m in front of the land points)", no WARNING
+make sections Q=final J=4                    # the section view and its paper panel of every transect, four at a time: 115 "done", "failed:" empty, 16 min; logs in output/logs, no WARNING in them (TS="a b" for some)
 make all Q=preview                           # every transect, about 40 min; failures land in output/failed.txt
 make europe Q=final                          # "116 bars in 43 areas", "names on 16 areas", "474 spikes ... in 43 areas", no "no free spot" WARNING; 90 s (Q=print: 6 min, Q=web: 30 s)
 ```
 
 ## Status and next steps (2026-12-05)
 
-- Section view, labels off the block, paper panel (2026-12-04, see the log): done for the three blocks
-  proposed that day and the nearshore zoom, nothing else. `output/top3/` holds them. Open:
-  - The user has not seen them. To roll out: `make final V=section` and `make paper V=section Q=final` per
-    transect (not in `make maps` / `make all`); the other 111 transects are untested in this view. Expect
-    the land transect to be a speck where the station is far (the block is as long as that distance), a cut
-    through land where the marine leg was routed round a cape, and two-station transects to need `through`.
+- Section view of every transect (2026-12-05, see the log): all 115 have `<id>_block_final_section` and
+  `_section_paper` (PNG + PDF) in `output/<id>/`, from `make sections Q=final J=4` (16 min, none failed, no
+  WARNING in `output/logs/section_final_*.log`); 0.5 GB of figures, 0.6 GB of render caches. Fronts of 1.25
+  to 22.4 km (median 4.1); the cut is turned 1.4 to 51.8 degrees (median 10.1). In all 115 the nearest land
+  point is 500 m behind the cut and the pivot station 30 m. Every page and panel was looked at on contact
+  sheets (640 px a figure), Kotor 1, Bergen 2, Sylt 2 and the nearshore zoom larger. `output/top3/` holds
+  copies of the first four (the same files as in their `output/<id>/`). Open:
+  - The user has not seen the 111 new ones. What the sheets showed, left as it is:
+    - The land transect is a speck where the station is far: under 3% of the front in 29 blocks, among them
+      Sopot 2 (22.4 km), Oostende 2 (19.0), Aarhus 1 (17.9), Texel 1 (17.5), Baie de Veys 1 (15.5),
+      Anavyssos (13.0), Banyuls 2 (12.9), Helsingor 3 (12.6), St Andrews 2 (11.8), Galway 4, Sopot 1,
+      Cadiz 2, Lesina 1-3, Faro 3, Roscoff 1, Lorient 1, Villefranche 1, St Andrews 1, Naples 1. Anavyssos
+      has its nearshore zoom for that (an explicit entry: one station, small margins, 5 m cells); the others
+      have nothing of the kind.
+    - The view swings where the station is close to the shore (the turn that makes the 500 m): over 25
+      degrees at Cadiz 1 (25.1), La Tremblade 1 (26.2), Roscoff 2 (30.9), Villefranche 2 (31.9),
+      Kristineberg 1 (32.4), Barcelona 2 (33.3), Bilbao 3 (39.5), Lorient 3 (41.1), Bergen 2 (44.6),
+      Salamina (51.3), Bergen 1 (51.8). Bergen 2 is a narrow tall block (front 1.38 km, base -350 m).
+    - A station on the grid's land stands in the brown wall of the cut: Sylt 2 (TE_017: 19 m recorded, 2 m in
+      EMODnet) and Roscoff 3 (TE_004), both in the list of marine legs over land below. Blocks that are
+      mostly land (over 75%): Rostock 1 (87), Bilbao 2 (83), Ferrol 1 (82), Sylt 2 (80), Malaga 2 (79),
+      Roscoff 3 (78), Bergen 2 (77). Under 10% land: Oostende 2 and Texel 1 (5).
+    - Seas that are one sand colour (the floor near 0 m, see the flats below): Texel 2, Sylt 1, Klaipeda 1,
+      Roscoff 2, Lorient 3, Porto 1, Southampton 1.
+    - Of two stations only the nearest is in the block; the other is logged as outside and not drawn (23
+      transects: Asko 3, Bilbao 2-3, Calabria 4, Faro 1, Galway 1-2, Kotor 1-2, Kristineberg 3, Lorient 2,
+      Naples 1-2, Pisa 1, Pisa 4, Porto 2, Riga 1, Roscoff 2, St Abbs 2, St Andrews 1, Tallinn 1, Thrace 1,
+      Villefranche 1). Only Anavyssos has `through` set by hand and shows both.
+    - Shallow water: recorded far from the land positions and not counted for the cut at Baie de Veys 2
+      (1 709 m), Cadiz 1 (1 079), Lorient 3 (1 040), Pisa 3 (943), St Andrews 2 (572); outside the block and
+      not drawn at Cadiz 1, Lorient 3 and Pisa 3; Calabria 3 has no such samples. The marker fell back to
+      the nearest sea cell (no open water for the whole triangle within 200 m) in 13: Aarhus 1, Anavyssos,
+      Asko 3, Baie de Veys 1, Bergen 2, Bilbao 2, Galway 4, Helsingor 3, Oostende 2, Roscoff 1, Sopot 2,
+      Texel 1, Villefranche 1; Roscoff 3 has no sea cell near its samples (marker at the recorded place).
+    - Calabria 2: TE_144's cast at 141 m is drawn in the ground (the floor is 96 m in EMODnet, 146 m
+      recorded; the label says both).
+  - Not decided: a nearshore block for the long cuts; `through` for the two-station transects; whether
+    the 2 km offshore end is the right pivot for the station-less ones.
   - Whether the front and side views get their labels off the block too (`page.callouts`), and whether all
     230 old blocks are redone with the sea up to their far faces.
   - `018-01_st_abbs_block_final_section_slack150[_paper]` (also in `output/top3/`) is the comparison the
@@ -567,15 +625,18 @@ make europe Q=final                          # "116 bars in 43 areas", "names on
     500 m behind the cut face and its cast at 222.8 m reads about 130 m against the axis. Made unasked, for
     the user to choose; the turned block is what the settings make.
   - The front and side figures of 2026-11-20 (230 blocks) still have their pinhole crosses (see Gotchas;
-    `--recompose` heals them), four dark triangles and no shallow
-    water; the eleven figures in `output/top3/` have the three kinds (2026-12-05).
+    `--recompose` heals them), four dark triangles and no shallow water; the three `_callouts` pages in
+    `output/top3/` have the three kinds (2026-12-05).
   - Seen, left: St Abbs' shoreline sediment position stands off the red line, on the 31 m cliff top of the
     30 m DEM (recorded 80 m from the shore, 21 m from the shallow water samples; the red line ends at the
     coastal position, 16 m, which is also the cut's anchor); where the land transect is short against the
-    block (Bergen 1, the long Anavyssos cut) the three land labels fan out from one spot; a page without a
-    Tara station still lists the pin in its key (Schinias); Anavyssos' soil label stands some 180 px left of its positions on a slanted leader; in the nearshore
-    block TE_176's three pin markers touch (3.5 m in 9 m of water); Bergen's four soil markers overlap.
-  - Nothing of 2026-12-04 is committed (9 files changed).
+    block the three land labels fan out from one spot; a page without a Tara station still lists the pin in
+    its key (Schinias); Anavyssos' soil label stands some 180 px left of its positions on a slanted leader;
+    in the nearshore block TE_176's three pin markers touch (3.5 m in 9 m of water); Bergen's four soil
+    markers overlap.
+  - The user committed the work up to the pinhole fix on 2026-12-05 (002973b, "profile views of 3d maps").
+    Not committed: the batch's changes (`Makefile`, `README.md`, `AGENTS.md`, `config/transects.yml`,
+    `scripts/30_render_3d.py`, `trecmaps/compose.py`, `trecmaps/terrain.py`).
 - Europe maps, review of 2026-12-03 (see the log): the arithmetic and the drawing are right; open in the
   table itself, not fixed:
   - `Site name` is a grouping name, not a place (the user, 2026-12-03: "dont worry about the name and the
@@ -1087,3 +1148,31 @@ pixels healed) and the three `_callouts` pages (16, 10, 13), copied to `output/t
 compared with its copy of before: it differs at the crosses and nowhere else. Why the tracer misses there was
 not looked into.
 
+### 2026-12-05 — the section view for all transects
+
+Request: "make these for all transects now. render 4 at the time at most"
+
+Read as: the section page and its paper panel, final quality, for all 115 transects, with up to four renders
+running at once (until then: one at a time, the user's "one by one to limit gpu usage" of 2026-11-02).
+Whether four at a time also holds for `make all` was not said; `make all` is unchanged. The readings are
+the agent's.
+
+Done:
+- A dry run of the 115 cuts first (geometry only, no render), which changed three rules (see Fitting the
+  block into the grid under Decisions): end margins no smaller than the room in front, unless a far point
+  then falls behind the block; depth before area; the shallow water samples counted for the cut only when
+  recorded within 500 m of the land positions. The four blocks made before came out unchanged.
+- `make sections Q=final J=4` (new target; `TS="a b"` for some; logs in `output/logs`, failures in
+  `output/failed_sections.txt`): 115 renders, pages and panels in 16 min, none failed.
+  `output/batch_sections_final_2026-12-05.log`.
+- Review on contact sheets of all 115 pages and 115 panels. One page was wrong: Kotor 1's TE_167 label was
+  printed over the last line of the symbol key (the batch's only WARNING). Cause and fix under Labels off
+  the block: the labels now stay under the texts at the head of the page; Kotor 1's block stands lower in
+  its frame (a new render) so the label has room. All 115 pages were then composed again from their saved
+  renders (`output/recompose_sections_final_2026-12-05.log`, 5 min at four at a time): no WARNING; the only
+  other label that moved is Bergen 2's TE_061, which had touched the key.
+- What else the sheets showed is under Status; none of it was changed.
+
+On the way: the first try at the label fix was a patch script fed to `conda run python -` on stdin, which
+ran nothing (see Gotchas); the second broke the one page with a long title, whose credit line is split in
+`draw_furniture` into a variable of the same name as the new one (found by the recompose, fixed).

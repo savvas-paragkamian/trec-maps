@@ -448,7 +448,9 @@ def section_grid(grid: dict, a_xy, b_xy, keep_xy, cfg: dict, *, pivots=None) -> 
     The front runs on beyond the outermost point
     at either end (`margin_m`: one number or [before a, beyond b]; else `margin_frac` of the line's
     length, at least `margin_min_m`) and the rectangle reaches `depth_frac` of the front's length behind
-    it, all inside the grid. `side`: the side of a -> b that is kept, left (a is then on the viewer's
+    it, all inside the grid (the margins shrink for depth, not under `clearance_m` unless a far point would
+    fall behind the block: at first the largest rectangle won outright and five long transects had their
+    station and inland position on the block's side edges). `side`: the side of a -> b that is kept, left (a is then on the viewer's
     left), right, or auto = left unless that side has under `min_land_frac` of land and the other more.
     Returns a grid like `load_grid`'s (z bilinear, the land mask and the classes nearest) whose `meta`
     holds `axes` (where its columns and rows run on the map) and `section` (what was cut)."""
@@ -497,14 +499,18 @@ def section_grid(grid: dict, a_xy, b_xy, keep_xy, cfg: dict, *, pivots=None) -> 
         al = (pts - origin) @ u
         need = float(((pts - origin) @ n).max()) + clear       # the depth that holds every point
         frac = float(cfg.get("depth_frac", 0.45))
-        best = None
-        for k in np.linspace(1.0, 0.0, 41):                    # the margins shrink until the rectangle is largest inside the
-            a0 = float(al.min()) - min(k * margin[0], room(origin + u * al.min(), -u))   # grid: an end on the grid's edge
-            a1 = float(al.max()) + min(k * margin[1], room(origin + u * al.max(), u))    # can leave no depth behind it
-            ends = (origin + u * a0, origin + u * a1)
-            depth = min(max(frac * (a1 - a0), need), room(ends[0], n), room(ends[1], n))
-            if best is None or (depth >= need, (a1 - a0) * depth) > best[0]:
-                best = ((depth >= need, (a1 - a0) * depth), a0, a1, ends, depth)
+        for least in ([min(m, clear) for m in margin], [0.0, 0.0]):   # no point nearer to the block's side than to its front,
+            best = None                                               # unless a far point then falls behind the block
+            for k in np.linspace(1.0, 0.0, 41):                # the margins shrink until the rectangle is largest inside the
+                a0 = float(al.min()) - min(max(k * margin[0], least[0]), room(origin + u * al.min(), -u))   # grid: an end on the
+                a1 = float(al.max()) + min(max(k * margin[1], least[1]), room(origin + u * al.max(), u))    # grid's edge can leave
+                ends = (origin + u * a0, origin + u * a1)                                                    # no depth behind it
+                depth = min(max(frac * (a1 - a0), need), room(ends[0], n), room(ends[1], n))
+                score = (min(depth, need), (a1 - a0) * depth)  # first deep enough for every point, then the largest
+                if best is None or score > best[0]:
+                    best = (score, a0, a1, ends, depth)
+            if best[4] >= need - clear + 2 * cell:             # every point is inside
+                break
         _, a0, a1, ends, depth = best
         rows, cols = max(int(round(depth / cell)), 2), max(int(round((a1 - a0) / cell)), 2)
         lr = u * side                                          # the viewer's left -> right
