@@ -434,12 +434,17 @@ def xy_to_rowcol(x, y, meta: dict) -> tuple[np.ndarray, np.ndarray]:
     return row, col
 
 
+def height_at(grid: dict, x, y) -> np.ndarray:
+    """The grid's height at map coordinates (bilinear)."""
+    return ndimage.map_coordinates(grid["z"].astype(np.float32), list(xy_to_rowcol(x, y, grid["meta"])), order=1, mode="nearest")
+
+
 def section_grid(grid: dict, a_xy, b_xy, keep_xy, cfg: dict, *, pivots=None) -> dict:
     """The grid of the section view: a rectangle standing on the line through `a_xy` and `b_xy` (map
     coordinates), resampled so that the line is its front edge: rendered like any other plate from its
     'south', the block's front wall is a section through both points.
 
-    The cut passes `station_clearance_m` in front of a pivot (a station: its pin hangs in the cut face) and
+    The cut passes `station_clearance_m` in front of a pivot (a station; at 30 m its pin hangs in the cut face) and
     is turned about it by the least angle that leaves `clearance_m` of ground in front of every point of
     `keep_xy` (the land positions, the shallow water). `pivots`: the points the cut may turn about (b when
     none is given); of two stations on the line the one that asks for the smaller turn, the other then

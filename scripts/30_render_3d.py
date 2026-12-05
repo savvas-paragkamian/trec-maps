@@ -51,6 +51,9 @@ def main() -> None:
     prof = pd.read_csv(derived / "profile.csv")
     stations = pd.read_csv(derived / "stations.csv")
     land_samples = pd.read_csv(derived / "land_samples.csv")
+    # a triangle stands on the ground at its recorded place (the table's `z` is the path's height at s = -shore distance:
+    # St Abbs' sediment, recorded at the foot of the cliff, was drawn 31 m up, on the cliff top behind it)
+    land_samples["ground"] = np.maximum(terrain.height_at(grid, land_samples.x, land_samples.y), 0.0)
     ls = land_samples.sort_values("shore_distance_m")
     shallow = sites.load_shoreline_water(params, tcfg["land_site"])   # the land team's water samples at the shoreline
     if shallow:                                              # their recorded place, in the grid's coordinates
@@ -256,7 +259,7 @@ def main() -> None:
 
         page.polyline(proj["px"][drawn], proj["py"][drawn], vis[drawn], color=page_style["path"], width=5)
 
-        pins, items = [], []                                 # items: labels that stand off the block (callouts)
+        pins, items, shown = [], [], []                      # items: labels that stand off the block (callouts); shown: the stations drawn
         outside = lambda p: max(abs(p[0, 0]) / meta["width"], abs(p[0, 2]) / meta["height"]) > 0.5 * meta["cell_m"]
         for _, st in stations.iterrows():
             casts = P.casts_of(st.cast_depths_m)
@@ -278,8 +281,9 @@ def main() -> None:
             cast_txt = ("sampled at " + ", ".join(f"{d:g}" for d in casts) + " m") if casts else ""
             label = "\n".join(t for t in (P.station_title(st), cast_txt, depth_txt, f"{int(st.n_samples)} samples") if t)
             pins.append((sx, sy))
-            if callouts:
-                items.append((sx, sy - page.px(12), str(st.alias) if paper is not None else label, page_style["station"]))
+            shown.append(str(st.alias))
+            if callouts:                                     # the panel says "Tara"; which station is in its key
+                items.append((sx, sy - page.px(12), "Tara" if paper is not None else label, page_style["station"]))
             elif rotated:                                    # the sea is on the right: label beside the pin, on the water
                 lab = page.text(sx + page.px(34), sy, label, size=34, color=page_style["station"], ha="left",
                                 va="center", linespacing=1.15, weight="bold")
@@ -294,7 +298,7 @@ def main() -> None:
                           linespacing=1.15, weight="bold")
 
         # the land team: soil positions, the shoreline sediment and the shallow water sampled there, as triangles
-        pts = render.grid_to_world(land_samples.x, land_samples.y, land_samples.z + 1.0, meta, exag, sea_f)
+        pts = render.grid_to_world(land_samples.x, land_samples.y, land_samples.ground + 1.0, meta, exag, sea_f)
         inside = (np.abs(pts[:, 0]) <= 0.5 * meta["width"] * meta["cell_m"]) & (np.abs(pts[:, 2]) <= 0.5 * meta["height"] * meta["cell_m"])
         if not inside.all():                                 # a section too shallow for a far position (Ancona 2's lie 2.3 km inland)
             log(f"WARNING: {int((~inside).sum())} of {len(inside)} land positions lie outside the block: not drawn")
@@ -386,6 +390,14 @@ def main() -> None:
     if shallow and not args.no_overlay:
         legend["symbols"].append((f"shallow water at the shoreline, {shallow['depth_min_m']:g}-{shallow['depth_max_m']:g} m",
                                   "v", page_style.get("shore_water", page_style["sample"])))
+    if paper is not None and not args.no_overlay:              # the panel's key: the site's name over the samples marked in the block
+        signs = [(name, "v", page_style.get(style, page_style["sample"])) for name, style, there in (
+            ("soil", "sample", (land_samples.medium != "sediment").any()),
+            ("shoreline sediment", "sediment", (land_samples.medium == "sediment").any()),
+            ("shallow water", "shore_water", bool(shallow))) if there]
+        if shown:
+            signs.append((("Tara station " if len(shown) == 1 else "Tara stations ") + ", ".join(shown), "pin", page_style["station"]))
+        legend["key"] = (f"{tcfg['title']} ({tcfg['land_site']})", signs)
     credits = [f"Land: {params['sources']['dem']['citation']}"]
     if layer:
         what, product = {"coastal_zones": ("Land cover / land use", "Copernicus Coastal Zones 2018"),
@@ -404,9 +416,18 @@ def main() -> None:
                                       legend=legend, style=page_style)
         if callouts and not args.no_overlay:                   # once the head of the page is there: the labels stay under it
             stand(items, page.px(float(page_style.get("callouts_top_px", 400))), head)
-    elif paper.get("legend", True):                            # the key to the colours under the drawing
-        x0, _, _, y1 = page.extent()
-        compose.draw_legend(page, legend, page_style, x0, y1 + page.px(250))
+    elif paper.get("legend", True):                            # the keys under the drawing, from its left edge
+        x0, _, x1, y1 = page.extent()
+        before, room, bar, y = page.state(), page.w - page.px(30), page.px(620), y1 + page.px(250)
+        end = compose.draw_legend(page, legend, page_style, x0, y)
+        if end > x1:                                           # wider than the drawing: a shorter depth bar,
+            bar = max(bar - (end - x1), page.px(300))
+            page.undo(before)
+            end = compose.draw_legend(page, legend, page_style, x0, y, sea_bar=bar)
+        if end > room:                                         # and wider than the frame: from further left
+            page.undo(before)
+            if compose.draw_legend(page, legend, page_style, max(x0 - (end - room), page.px(30)), y, sea_bar=bar) > room + 1:
+                log("WARNING: the legend is wider than the frame: its right end is cut")
     page.save(out_png, out_png.with_suffix(".pdf"), title=f"{tcfg['title']} land-sea block",
               crop=float(paper.get("crop_px", 30)) if paper is not None else None)
     log(f"wrote {out_png} and .pdf")

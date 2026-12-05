@@ -259,9 +259,9 @@ render:
                                         # the end of the path); or [a, b] of shoreline, end and station aliases (TE_176)
     side: auto                          # the side of the line a -> b that is kept: left (a is on the viewer's left), right,
     min_land_frac: 0.08                 # auto = left, unless that side has under this share of land and the other side more
-    clearance_m: 500                    # ground kept in front of the land positions and the shallow water samples: the cut is turned about the station for it
-    station_clearance_m: 30             # the cut face stands this far in front of the station, so its pin hangs in the cut (of two stations on the line
-                                        # the one that asks for the smaller turn; the other stands further behind the cut)
+    clearance_m: 500                    # ground kept in front of the land positions and the shallow water samples (the cut is turned about the station where one would come nearer)
+    station_clearance_m: 500            # the cut face stands this far in front of the station, which so has water before it (30 until 2026-12-05: the pin
+                                        # hung in the cut face, "always at the edge"; of two stations on the line the cut keeps to the one that asks for the smaller turn)
     margin_frac: 0.15                   # the face runs on this fraction of the line's length beyond the outermost position at
     margin_min_m: 400                   # either end, at least this far, as far as the grid goes; `margin_m: [before a, beyond b]` sets both
     depth_frac: 0.45                    # the block reaches this fraction of the face's length behind it
@@ -274,7 +274,7 @@ render:
     zoom: 1.5                           # texts, lines and markers are enlarged (a panel is printed small)
     background: "#ffffff"
     shadow: 0.0                         # the soft shadow under the block (0.45 on the page)
-    legend: true                        # the classes and the depth bar under the drawing
+    legend: true                        # under the drawing: the key (the site's name over its samples), the classes and the depth bar
     extra_rows_frac: 0.4                # canvas added under the frame for that legend, as a fraction of its height
     crop_px: 30                         # the page is cut to the drawing plus this margin (reference pixels of a 3840 px frame)
   env_intensity: 1.7

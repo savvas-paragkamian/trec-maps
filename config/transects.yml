@@ -31,7 +31,9 @@ auto:
     thrace_lsi_4:       {grid: {margin_m: 5000}}
     tallinn_lsi_1:      {grid: {margin_m: 5000}}   # the route round the Kopli peninsula followed the box edge
     # the section view (`--view section`): the cut runs on to the fjord's far shore
-    bergen_lsi_1:       {render: {section: {margin_m: [500, 1400], overrides: {block: {axis: {step_land_m: 50}}}}}}   # the section's land tops out at 69 m
+    bergen_lsi_1:       {render: {section: {margin_m: [500, 1400]}}}
+    # with 500 m before TE_028 the sample 3 km inland stands on the block's side edge, where the grid ends (not drawn); 250 m leaves it 40 m
+    helsingor_lsi_2:    {render: {section: {station_clearance_m: 250}}}
 transects:
   anavyssos:
     title: "Anavyssos"

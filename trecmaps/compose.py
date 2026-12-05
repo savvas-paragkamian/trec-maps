@@ -84,6 +84,17 @@ class Page:
             self.box = b if self.box is None else (min(self.box[0], b[0]), min(self.box[1], b[1]),
                                                    max(self.box[2], b[2]), max(self.box[3], b[3]))
 
+    def state(self) -> tuple:
+        """What is on the page now, for `undo`."""
+        return self.box, {k: len(getattr(self.ax, k)) for k in ("texts", "patches", "lines", "images", "collections")}
+
+    def undo(self, state: tuple) -> None:
+        """Take off the page whatever was drawn since `state()`."""
+        self.box = state[0]
+        for k, n in state[1].items():
+            for artist in list(getattr(self.ax, k))[n:]:
+                artist.remove()
+
     def extent(self) -> tuple:
         """Pixel extent (x0, y0, x1, y1) of everything marked and every text drawn so far."""
         renderer = self.fig.canvas.get_renderer()
@@ -228,13 +239,7 @@ def draw_furniture(page: Page, *, title: str, subtitle: str, credits: list[str],
     for i, (label, kind, colour) in enumerate(legend.get("symbols", [])):
         # under the credits, top right: the sky is free there
         sx, sy = W - margin - page.px(1050), y + page.px(34) + i * page.px(46)
-        if kind == "pin":
-            page.segment(sx, sy - page.px(16), sx, sy + page.px(16), color=colour, width=3, ls=(0, (2, 2)))
-            page.marker(sx, sy - page.px(16), size=12, face="white", edge=colour, edge_width=2)
-            page.marker(sx, sy, size=14, face=colour, edge="white")
-            page.marker(sx, sy + page.px(16), size=10, face="white", edge=colour, edge_width=2, shape="s")
-        else:
-            page.marker(sx, sy, size=16, face=colour, edge="white", shape=kind)
+        draw_symbol(page, sx, sy, kind, colour)
         page.text(sx + page.px(34), sy, label, size=26, color=text, va="center")
     head = list(page.ax.texts)[n_before:]
     draw_legend(page, legend, style, margin, H - margin - page.px(150))
@@ -243,17 +248,40 @@ def draw_furniture(page: Page, *, title: str, subtitle: str, credits: list[str],
     return head
 
 
-def draw_legend(page: Page, legend: dict, style: dict, x: float, y0: float) -> None:
+def draw_symbol(page: Page, x: float, y: float, kind: str, colour) -> None:
+    """A sign of the symbol key: a station's pin (sea level, sampling depth, sea floor) or a sample's marker."""
+    if kind == "pin":
+        page.segment(x, y - page.px(16), x, y + page.px(16), color=colour, width=3, ls=(0, (2, 2)))
+        page.marker(x, y - page.px(16), size=12, face="white", edge=colour, edge_width=2)
+        page.marker(x, y, size=14, face=colour, edge="white")
+        page.marker(x, y + page.px(16), size=10, face="white", edge=colour, edge_width=2, shape="s")
+    else:
+        page.marker(x, y, size=16, face=colour, edge="white", shape=kind)
+
+
+def draw_legend(page: Page, legend: dict, style: dict, x: float, y0: float, sea_bar: float | None = None) -> float:
     """The land classes (or the elevation bar) and the sea-depth bar in one row; `y0` is the top of the bars,
-    the class rows end level with their foot and the titles stand above (about 220 reference pixels in all)."""
+    the class rows end level with their foot and the titles stand above (about 220 reference pixels in all).
+    `legend["key"] = (title, [(label, kind, colour)])` puts a key of up to four signs before them, on the
+    same rows (the paper panel: the site's name over its samples). `sea_bar`: the width of the depth bar in
+    pixels, when the row has to be shorter. Returns the row's right end."""
     text, muted = style["text"], style["muted"]
     bar_w, bar_h = page.px(620), page.px(30)
     margin = x
+    rows, sw, row_h = 4, page.px(40), page.px(44)
+    top = y0 + bar_h - rows * row_h + page.px(8)
+    renderer = page.fig.canvas.get_renderer()
+    if legend.get("key"):
+        title, signs = legend["key"]
+        widest = page.text(x, top - page.px(44), title, size=30, color=text, va="bottom", weight="bold").get_window_extent(renderer).width
+        for r, (label, kind, colour) in enumerate(signs[:rows]):
+            cy = top + r * row_h + sw * 0.35
+            draw_symbol(page, x + page.px(14), cy, kind, colour)
+            t = page.text(x + page.px(44), cy, label, size=26, color=text, va="center")
+            widest = max(widest, page.px(44) + t.get_window_extent(renderer).width)
+        x += widest + page.px(90)
     if legend.get("classes"):
-        rows, sw, row_h = 4, page.px(40), page.px(44)
-        top = y0 + bar_h - rows * row_h + page.px(8)
         title = page.text(x, top - page.px(44), legend.get("classes_title", "Land cover"), size=30, color=text, va="bottom")
-        renderer = page.fig.canvas.get_renderer()
         x_title = title.get_window_extent(renderer).x1
         for c in range(0, len(legend["classes"]), rows):          # columns of four, each as wide as its longest label
             widest = 0.0
@@ -273,8 +301,10 @@ def draw_legend(page: Page, legend: dict, style: dict, x: float, y0: float) -> N
                       ha="center" if 0 < frac < 1 else ("left" if frac == 0 else "right"), va="top")
         x += bar_w + page.px(120)
     strip, lo, hi = legend["sea"]
+    bar_w = bar_w if sea_bar is None else float(sea_bar)
     page.text(x, y0 - page.px(44), "Sea floor depth (m)", size=30, color=text, va="bottom")
     page.gradient_bar(x, y0, bar_w, bar_h, strip, edge=muted)
     for frac, value in ((0.0, lo), (0.5, (lo + hi) / 2), (1.0, hi)):
         page.text(x + frac * bar_w, y0 + bar_h + page.px(10), f"{abs(value):.0f}", size=26, color=muted,
                   ha="center" if 0 < frac < 1 else ("left" if frac == 0 else "right"), va="top")
+    return x + bar_w
