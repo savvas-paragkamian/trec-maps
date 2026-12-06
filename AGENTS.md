@@ -72,7 +72,8 @@ data/raw/naturalearth, data/derived/europe, output/europe   the Europe maps
   choice of 2026-11-02, never put to the user). The review of 2026-12-05 found that `cable_out` is not the
   depth of the samples but the cable paid out by the rosette and by the nets; the samples' own fields say
   0-3 m. The figures' "sampled at X m" stands until the user decides what the pins show (see Status). The panel's
-  key names the dot "sampling depth" since 2026-12-05, the user's choice of word (see The panel's key).
+  key names the dot "sampling depth" since 2026-12-05, the user's choice of word (see The panel's key), and
+  since 2026-12-06 the panel prints the value beside the dot (see The depths beside the pin).
   Water depth per station: the site's `bathymetry` attribute (sounder values as fallback).
 - **Grid**: first EPSG:2100 (the user's default for Greek maps; EPSG:3035 is what the R pipeline
   uses), 10 m cells, margins 2.5 km north / 1.5 km elsewhere around the path's box. Anavyssos:
@@ -353,14 +354,14 @@ data/raw/naturalearth, data/derived/europe, output/europe   the Europe maps
   also the land sampling and see also inside the see the sampling point of tara oceans"). The front and side
   views keep the whole plate, so the path lies 1.5 km or more behind the front wall: a station's pin floats on
   the surface and its cast is a dot drawn over the sea, the soil positions are specks far back. Here the block
-  is cut parallel to the line through the land transect's shoreline position and the nearest station
+  is cut along the line through the land transect's shoreline position and the nearest station
   (`render.section.through: auto`; without a station the end of the path; Anavyssos: `[TE_177, TE_176]`, the
-  shoreline lies 20 m off that line), 500 m in front of it (see Room in front of the points), and seen at
-  right angles to the cut. Every sampling point so stands 500 m into the block: the land team's positions
-  on the ground, the station's pin on the sea with water before it, the part of the pin under the surface
-  drawn over that water and the cut face. Until the evening of 2026-12-05 the cut passed 30 m in front of
-  the station and the pin hung in the water of the cut face, the sampling depth above the sea floor; the
-  user found the station "always at the edge".
+  shoreline lies 20 m off that line), moved 75 m in front of the station and turned about it until every
+  land position has 500 m of ground before it (see Room in front of the points), and seen at right angles
+  to the cut. The land team's positions so stand 500 m into the block, on the ground; the station's pin
+  hangs just behind the cut face, its part under the surface drawn over the water of the cut, the sampling
+  depth above the sea floor. The station's distance from the cut went 30 m (the user: "always at the
+  edge"), 500 m ("now tara sampling depth is not visible"), 75 m (2026-12-06).
   - `terrain.section_grid` resamples the transect's grid onto a rectangle whose last row is the cut (heights
     bilinear, land mask and classes nearest), so the cut is a grid edge and everything downstream is the
     ordinary plate seen from its "south": rim, walls, water column, sea-level line, axis. Its `meta["axes"]`
@@ -369,29 +370,43 @@ data/raw/naturalearth, data/derived/europe, output/europe   the Europe maps
   - Room in front of the points (2026-12-05, the user: "give 50m slack in front of the points, they are on the
     edge", then, shown St Abbs with 150 m, "do the same for all", then "instead of 150m , go back 500 meters",
     then "the TE is alsways at the edge. can it be more inside in the water without changing the coords, just
-    give it some area before."): the cut passes `station_clearance_m` (500) in front of the station and
-    leaves `clearance_m` (500) of ground in front of every land position and the shallow water samples. With
-    both at 500 the cut is the line moved 500 m towards the viewer, and it is turned about the station only
-    by the little a land point off the line asks for: 0 to 9.4 degrees over the 115 (median 0.7; Lorient 3
-    9.4, Kristineberg 1 8.7, Galway 1 6.4, Barcelona 4 5.4, Ancona 3 5.1). `section_grid(pivots=)`: of two
-    stations on the line (Anavyssos) the cut keeps to the one that asks for the smaller turn (TE_176, no
-    turn; the land points stand 521 m behind the cut). Where no turn gives the room the cut is moved
-    instead, the station with it. The page's footnote states both distances as they came out. The block is
-    also at least `clearance_m` deeper than its inland-most point.
-    - The station's 500 m is the agent's figure ("some area" was the request; 150, 250 and 500 m were tried at
-      preview size: the same room as the land points gives the least turn). The coordinates are untouched:
-      the block is cut further towards the viewer.
-    - Helsingor 2 has `station_clearance_m: 250` in `transects.yml`: with 500 m its sample 3 km inland lies on
-      the block's side edge, where the grid ends, and is not drawn. A wider grid (`grid.margin_m`) could not
-      be built on 2026-12-05 (the Coastal Zones service answered 503, see Gotchas).
-    - What the pin lost: a depth cannot be read from it across to the axis (see Status, the review). The
-      label carries the numbers. `--set section.station_clearance_m=30` gives the cut of before.
+    give it some area before."; 2026-12-06: "now tara sampling depth is not visible. so bring it closer to the
+    edge but leave some meters ~50-100 and add a subtle label of the depth in the plot."): the cut passes
+    `station_clearance_m` (75) in front of the station and leaves `clearance_m` (500) of ground in front of
+    every land position and the shallow water samples. The two differ by 425 m, so the cut is the line
+    through the station turned about it by the least angle that gives the land points their room: 1.2 to
+    45.3 degrees over the 115 (median 9.1; under 5 in 30, over 15 in 28, over 25 in 9: Bergen 1 45.3,
+    Salamina 44.8, Bergen 2 39.4, Lorient 3 37.8, Bilbao 3 35.2, Kristineberg 1 30.0, Barcelona 2 29.8,
+    Villefranche 2 28.8, Roscoff 2 27.9). The large turns are the short cuts (fronts of 1.3 to 2.3 km: a
+    station close to the shore). Such a view is not square to the line from the shore to the station:
+    Bergen 1's cut crosses its fjord at 45 degrees (it still reaches the far shore). `section_grid(pivots=)`:
+    of two stations on the line (Anavyssos) the cut keeps to the one that asks for the smaller turn (TE_177,
+    2.5 degrees; TE_176 then stands 533 m behind the cut, its pin on the sea). Where no turn gives the room
+    the cut is moved instead, the station with it. The page's footnote states both distances as they came
+    out. The block is also at least `clearance_m` deeper than its inland-most point.
+    - The 75 m is the agent's figure in the user's "~50-100". That the land points keep their 500 m is the
+      agent's reading: the request spoke of the Tara pin, and the 500 m was the user's own figure of the day
+      before. Whether the turned views are wanted was not asked. `--set section.clearance_m=75` (the land
+      points as near as the station) would give cuts square to the line again (not run; with 500 m for both
+      the turn was 0 to 9.4 degrees, median 0.7), the land positions near the edge. The coordinates are
+      untouched in every version: only the cut moves.
+    - What the pin shows there: ring, dots and square hang in the water of the cut, in front of its floor.
+      Against the axis a dot still lies above its value (see Status, the review), the pin being 75 m behind
+      the face in a view from 18 degrees. The numbers are in the page's label and, since 2026-12-06, beside
+      the dots of a paper panel (see The depths beside the pin).
+    - Helsingor 2's `station_clearance_m: 250` is gone from `transects.yml` (it was set while the station
+      stood 500 m in: its sample 3 km inland then lay on the block's side edge, where the grid ends). With
+      75 m the sample is inside the block and drawn.
     - History: one clearance of 30 m for all points (Bergen 1's water samples stood 23 m from the edge), then
       50 m (9 px at St Abbs: the camera at 18 degrees shows ground depth at 31%), then 150 m with the whole
       cut moved (the pin left the cut face and stood on the sea surface, which read as a mistake), then
       30 m for the station and 150 m, later 500 m, for the land points, the cut turned about the station by
-      the least angle that gave them: 1.4 to 51.8 degrees (median 10.1; Bergen 1's view was along its fjord
-      instead of across it, Salamina 51.3, Bergen 2 44.6). The first all-transects batch was rendered so.
+      the least angle that gave them: 1.4 to 51.8 degrees (median 10.1; Salamina 51.3, Bergen 2 44.6). The
+      first all-transects batch was rendered so. Then 500 m for the station too (the agent's figure for
+      "some area", the evening of 2026-12-05): the cut was the line moved 500 m towards the viewer, turned
+      0 to 9.4 degrees (median 0.7), and the pin stood on the sea surface 500 m into the block, its dots 32
+      to 180 m above their values on the axis. The second batch was rendered so, and the panels with the
+      key, the compass and the locator map.
   - The block's size: the front runs `margin_frac` (0.15) of the line's length beyond either end, at least
     `margin_min_m` (400), and the block is `depth_frac` (0.45) of the front deep. `side: auto` keeps the
     left of a -> b (land on the viewer's left, as in the profile) unless that side has under 8% land.
@@ -408,8 +423,9 @@ data/raw/naturalearth, data/derived/europe, output/europe   the Europe maps
     fall outside the block. A land position outside the block is not drawn and is a WARNING.
   - `section.overrides`: camera elevation 18, `min_top_frac` 0.30 (room for the labels), the height cap as
     0.18 of the front's length (the cap of the plates is on the shorter side). Bergen 1 gets
-    `margin_m: [500, 1400]` so the cut reaches the fjord's far shore (an axis override for its land, needed
-    while the turned cut showed 69 m of it, is gone again: the block across the fjord has ticks to +200).
+    `margin_m: [500, 1400]` so the cut reaches the fjord's far shore, and `overrides: {block: {axis:
+    {step_land_m: 50}}}`: its turned cut shows low land only, with no tick at the 100 m step (the override
+    was dropped while the cut ran square across the fjord and is back since 2026-12-06).
     Kotor 1 gets `overrides: {camera: {target_shift_north_frac: 0.4}}`: the block stands lower in the frame,
     because TE_167's four-line label found no room between the symbol key and the ridge under it (0.25 was
     not enough; `min_top_frac` does nothing here: it only limits how far `make_camera` lifts a block whose
@@ -438,12 +454,13 @@ data/raw/naturalearth, data/derived/europe, output/europe   the Europe maps
   turns them (without the headroom Bergen 1's two labels found no room).
 - **Paper panel** (`--paper`, `..._paper`; the user: "an additional one with minimal tex in order to include in
   a paper figure"): the page of any view on white, without title, credits, notes, symbol key, shadow,
-  vignette or the line along the path; labels are "Tara" for a station, "soil transect", "shoreline sediment" and "shallow water", the axis
-  title is "m" and its ticks bare
-  numbers; under the drawing a locator map, a key, the classes and the depth bar with a north arrow over
-  it, in one row (see The panel's key and The panel's compass, locator map and path); every size x
+  vignette or the line along the path; labels are "Tara Europa" for a station (a word to a line; see The
+  station's name and colour), "soil transect", "shoreline sediment" and "shallow water", a station's
+  sampling depths stand in small figures beside the dots of its pin (see The depths beside the pin), the
+  axis title is "m" and its ticks bare numbers; under the drawing a locator map, a key, the classes and the
+  depth bar with a north arrow over it, in one row (see The panel's key and The panel's compass, locator map and path); every size x
   `paper.zoom` (1.5: 6 to 8 pt when the panel is printed 18 cm wide); cropped to the drawing and that row
-  (`Page.save(crop=)`). The 115 section panels are 21 to 32 cm wide and 10 to 17 cm high at 300 dpi (median 28 x 15).
+  (`Page.save(crop=)`). The 115 section panels are 24 to 32 cm wide and 10 to 18 cm high at 300 dpi (median 28 x 14).
   It reuses the view's render (`make paper V=section Q=final`). The exaggeration and the sources are not on
   the panel: the script prints them for the caption. What "minimal" keeps is the agent's choice.
 - **The panel's key** (2026-12-05, the user: "add in the legend : the name of the site, and the sample names.
@@ -451,12 +468,12 @@ data/raw/naturalearth, data/derived/europe, output/europe   the Europe maps
   "yes add it to the key for all panels", then "add also the name of the country below the lsi name. change
   cast depth."). Read as the paper panel, whose legend had only the classes and the
   depth bar and whose station label was the bare alias (`TE_067`). Now the station's label on the drawing is
-  "Tara", and the row under the drawing has a key in one column: the site's name and ID in bold ("St abbs
+  "Tara" ("Tara Europa" since 2026-12-06), and the row under the drawing has a key in one column: the site's name and ID in bold ("St abbs
   LSI 1 (018-01)", the transect's `title` and `land_site`), under it in grey the country (the export's
   `Event country` of the land site, `sites.load_sites`; `legend["key_sub"]`, a line between the title and the
   first row), then the signs of the samples marked in the block
-  (soil, shoreline sediment, shallow water), then, on a row of its own, "Tara station TE_067" ("Tara stations
-  TE_176, TE_177") in bold over the three marks of the pin: the ring "sea surface", the dot "sampling depth", the
+  (soil, shoreline sediment, shallow water), then, on a row of its own, "Tara Europa station TE_067" ("Tara
+  Europa stations TE_176, TE_177"; "Tara station" until 2026-12-06) in bold over the three marks of the pin: the ring "sea surface", the dot "sampling depth", the
   square "sea floor". So the station's ID is still on the panel. Only what is drawn is listed: no shallow
   water at Calabria 3, no "sampling depth" where the station has no `cable_out` (Helsingor 2), no station key in
   the 17 blocks without one. `compose.draw_legend` draws it from `legend["keys"]`; the page of a view is
@@ -474,7 +491,7 @@ data/raw/naturalearth, data/derived/europe, output/europe   the Europe maps
   - Tried first and dropped: the two keys side by side in the four rows of before. With the locator map the row
     was 3 640 px, wider than the drawing (3 130 px at St Abbs), so the panel grew sideways and the block
     printed smaller.
-  - The readings, the wording ("soil", "Tara station") and keeping the ID in the key are the agent's.
+  - The readings, the wording ("soil", "station") and keeping the ID in the key are the agent's.
 - **The panel's compass, locator map and path** (2026-12-05, the user: "also remove the red line of the
   transects. add a compass sign and a small europe map with a red dot. check the ../trec-coastal-microbiome
   for that"). Read as the paper panels; the pages keep the path's line (`page.draw_path`) and get neither
@@ -512,6 +529,56 @@ data/raw/naturalearth, data/derived/europe, output/europe   the Europe maps
     legend. The country of the site is the polygon nearest the dot. Natural Earth 5.1.2, 1:50m, the file of
     the Europe maps (`paths.basemap`, `sources.basemap.citation`); the script adds it to the sources it
     prints for the caption. The R locator shows one country with its neighbours; the user asked for Europe.
+- **The depths beside the pin** (2026-12-06, the user: "add a subtle label of the depth in the plot", in the
+  request that brought the pin back to the cut face). On a paper panel every dot of a station's pin has its
+  depth beside it (`paper.cast_labels`; in `30_render_3d.py`, after the pin's markers): "45.7 m", to the
+  decimetre, in the station's colour (red that morning, orange since the afternoon), small (size 24 on the
+  reference page, the "Tara Europa" above is larger and bold), on a white halo so it reads on the water and on the ground of the cut, 24 reference pixels right
+  of the dot. Dots under 30 reference pixels apart share one label ("0, 16.1 m"; over three values it would
+  be their range, which no section panel needs). 80 pins in 79 panels have figures (57 with one value, 23
+  with two); the 19 stations in a block without a `cable_out` have none, as in their key. The pages get no
+  figures: their station label says "sampled at ...".
+  - The figure is the dot's value, the event's `cable_out` (see Sampling depths). The panel so prints what
+    the review of 2026-12-05 questions: "0 m" in 26 panels (a net towed at the surface; the only figure in
+    Roscoff 2 and 3, Aarhus 3 and Faro 1) and a depth under the drawn floor at 11 pins, whose dot and figure
+    stand in the ground of the cut (Calabria 2: "141 m" under a floor of 99 m; La Tremblade 2, Sylt 2,
+    Mallorca 2, Split 3 and 4, Kotor 1, ...).
+  - Checked on the 115 panels: no figure is cut by the crop (no ink in the outermost pixels of any panel),
+    none was seen on another text on the sheets. Size, colour, halo and the sharing rule are the agent's.
+- **The station's name and colour, the sediment's brown** (2026-12-06, the user: "now change the name from Tara
+  to Tara Europa and add this color R: 0.825 G: 0.361 B: 0.154 in Tara text and depth lines instead of red. In
+  the label above the see Tara\n Europa and justified centered. make the shallow sediment color more brown to
+  diverge from Tara."; the three values stood on three lines).
+  - Name: `paper.station_name: Tara Europa`. On a panel the label over the pin is the name, a word to a line
+    ("Tara" over "Europa"), the lines centred on each other and over the leader like the other two-line
+    labels (`Page.callouts` draws every label `ha="center"`); the key's heading is "Tara Europa station
+    TE_067". The pages keep their wording: the station's alias and name in its label, "Tara station" in the
+    symbol key and in the subtitle; so do the profile and the schematic.
+  - Colour: `page.station` is `#d25c27`, the user's RGB (210, 92, 39 of 255), for everything of a station that
+    was red (`#c8102e`): the label and its leader, the pin's line, ring, dots and square, the depth figures,
+    the marks in the panel's key and the pin in the page's. One setting for every block view, so the pages
+    have it too. Still red: the path's line on the pages (`page.path`) and the locator's dot, which the user
+    asked for as "a red dot". On white the orange has a contrast of 4.0:1 (the red had 5.9:1): enough for the
+    bold label, low for the small depth figures, which stand on water or ground with a white halo.
+  - Sediment: `page.sediment` is `#7b5a2a`, a brown, for the triangle, its label and its sign in the keys. The
+    orange it had (`#c46a12`) is 15 CIELAB units from the station's new colour; the brown is 42 from it, 47
+    from the soil's near-black (`#20262e`) and 77 from the shallow water's blue, with 6.3:1 on white. Chosen
+    among ten browns by those distances, then looked at on St Abbs at full size. On dark ground the
+    triangle leans on its white edge more than the orange one did.
+  - What the longer heading costs: the key's column is as wide as its widest line, and "Tara Europa station
+    TE_067" is wider than the site's name in 97 of the 98 panels with a station. Where the legend row reaches
+    beyond the drawing (85 panels) the panel is cropped to the row, so 70 panels are wider than in the
+    morning: by up to 168 px (1.4 cm at 300 dpi), a median of 102 px (0.9 cm, 3.1% of the width; 5.1% at
+    most), 36 of them by 100 px or more. Printed at a given width their block is that much smaller. Measured
+    as min(the column's growth from the font's metrics, the row's reach beyond the drawing in the panel);
+    six panels composed with both headings agree with it to 3 px. "Tara Europa TE_067", without "station",
+    is as wide as the heading of before (8 px more) and would undo it: not done, the user asked for the
+    name and "station" has stood in the key since 2026-12-05. Said to the user.
+  - The readings are the agent's: "the name" as the panel's label and the heading of its key; "Tara text and
+    depth lines" as all that was red of a station; "shallow sediment" as the shoreline sediment; the pages
+    recoloured with the panels; the brown itself.
+  - Not changed: the 2D profile and the schematic (`colors.station` red, `colors.sediment` `#c98b3a`), the
+    front and side blocks of 2026-11-20 (red until they are composed again).
 - **The land team's steps in the block** (2026-12-05, the user on the St Abbs panel: "where is shore line and
   shallow water ?"). Until then the block had one kind of triangle for the four land positions under one label,
   "soil transect" (its leader ended on the sediment position at St Abbs), and the water the land team sampled
@@ -673,6 +740,14 @@ data/raw/naturalearth, data/derived/europe, output/europe   the Europe maps
   scene" is straight up.
 - `--set` is applied after `section.overrides`, so `--set camera.elevation_deg=25` works in the section view;
   `side_overrides` still come after `--set`.
+- `make sections` writes one log per transect for the render and its panel together
+  (`output/logs/section_final_<t>.log`); the `section_final_paper_<t>.log` files are from the recompose
+  loops and stay behind. A summary of the batch of 2026-12-06 that read both listed the "outside the block"
+  lines of the day before as that batch's.
+- `--tag` is part of the render cache's name (`render_<quality><view><tag>.npz`, `camera_...json`): `--recompose
+  --tag _try` finds no cache and renders. A loop over all panels with a tag, meant to measure widths from the
+  saved renders (2026-12-06), started four GPU renders at once and was stopped after four transects; its caches
+  and figures were removed. To compose under another name without a render, link or copy the cache first.
 
 ## Verify
 
@@ -682,14 +757,14 @@ make list                                    # 115 transects (6 explicit + 109 g
 python scripts/10_build_grid.py --force      # prints z range, land fraction, station depths vs recorded
 python scripts/20_profile_2d.py              # "leg ... routed through N waypoints", "marine legs stay at sea", station depth checks
 python scripts/30_render_3d.py               # "median rendered/projected = 1.000x" and "path: 100% visible"
-python scripts/30_render_3d.py --transect st_abbs_lsi_1 --view section   # "section through shoreline and TE_067: front 5.15 km, 2.32 km deep, 20% land, line turned 2.0 deg about TE_067 (500 m in front of the land points)", no WARNING
+python scripts/30_render_3d.py --transect st_abbs_lsi_1 --view section   # "section through shoreline and TE_067: front 5.13 km, 2.31 km deep, 22% land, line turned 8.1 deg about TE_067 (500 m in front of the land points)", no WARNING
 make paper T=st_abbs_lsi_1 V=section Q=final # the panel from its saved render: no "is missing" line (the locator's basemap), no WARNING; "for the caption: ... Locator map: Natural Earth 5.1.2 (public domain)"
 make sections Q=final J=4                    # the section view and its paper panel of every transect, four at a time: 115 "done", "failed:" empty, 16 min; logs in output/logs, no WARNING in them (TS="a b" for some)
 make all Q=preview                           # every transect, about 40 min; failures land in output/failed.txt
 make europe Q=final                          # "116 bars in 43 areas", "names on 16 areas", "474 spikes ... in 43 areas", no "no free spot" WARNING; 90 s (Q=print: 6 min, Q=web: 30 s)
 ```
 
-## Status and next steps (2026-12-05)
+## Status and next steps (2026-12-06)
 
 - Review of the positions and the Tara depths (2026-12-05, see the log). Right: every point of a block is
   drawn at its coordinates in the exports (a station at its site position, a land position at the median of
@@ -736,47 +811,60 @@ make europe Q=final                          # "116 bars in 43 areas", "names on
     sediment stands inland of the first soil position (St Abbs 1: at -80 m, on the cliff; by its coordinates
     113 m seaward of that shore line). The fix is s = 0 at the shore line and the sediment at +distance: a
     constant shift per transect and a sign. It redraws all 230 figures and moves the zone bands.
-  - **A depth read against the block's axis** (section view). The pin stands 500 m behind the cut face, the
-    axis in front of its corner. At 18 degrees the pin's ring lies level with +35 to +193 m on the axis
-    (median +61: +60 in the 69 blocks at x6, +174 at x2) and a cast marker 32 to 180 m above its value
-    (median 53); 69 of the 76 casts deeper than 3 m lie level with 0 or above. The pin is also drawn 1 to
-    16% shorter than the axis' length for the same depth (median 6%; it stands 530 m further from the
-    camera). With the pin 30 m behind the cut (until the evening of 2026-12-05) these were +7 m, 3.3 to
-    12 m and under 1%. The floor square is the grid at the station; the floor of the cut face before it is
-    500 m away and over 5 m off at 19 of the 99 pins (Bergen 1: 242 m at the station, 338 m in the cut;
-    Calabria 1 106 / 143; Kotor 1 13 m / land).
+  - **A depth read against the block's axis** (section view; measured again on the renders of 2026-12-06).
+    The pin stands 75 m behind the cut face, the axis in front of its corner. At 18 degrees the pin's ring
+    lies level with +11.6 to +41 m on the axis (median +12.6: +11.6 in the blocks at x6, +32 to +41 at x2)
+    and a cast marker deeper than 3 m 5.8 to 26.6 m above its value (median 6.6, half the value in the
+    median: the casts are shallow); 21 of the 75 lie level with 0 or above. The pin so shows where in the
+    water column the cast ended; the depth is the figure beside the dot (panel) or in the label (page).
+    With the pin 500 m behind the cut (the second batch) the ring lay at +35 to +193 m (median +61) and a
+    marker 32 to 180 m above its value (median 53), the pin drawn 1 to 16% shorter than the axis' length
+    for the same depth; with 30 m (the first batch) +7 m, 3.3 to 12 m and under 1%. The floor square is the
+    grid at the station; the floor of the cut face before it is 75 m away and over 5 m off at 2 of the 99
+    pins (Bergen 1: 242 m at the station, 276 m in the cut; Bergen 2: 91 / 120). Anavyssos' second station,
+    TE_176, stands 533 m behind the cut, its ring level with +63 m.
   - 16 station entries have their deepest `cable_out` under the grid's floor at the station (Calabria 2's
     TE_144 by 42 m, Sylt 2's TE_017, Riga 1's TE_038, Lorient 3's TE_081, ...).
   - The shallow water has one coordinate per site, on a land cell of the grid at 26 (a median of 12 m from
     the sea); the block moves its marker onto open water (by design). A land position is the median of its
     events, which lie a median of 21 m from it (over 30 m at 25).
   - The front and side blocks of 2026-11-20 have the old triangle heights (and the 2D figures the old places).
-- Section view of every transect (2026-12-05, see the log; rendered twice that day): all 115 have
-  `<id>_block_final_section` and `_section_paper` (PNG + PDF) in `output/<id>/`, from the second
-  `make sections Q=final J=4` (`output/batch_sections_final_2026-12-05b.log`: none failed, no WARNING in
-  `output/logs/section_final_*.log`), the cut 500 m in front of the station; the panels were composed four times
-  more from the saved renders, last with the compass in the legend row
-  (`output/recompose_sections_paper_2026-12-05d.log`: 115 done, no WARNING). Fronts of 1.58 to 22.4 km (median
-  4.2); the cut is turned 0 to 9.4 degrees (median 0.7). In all 115 the nearest land point is 500 m behind
-  the cut (Anavyssos 521 m) and the station 500 m (Helsingor 2: 250 m). Every page was looked at on contact
-  sheets (800 px a figure), St Abbs 1, Bergen 1 and 2, Kotor 1, Helsingor 2, Anavyssos and its nearshore zoom
-  larger; every panel on sheets too. `output/top3/` holds copies of the first four (the same files as in
-  their `output/<id>/`). Open:
-  - The user has not seen the 115. What the sheets showed, left as it is:
-    - The pin stands on the sea, off the cut: its depths are in its label, not to be read against the axis
-      (see the review above). On a panel the label is "Tara" alone: the depths are not on the panel.
-    - The land transect is a speck where the station is far: under 3% of the front in 28 blocks, among them
-      Sopot 2 (22.4 km), Aarhus 1 (19.3), Oostende 2 (19.0), Texel 1 (17.5), Baie de Veys 1 (15.5),
-      Anavyssos (13.2), Banyuls 2 (13.0), Helsingor 3 (12.7), St Andrews 2 (11.8), Cadiz 2 (11.3), Lesina 1-3,
-      Galway 4, Sopot 1, Faro 3, Roscoff 1, Villefranche 1, Lorient 1, St Andrews 1, Naples 1, Thoriko.
+- Section view of every transect (2026-12-05 and 2026-12-06, see the log; rendered three times): all 115 have
+  `<id>_block_final_section` and `_section_paper` (PNG + PDF) in `output/<id>/`, from the third
+  `make sections Q=final J=4` (`output/batch_sections_final_2026-12-06.log`: 115 done, none failed, no
+  WARNING in `output/logs/section_final_<t>.log`), the cut 75 m in front of the station and 500 m in front
+  of the land points, the panels with the sampling depths beside the pins; pages and panels were composed
+  again that afternoon from the saved renders with the station's orange, the sediment's brown and, on the
+  panels, "Tara Europa" (`output/recompose_sections_2026-12-06.log`: 115 done, none failed, no WARNING in
+  `output/logs/section_final_recompose_<t>.log` and `section_final_paper_<t>.log`). Fronts of 1.32 to 22.4 km
+  (median 4.1); the cut is turned 1.2 to 45.3 degrees (median 9.1). In all 115 the nearest land point is
+  500 m behind the cut and the station 75 m. The end-to-end check of the review, run again on these
+  renders: 448 of the 456 land positions are seen at their recorded place (8 hidden behind nearer ground),
+  the rendered height within 0.7 m of the grid; 99 pins in 98 blocks. Every page was looked at on contact
+  sheets (800 px a figure) and every panel (1 060 px), twelve panels larger (Anavyssos and its nearshore
+  zoom, Bergen 1 and 2, Salamina, Lorient 3, Bilbao 3, Thrace 5, Calabria 2, Naples 2, Sylt 2, La
+  Tremblade 2). The afternoon's panels were looked at again on the sheets, all 115 (Bergen 2, Salamina, Naples
+  2 and Calabria 2 larger): the two-line "Tara Europa" stands clear of the other labels in every panel, no
+  panel has ink on its outermost pixels; of the pages one sheet of twenty, and four pages laid over their
+  copies of the morning differ in under 0.5% of their pixels, all at the stations' and the sediment's marks
+  and texts. `output/top3/` holds copies of the first four (the same files as in their `output/<id>/`). Open:
+  - The user has not seen this batch. What the sheets showed, left as it is:
+    - The turned views: over 25 degrees in 9 blocks, over 15 in 28 (see Room in front of the points). They
+      are the price of the pin at 75 m with the land points at 500 m, and were reported as such.
+    - The land transect is a speck where the station is far: under 3% of the front in 29 blocks, among them
+      Sopot 2 (22.4 km), Oostende 2 (19.0), Aarhus 1 (18.0), Texel 1 (17.5), Baie de Veys 1 (15.5),
+      Anavyssos (13.0), Banyuls 2 (12.9), Helsingor 3 (12.7), St Andrews 2 (11.8), Galway 4 (10.7), Sopot 1
+      (10.6), Cadiz 2 (10.4), Lesina 1-3, Faro 3, Roscoff 1, Villefranche 1, Lorient 1, Asko 1, Thrace 4,
+      Bilbao 2, St Andrews 1, Calabria 3, Ancona 2, Thoriko, Naples 1.
       Anavyssos has its nearshore zoom for that (an explicit entry: one station, small margins, 5 m cells);
       the others have nothing of the kind.
     - A station on the grid's land stands on the land of the block: Sylt 2's TE_017, the only one of the 98
       (19 m recorded; at its site position the DEM has 2 m, WorldCover grassland, Coastal Zones heathland and
       moorland). Roscoff 3's TE_004 stands in 2.5 m of water of a flat's sand colour. Both transects are in
       the list of marine legs over land below. Blocks that are
-      mostly land (over 75%): Rostock 1 (88), Sylt 2 (80), Ferrol 1 (80), Bilbao 2 (79). 10% land or less:
-      Oostende 2 and Texel 1 (5), St Abbs 2 and Mallorca 3 (9), St Andrews 2 (10).
+      mostly land (over 75%): Rostock 1 (87), Bilbao 2 (83), Ferrol 1 (82), Sylt 2 (80), Roscoff 3 and
+      Malaga 2 (78). 10% land or less: Oostende 2 and Texel 1 (5), St Andrews 2 and Calabria 1 (9), St Abbs 2
+      and Mallorca 3 (10).
     - Seas that are one sand colour (the floor near 0 m, see the flats below): Texel 2, Sylt 1, Klaipeda 1,
       Roscoff 2, Lorient 3, Porto 1, Southampton 1, Baie de Veys 2.
     - Of two stations only the nearest is in the block; the other is logged as outside and not drawn (23
@@ -785,34 +873,42 @@ make europe Q=final                          # "116 bars in 43 areas", "names on
       Villefranche 1). Only Anavyssos has `through` set by hand and shows both.
     - Shallow water: recorded far from the land positions and not counted for the cut at Baie de Veys 2
       (1 709 m), Cadiz 1 (1 079), Lorient 3 (1 040), Pisa 3 (943), St Andrews 2 (572); outside the block and
-      not drawn at Baie de Veys 2, Cadiz 1 and Lorient 3; Calabria 3 has no such samples. The marker fell
-      back to the nearest sea cell (no open water for the whole triangle within 200 m) in 14: Aarhus 1,
-      Anavyssos, Baie de Veys 1, Bergen 2, Bilbao 2, Galway 4, Helsingor 3, Lesina 3, Malaga 2, Oostende 2,
-      Roscoff 1, Sopot 2, Texel 1, Villefranche 1; Roscoff 3 has no sea cell near its samples (marker at
-      the recorded place).
+      not drawn at Cadiz 1, Lorient 3 and Pisa 3 (Baie de Veys 2's stand in the block now, at its far end);
+      Calabria 3 has no such samples. The marker fell back to the nearest sea cell (no open water for the
+      whole triangle within 200 m) in 13: Aarhus 1, Anavyssos, Asko 3, Baie de Veys 1, Bergen 2, Bilbao 2,
+      Galway 4, Helsingor 3, Oostende 2, Roscoff 1, Sopot 2, Texel 1, Villefranche 1; Roscoff 3 has no sea
+      cell near its samples (marker at the recorded place).
     - Kotor 1 keeps `target_shift_north_frac: 0.4` from the first batch (its label then found no room under
       the symbol key); not tried without it on the new cut, where the page is in order.
-  - The panels, looked at on sheets (1 060 px a figure; St Abbs 1, Anavyssos and its nearshore zoom, Schinias,
-    Helsingor 2, Naples 1, Bergen 1 and 2, Southampton 1 and Kotor 1 larger): every key lists what its block
-    marks (no shallow water at Baie de Veys 2, Cadiz 1, Lorient 3 and Calabria 3, no sediment at Rostock 1
+  - The panels, looked at on sheets (1 060 px a figure; the twelve named above larger): every key lists what
+    its block marks (no shallow water at Cadiz 1, Lorient 3, Pisa 3 and Calabria 3, no sediment at Rostock 1
     and Southampton 2; the station's key in 98 panels, with "sampling depth" in 79 of them, none in the 17
     without a station), no row is cut, the compass stands over the depth bar, clear of its title and of the scale bar above
-    the row, and the locator shades the country the export gives for the site, at all 114 sites. No legend needs more rows than its key and the compass ask for (Southampton 1 stood its classes five to a column before; five is now the least). Seen, left:
+    the row, and the locator shades the country the export gives for the site, at all 114 sites. One legend stands its
+    classes more to a column than its key and the compass ask for: Rostock 1, six (with five the row is wider
+    than the frame of its block, which is narrower than before). Seen, left:
     - In 26 panels a cast of 0 m (a `cable_out` of 0: a net towed at the surface, see the review) is drawn on
       the pin's ring, so the pin shows a dot at the surface where the key shows a ring; in four of them
       (Roscoff 2 and 3, Aarhus 3, Faro 1) it is the only cast. A cast under the floor (La Tremblade 2,
-      Calabria 2) is a dot below the square. Both wait for the decision on what the pin shows.
+      Calabria 2) is a dot below the square. Both wait for the decision on what the pin shows, and both
+      carry their figure since 2026-12-06 ("0 m"; "141 m" in the ground under Calabria 2's floor), which
+      makes them plainer to a reader.
     - The locator is as high as the legend: 5.2 cm at 300 dpi beside a station's key, 4.1 cm in the 17
       panels without one.
-    - Over Bergen 1's narrow fjord "shallow water" and "Tara" stand side by side; in Anavyssos' the "Tara" of
-      TE_176 stands next to the land team's labels.
+    - Over Bergen 1's narrow fjord "soil transect" and "Tara Europa" stand side by side; in Anavyssos' the
+      "Tara Europa" of TE_176 stands next to the land team's labels.
+    - 70 panels are up to 1.4 cm wider than in the morning (a median of 0.9 cm): the key's heading is a
+      word longer (see The station's name and colour, the sediment's brown).
+    - The pages say "Tara station" and give the station's alias and name where the panels say "Tara Europa";
+      their colours are the panels'. The profile and the schematic have the old red and their own sediment
+      colour.
   - Not decided: a nearshore block for the long cuts; `through` for the two-station transects; whether
     the 2 km offshore end is the right pivot for the station-less ones.
   - Whether the front and side views get their labels off the block too (`page.callouts`), and whether all
     230 old blocks are redone with the sea up to their far faces.
   - Stale comparison figures, to delete when the user agrees: `018-01_st_abbs_block_final_section_slack150[_paper]`
     (the whole cut moved 150 m) and `016-01_bergen_block_final_section_moved500[_paper]` (the whole cut moved
-    500 m instead of turned about the station; what the settings now make of Bergen 1 is close to it), both
+    500 m instead of turned about the station: close to the cut of the second batch), both
     also in `output/top3/`; `output/recompose_sections_final_2026-12-05b.log` (a recompose stopped at 60 of
     115 when the cut changed).
   - The front and side figures of 2026-11-20 (230 blocks) still have their pinhole crosses (see Gotchas;
@@ -825,10 +921,12 @@ make europe Q=final                          # "116 bars in 43 areas", "names on
     its key (Schinias; the panel's key does not); Anavyssos' soil label stands some 180 px left of its
     positions on a slanted leader; in the nearshore block TE_176's three pin markers touch (3.5 m in 9 m of
     water); Bergen's four soil markers overlap.
-  - The user committed the first batch's changes on 2026-12-05 (650b591). The review's fix, the
-    station's 500 m and the panel's key followed that evening (8a6f058). Not committed: the pin's marks in
-    the key, the country, the compass, the locator map and the path's line off (`AGENTS.md`, `Makefile`, `README.md`,
-    `config/params.yml`, `scripts/30_render_3d.py`, `trecmaps/compose.py`, `trecmaps/terrain.py`).
+  - The user committed the first batch's changes on 2026-12-05 (650b591), the review's fix, the station's 500
+    m and the panel's key that evening (8a6f058), and the pin's marks in the key, the country, the compass and
+    the locator map after that (a3a7afe). Not committed: the station's 75 m, the depths beside the pin, "Tara
+    Europa", the station's orange and the sediment's brown (`AGENTS.md`, `README.md`, `config/params.yml`,
+    `config/transects.yml`, `scripts/30_render_3d.py`). `PLAN_lidar_rem.md` (5ed49f2) and the folder
+    `2026-12-06-trec-3d/` in the repository root are the user's own; the agent has not read or changed them.
 - Europe maps, review of 2026-12-03 (see the log): the arithmetic and the drawing are right; open in the
   table itself, not fixed:
   - `Site name` is a grouping name, not a place (the user, 2026-12-03: "dont worry about the name and the
@@ -1501,3 +1599,54 @@ are 1.4 cm lower for it at 300 dpi (a median height of 14.6 cm, from 16.0: St Ab
 from 18.4; without a station 0.9 cm, Schinias 13.7 from 14.6).
 
 Not changed: the scale bar's band under the block (the bar is drawn on the pages too), the pages themselves.
+
+### 2026-12-06 — the Tara pin back near the cut, its depth beside it
+
+Request: "now tara sampling depth is not visible. so bring it closer to the edge but leave some meters ~50-100
+and add a subtle label of the depth in the plot."
+
+Read as: with the station 500 m into the block (the evening before) its pin stood on the sea surface and the
+dot of the sampling depth was lost on the water; the pin goes back towards the cut face, 75 m behind it, and
+on the paper panel every dot gets its depth in small figures. The readings are the agent's: 75 m as the
+middle of "~50-100"; the land points keep the user's 500 m of the day before, so the cut is turned about the
+station again (see Room in front of the points under Decisions); "in the plot" as the paper panel, whose
+station label says "Tara" only (the pages have "sampled at ..." in theirs).
+
+Done: `render.section.station_clearance_m` 75 and `render.paper.cast_labels` in `params.yml`; the figures
+beside the dots in `30_render_3d.py`; Helsingor 2's 250 m removed and Bergen 1's axis override restored in
+`transects.yml`; README. A dry run of the 115 cuts, four test renders (St Abbs 1, Bergen 1, Helsingor 2,
+Kotor 1), then `make sections Q=final J=4`: all 115 rendered again with their pages and panels in 15 min,
+none failed, no WARNING (`output/batch_sections_final_2026-12-06.log`). Checked: the end-to-end check of the
+review on the new renders, the crop of every panel, all pages and panels on contact sheets (see Status).
+`output/top3/` refreshed.
+
+What it costs, said to the user: the views are turned, 1.2 to 45.3 degrees (median 9.1; over 25 in 9 short
+cuts, Bergen 1 and Salamina 45), no longer square to the line from the shore to the station; a dot still
+lies some 6 m (blocks at x6) to 25 m (at x2) above its value on the axis, so the figure beside it is the
+depth to read; that figure is the event's `cable_out`, "0 m" in 26 panels and under the drawn floor at 11
+pins.
+
+On the way: the first summary of the batch also read the logs of the day before (see Gotchas).
+
+### 2026-12-06 — "Tara Europa", the station in orange, the sediment in brown
+
+Request: "now change the name from Tara to Tara Europa and add this color R: 0.825 G: 0.361 B: 0.154 in Tara text
+and depth lines instead of red. In the label above the see Tara\n Europa and justified centered. make the
+shallow sediment color more brown to diverge from Tara." (the three values stood on three lines)
+
+Readings, the agent's (see The station's name and colour, the sediment's brown under Decisions): the name on
+the paper panel, in the label over the pin and in the heading of the key; the colour for everything of a
+station that was red, in the pages as in the panels; "shallow sediment" as the shoreline sediment.
+
+Done: `paper.station_name`, `page.station` `#d25c27` and `page.sediment` `#7b5a2a` in `params.yml`; the name in
+the label and in the key's heading in `30_render_3d.py`; README. Four test panels (St Abbs 1, Anavyssos,
+Bergen 1, Kotor 1), then all 115 pages and panels composed again from their saved renders, four at a time
+(`output/recompose_sections_2026-12-06.log`); no new render. `output/top3/` refreshed.
+
+Not changed, said to the user: the wording of the pages ("Tara station"), the profile and the schematic, the
+path's red line on the pages, the locator's red dot. Also said: 70 panels are wider by up to 1.4 cm for the
+longer heading of the key (see Decisions).
+
+On the way: a loop meant to measure that widening from the saved renders used `--tag`, which names the render
+cache too, and began to render (see Gotchas); stopped after four transects, its files removed, the widths
+measured from the panels instead.

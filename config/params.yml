@@ -263,8 +263,8 @@ render:
     side: auto                          # the side of the line a -> b that is kept: left (a is on the viewer's left), right,
     min_land_frac: 0.08                 # auto = left, unless that side has under this share of land and the other side more
     clearance_m: 500                    # ground kept in front of the land positions and the shallow water samples (the cut is turned about the station where one would come nearer)
-    station_clearance_m: 500            # the cut face stands this far in front of the station, which so has water before it (30 until 2026-12-05: the pin
-                                        # hung in the cut face, "always at the edge"; of two stations on the line the cut keeps to the one that asks for the smaller turn)
+    station_clearance_m: 75             # the cut face stands this far in front of the station: its pin hangs just behind the face, in the water of the cut (30 m: "always
+                                        # at the edge"; 500 m: "sampling depth is not visible"; of two stations on the line the cut keeps to the one that asks for the smaller turn)
     margin_frac: 0.15                   # the face runs on this fraction of the line's length beyond the outermost position at
     margin_min_m: 400                   # either end, at least this far, as far as the grid goes; `margin_m: [before a, beyond b]` sets both
     depth_frac: 0.45                    # the block reaches this fraction of the face's length behind it
@@ -278,6 +278,8 @@ render:
     background: "#ffffff"
     shadow: 0.0                         # the soft shadow under the block (0.45 on the page)
     draw_path: false                    # no line along the path: the triangles mark the land transect
+    cast_labels: true                   # the sampling depths of a station in small figures beside the dots of its pin ("45 m"; dots that touch share one)
+    station_name: Tara Europa           # what the panel calls a station: the label over its pin (one word to a line) and "<name> station TE_067" in the key
     compass: {radius_px: 44}            # a north arrow in a ring (reference pixels), one shape on every panel, in the legend row over the depth bar; up = the way the view looks
     legend: true                        # under the drawing: the locator, the key (the site and its country over its samples, the station over the marks of its pin), the classes and the depth bar
     legend_max_rows: 9                  # the legend is as many rows high as the key (five at least with the compass in it, else four); more classes to a column, up to this, when the row is wider than the frame
@@ -309,9 +311,9 @@ render:
     accent: "#8a5a2b"
     path: "#c8102e"
     draw_path: true                     # the path as a line on the block
-    station: "#c8102e"
+    station: "#d25c27"                  # a station's label, pin and depth figures: the user's orange (RGB 0.825, 0.361, 0.154; red, #c8102e, until 2026-12-06)
     sample: "#20262e"                   # the land team's positions are triangles: soil ...
-    sediment: "#c46a12"                 # ... the shoreline sediment ...
+    sediment: "#7b5a2a"                 # ... the shoreline sediment (brown: the orange it had, #c46a12, is too near the station's) ...
     shore_water: "#1d5fa8"              # ... and the shallow water sampled at the shoreline (0-3 m)
     vignette: 0.12
     callouts: false                     # true: station and soil labels on the page above the block, on leader lines, not on the render

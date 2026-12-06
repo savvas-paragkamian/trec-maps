@@ -275,6 +275,7 @@ def main() -> None:
             page.polyline(proj["px"][drawn], proj["py"][drawn], vis[drawn], color=page_style["path"], width=5)
 
         pins, items, pinned, cast_drawn = [], [], [], False  # items: labels that stand off the block (callouts); pinned: the stations drawn
+        station_name = str(over.get("station_name", "Tara"))
         outside = lambda p: max(abs(p[0, 0]) / meta["width"], abs(p[0, 2]) / meta["height"]) > 0.5 * meta["cell_m"]
         for _, st in stations.iterrows():
             casts = P.casts_of(st.cast_depths_m)
@@ -292,14 +293,29 @@ def main() -> None:
             page.marker(sx, sy, size=18, face="white", edge=page_style["station"], edge_width=2.5)
             for i, d in enumerate(casts):
                 page.marker(pr["px"][2 + i], pr["py"][2 + i], size=22, face=page_style["station"], edge="white")
+            if casts and over.get("cast_labels"):            # the depths beside their dots; dots that touch share a label
+                from matplotlib import patheffects as pe
+                cy, groups = pr["py"][2:], []
+                for i in np.argsort(cy):
+                    if groups and cy[i] - cy[groups[-1][-1]] < page.px(30):
+                        groups[-1].append(i)
+                    else:
+                        groups.append([i])
+                for g in groups:
+                    ds = sorted({round(casts[i], 1) for i in g})
+                    page.text(pr["px"][2] + page.px(24), float(np.mean(cy[g])),
+                              (", ".join(f"{d:g}" for d in ds) if len(ds) <= 3 else f"{ds[0]:g}-{ds[-1]:g}") + " m",
+                              size=24, color=page_style["station"], ha="left", va="center",
+                              path_effects=[pe.withStroke(linewidth=page.pt(5), foreground="white", alpha=0.85)])
             cast_drawn = cast_drawn or bool(casts)
             depth_txt = P.floor_label(st)
             cast_txt = ("sampled at " + ", ".join(f"{d:g}" for d in casts) + " m") if casts else ""
             label = "\n".join(t for t in (P.station_title(st), cast_txt, depth_txt, f"{int(st.n_samples)} samples") if t)
             pins.append((sx, sy))
             pinned.append(str(st.alias))
-            if callouts:                                     # the panel says "Tara"; which station is in its key
-                items.append((sx, sy - page.px(12), "Tara" if paper is not None else label, page_style["station"]))
+            if callouts:                                     # the panel says "Tara Europa", a word to a line; which station is in its key
+                items.append((sx, sy - page.px(12), station_name.replace(" ", "\n") if paper is not None else label,
+                              page_style["station"]))
             elif rotated:                                    # the sea is on the right: label beside the pin, on the water
                 lab = page.text(sx + page.px(34), sy, label, size=34, color=page_style["station"], ha="left",
                                 va="center", linespacing=1.15, weight="bold")
@@ -417,7 +433,7 @@ def main() -> None:
         legend["key_sub"] = country if country not in ("", "nan", "None") else None   # under the site's name
         if pinned:                                             # ... the station over the marks of its pin,
             marks = [("sea surface", "ring")] + [("sampling depth", "dot")] * cast_drawn + [("sea floor", "square")]
-            legend["keys"].append((("Tara station " if len(pinned) == 1 else "Tara stations ") + ", ".join(pinned),
+            legend["keys"].append((station_name + (" station " if len(pinned) == 1 else " stations ") + ", ".join(pinned),
                                    [(name, kind, page_style["station"]) for name, kind in marks]))
         L = paper.get("locator")
         if L and not params["paths"]["basemap"].exists():
