@@ -564,6 +564,8 @@ def section_grid(grid: dict, a_xy, b_xy, keep_xy, cfg: dict, *, pivots=None) -> 
     z = np.where(land, np.where(z_near > 0, np.maximum(z, np.minimum(z_near, 0.5)), z), np.minimum(z, -0.5))   # dry land, a floor under the sea
     out = {"z": np.ascontiguousarray(z, np.float32), "land": land,
            **{k: ndimage.map_coordinates(grid[k], src, order=0, mode="nearest") for k in ("landcover", "coastal_zones")}}
+    if "rem" in grid:                                          # the lidar block's relative elevation (rem.lidar_grid)
+        out["rem"] = ndimage.map_coordinates(grid["rem"], src, order=1, mode="nearest", cval=np.nan)
     out["meta"] = {"crs": meta["crs"], "cell_m": cell, "width": s["cols"], "height": s["rows"],
                    "axes": {"origin": s["corner"].tolist(), "col": s["lr"].tolist(), "row": (-s["n"]).tolist()},
                    "section": {"length_m": s["cols"] * cell, "depth_m": s["rows"] * cell, "land_fraction": float(land.mean()),

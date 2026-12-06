@@ -10,6 +10,7 @@ export PYTHONDONTWRITEBYTECODE = 1   # no __pycache__ churn inside Dropbox
 help:
 	@echo "make env | check | list | dem | bathy | landcover | coastal | grid | profile | schematic | render | final | paper | pilot | maps | all | sections   (T=$(T) Q=$(Q) V=$(V): front, side or section; sections J=$(J): renders at a time)"
 	@echo "make basemap | europe   (the Europe maps of config/europe.yml, apart from the transects; Q=preview, final, print or web)"
+	@echo "make lidar | rem        (lidar terrain and relative elevation model of config/rem.yml, apart from the transects; T=, Q=preview or final)"
 env:
 	CONDA_CHANNEL_PRIORITY=strict conda env create -f environment.yml
 env-update:
@@ -58,4 +59,8 @@ basemap:                                                   # Natural Earth count
 	$(PY) scripts/04_get_basemap.py
 europe: basemap                                            # the archaea table on Europe: stacked bars per site, spike maps, layer spike maps
 	$(PY) scripts/40_europe_maps.py --quality $(Q)
-.PHONY: help env env-update check dem bathy landcover coastal grid profile schematic render final paper pilot list maps all sections basemap europe
+lidar:                                                     # the lidar terrain window over a transect (config/rem.yml; apart from make maps / all)
+	$(PY) scripts/05_get_lidar.py --transect $(T)
+rem: lidar                                                 # its relative elevation model: the samples' table and the top-down plate
+	$(PY) scripts/50_rem.py --transect $(T) --quality $(Q)
+.PHONY: help env env-update check dem bathy landcover coastal grid profile schematic render final paper pilot list maps all sections basemap europe lidar rem
