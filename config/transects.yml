@@ -34,7 +34,8 @@ auto:
     bergen_lsi_1:       {render: {section: {margin_m: [500, 1400], overrides: {block: {axis: {step_land_m: 50}}}}}}   # the land of the turned cut is low: no tick at the 100 m step
 transects:
   anavyssos:
-    title: "Anavyssos"
+    title: "Athens LSI 3"                # the site's name in the exports (alias); the key above is a local name, kept for data/ and --transect
+    output_name: athens
     subtitle: "TREC land-sea transect 041-03 (HCMR supersite) with Tara stations TE_176 and TE_177"
     land_site: "041-03"
     marine_sites: ["041-11", "041-12"]
@@ -44,7 +45,8 @@ transects:
     land_path: from_samples
     render: {section: {through: [TE_177, TE_176]}}   # the section view cuts through both stations; the shoreline lies 20 m off that line
   anavyssos_nearshore:
-    title: "Anavyssos, the land-sea interface"
+    title: "Athens LSI 3, the land-sea interface"                # the site's name in the exports (alias); the key above is a local name, kept for data/ and --transect
+    output_name: athens_nearshore
     subtitle: "TREC soil transect 041-03 (HCMR supersite) and Tara station TE_176, 1.2 km offshore"
     land_site: "041-03"
     marine_sites: ["041-11"]
@@ -58,7 +60,8 @@ transects:
       water: {depth_scale_m: 6, surface: {wave_scale: 0.3, refraction_gain: 100}}   # a bay under 10 m deep, 2.4 km wide
       block: {axis: {step_land_m: 50}}   # the land of the section block tops out at 94 m: no tick at the 100 m step
   psatha:
-    title: "Psatha"
+    title: "Athens LSI 1"                # the site's name in the exports (alias); the key above is a local name, kept for data/ and --transect
+    output_name: athens
     subtitle: "TREC land-sea transect 041-01 (Gulf of Corinth) with Tara station TE_172"
     land_site: "041-01"
     marine_sites: ["041-07"]
@@ -66,14 +69,16 @@ transects:
     land_path: from_samples
     render: {exaggeration: 1.5, camera: {azimuth_deg: 295, elevation_deg: 28, fill: 0.7}}   # a bay walled by 576 m peaks: diagonal view from the NW, less exaggeration
   salamina:
-    title: "Salamina"
+    title: "Athens LSI 2"                # the site's name in the exports (alias); the key above is a local name, kept for data/ and --transect
+    output_name: athens
     subtitle: "TREC land-sea transect 041-02 (Saronic Gulf) with Tara station TE_173"
     land_site: "041-02"
     marine_sites: ["041-08"]
     waypoints: []
     land_path: from_samples
   thoriko:
-    title: "Thoriko"
+    title: "Athens LSI 4"                # the site's name in the exports (alias); the key above is a local name, kept for data/ and --transect
+    output_name: athens
     subtitle: "TREC land-sea transect 041-04 (Thoriko marina) with Tara station TE_178"
     land_site: "041-04"
     marine_sites: ["041-13"]
@@ -82,7 +87,8 @@ transects:
         points: [[24.07092, 37.73163]]
     land_path: from_samples
   schinias:
-    title: "Schinias"
+    title: "Athens LSI 5"                # the site's name in the exports (alias); the key above is a local name, kept for data/ and --transect
+    output_name: athens
     subtitle: "TREC land-sea transect 041-05 (Schinias beach, Marathon); no Tara station nearby, the profile continues 2 km offshore"
     land_site: "041-05"
     marine_sites: []

@@ -472,6 +472,8 @@ def main() -> None:
         legend["keys"] = [(f"{tcfg['title']} ({tcfg['land_site']})", signs)]
         country = str(sites.load_sites(params).country.get(tcfg["land_site"], ""))
         legend["key_sub"] = country if country not in ("", "nan", "None") else None   # under the site's name
+        if not paper.get("key_site", True):                    # no site name or country on the panel: the signs alone, if any
+            legend["keys"], legend["key_sub"] = ([("", signs)] if signs else []), None
         if pinned:                                             # ... the station over the marks of its pin,
             marks = [("sea surface", "ring")] + [("sampling depth", "dot")] * cast_drawn + [("sea floor", "square")]
             legend["keys"].append((("" if by_id else station_name + (" station " if len(pinned) == 1 else " stations ")) + ", ".join(pinned),

@@ -294,6 +294,7 @@ render:
   site_report:                          # `--site-report`: a more compact panel for the site reports (`..._site-reports`); merged over `paper`
     station_label: id                   # the label over a pin and the heading of its key are the station's id (TE_067), not `station_name`
     labels: {soil: soil, sediment: sediment, shore_water: "shoreline\nwater"}   # the labels of the land team's steps
+    key_site: false                     # the site's name and country are not on the panel (the report names the site)
     key_samples: false                  # the key does not list the samples' signs (their labels name them)
     compass: {radius_px: 60, flat: true}   # the north arrow without a ring, lying on the plane of the water (through the camera), under the block beside the scale bar
     locator: null                       # no map of Europe

@@ -51,8 +51,9 @@ def all_transects(params: dict, path: Path | str | None = None) -> dict[str, dic
 
 def output_stem(tcfg: dict) -> str:
     """The name of a transect's figures and of their folder: the land site's ID first, then the transect
-    name without its `_lsi_<n>` (the ID carries that number): thrace_lsi_1 -> 042-01_thrace."""
-    return f"{tcfg['land_site']}_{re.sub(r'_lsi_[0-9]+$', '', tcfg['name'])}"
+    name without its `_lsi_<n>` (the ID carries that number): thrace_lsi_1 -> 042-01_thrace. An entry's
+    `output_name` stands in for the transect name (the Athens entries: anavyssos -> 041-03_athens)."""
+    return f"{tcfg['land_site']}_{re.sub(r'_lsi_[0-9]+$', '', tcfg.get('output_name') or tcfg['name'])}"
 
 
 def load_transect(name: str, params: dict | None = None, path: Path | str | None = None) -> dict:

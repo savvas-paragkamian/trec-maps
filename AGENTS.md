@@ -1763,3 +1763,31 @@ rendered finer: the block has no more detail than before. Said to the user, with
 `quality` preset and 115 new GPU renders). The reading (pixels of the file, not a new render) and the factor
 are the agent's. The PDFs and the paper panels are unchanged. All 115 composed again
 (`output/site_reports_2026-12-07c.log`: 115 done, none failed, no WARNING); one crop of St Abbs 1 looked at, at 1:1.
+
+### 2026-12-09 — no site name on the site-report panels; the Athens sites by their official names
+
+Requests: "actually for the reports we don't need the site names in the picture at all, would be even better if
+you removed them completely", then "the Greek sites with some local site names, but those are not the official
+names we use, can you change that?"
+
+Done:
+- `render.site_report.key_site: false`: no site name, ID or country on a site-report panel; its legend is the
+  station's key (id over the pin's marks; none without a station) and the classes. The file name still carries
+  the site's ID.
+- The five Athens sites are named as in the exports (alias): `title` "Athens LSI 1" ... "Athens LSI 5" (the
+  zoom: "Athens LSI 3, the land-sea interface") and a new `output_name` in their entries of `transects.yml`
+  (`config.output_stem`), so figures and folders are `041-01_athens` ... `041-05_athens` and
+  `041-03_athens_nearshore`, as the generated transects' are (`042-01_thrace`). The existing folders and files
+  in `output/` (and the copies in `output/top3/`) were renamed. The keys of `transects.yml` stay the local
+  names (`anavyssos`, `psatha`, `salamina`, `thoriko`, `schinias`; with them `data/raw`, `data/derived`,
+  `--transect`, `T=`, the Makefile's default); `--transect 041-03_athens` works too. Older entries of this file
+  and its Decisions say `041-03_anavyssos` and "Anavyssos": read them as these.
+- Composed again from the saved renders: all 115 site-report panels (`output/site_reports_2026-12-09.log`: 115
+  done, none failed, no WARNING) and the section page and paper panel of the six Athens transects
+  (`output/recompose_athens_2026-12-09.log`), which now say "Athens LSI n".
+- Not redone, said to the user: the Athens profiles, schematics and front / side blocks are renamed files with
+  the local name still in their title; the subtitles keep their place descriptions ("Schinias beach, Marathon").
+  The user's own folders in the repository root (`2026-12-0x-trec-3d-maps/`) were not touched.
+
+The readings are the agent's: "site names" as name, ID and country in the legend; "official names" as the
+export's alias, in titles and file names; the transect keys left alone.
