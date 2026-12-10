@@ -303,6 +303,9 @@ render:
     drop_zero_casts: true               # a station's 0 m values (a `cable_out` of 0: a net towed at the surface) are left out: no "0" in the soundings, no dot on the ring
     soundings: {size: 30}               # a station's sampling depths beside its sea-floor square as chart soundings (IHO INT 1): whole metres, the decimetre a smaller
                                         # digit set lower, no unit ("18" + small "5" for 18.5 m); instead of the "45.7 m" beside the dots
+    seabed_sounding: {size: 30, color: "#ffffff", halo: "#43301f", value: recorded}   # no square at the pin's foot: the depth of the sea floor there as a chart sounding in sloping
+                                        # figures (INT 1: a sounding in its true position), on the ground's side of the floor; recorded = the station's depth in the export
+                                        # (grid = the drawn floor). The sampling depths then stand beside their dots
     legend_rows: 2                      # the classes two to a column (more when the row would run off the frame)
     png_scale: 2                        # the PNG at twice the page's pixels (600 dpi where the paper panel has 300): sharp texts and lines; the render itself is enlarged, not rendered finer
     depth_bar: band                     # the depth bar on one line under the block, not at the end of the legend row

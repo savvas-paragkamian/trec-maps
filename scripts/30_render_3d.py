@@ -374,11 +374,31 @@ def main() -> None:
             sx, sy, fx, fy = pr["px"][0], pr["py"][0], pr["px"][1], pr["py"][1]
             # the pin: sea level (hollow circle) -> sampling depth (filled) -> sea floor (square)
             page.segment(sx, sy, fx, fy, color=page_style["station"], width=3, ls=(0, (2, 2)), alpha=0.9 if v[1] else 0.4)
-            page.marker(fx, fy, size=16, face="white", edge=page_style["station"], edge_width=2.5, shape="s")
+            sb = over.get("seabed_sounding")
+            if sb:                                           # no square: the depth of the sea floor as a chart sounding (sloping figures) under
+                rec = float(st.bathymetry_m) if sb.get("value", "recorded") == "recorded" and np.isfinite(st.bathymetry_m) else -float(st.z_grid)
+                low = any(0 <= y_ - fy < page.px(90) for y_ in pr["py"][2:])   # the pin's foot, on the ground's side; beside it where a dot stands there
+                r_, c_ = int(np.clip(fy + page.px(34), 0, page.h - 1)), int(np.clip(fx, 0, page.w - 1))
+                on_block = bool(occupied[r_, c_])            # under a thin block the figure stands on the page: dark there
+                page.soundings(fx - page.px(22) if low else fx, fy + page.px(34), [rec], size=float(sb.get("size", 30)),
+                               color=sb.get("color", "#ffffff") if on_block else page_style["text"],
+                               halo=sb.get("halo", "#43301f") if on_block else "white", italic=True, align="right" if low else "center")
+            else:
+                page.marker(fx, fy, size=16, face="white", edge=page_style["station"], edge_width=2.5, shape="s")
             page.marker(sx, sy, size=18, face="white", edge=page_style["station"], edge_width=2.5)
             for i, d in enumerate(casts):
                 page.marker(pr["px"][2 + i], pr["py"][2 + i], size=22, face=page_style["station"], edge="white")
-            if casts and over.get("soundings"):              # the sampling depths as chart soundings beside the sea-floor square
+            if casts and over.get("soundings") and sb:       # the sampling depths as soundings beside their dots (dots that touch share one)
+                cy, groups = pr["py"][2:], []
+                for i in np.argsort(cy):
+                    if groups and cy[i] - cy[groups[-1][-1]] < page.px(34):
+                        groups[-1].append(i)
+                    else:
+                        groups.append([i])
+                for g in groups:
+                    page.soundings(pr["px"][2] + page.px(22), float(np.mean(cy[g])), [casts[i] for i in g],
+                                   size=float(over["soundings"].get("size", 30)), color=page_style["station"])
+            elif casts and over.get("soundings"):            # ... or all beside the sea-floor square
                 page.soundings(fx + page.px(22), fy, casts, size=float(over["soundings"].get("size", 30)), color=page_style["station"])
             elif casts and over.get("cast_labels"):          # the depths beside their dots; dots that touch share a label
                 from matplotlib import patheffects as pe

@@ -1870,3 +1870,28 @@ figure, like one without a `cable_out`. The dot's removal is the agent's reading
 "0"). The paper panels and the pages still show the zeros. All 115 and the 22 `_multiple` composed again from
 the saved renders (`output/site_reports_2026-12-10.log`, `output/site_reports_multiple_2026-12-10.log`: all
 done, no WARNING, no new render); three looked at (Baie de Veys 1, Roscoff 2, Calabria 2).
+
+### 2026-12-10 — site-reports: no square, the sea floor's depth as a chart sounding
+
+Request: "also remove the square and add a uniformly used nautical symbol for seabed depth and add it on the
+benthos side"
+
+Readings, the agent's, said to the user: a nautical chart has no pictorial sign for a depth; its sign is the
+sounding, the figure itself, in sloping type where it stands at its true position (IHO INT 1, section I). So:
+the square at the pin's foot is gone and the depth of the sea floor stands there as a sounding in sloping
+figures, under the floor ("the benthos side": on the ground of the cut), centred under the pin; right-aligned
+left of the pin where a sampling dot lies in the ground there (Calabria 2).
+
+Done (`render.site_report.seabed_sounding`, `Page.soundings(italic=, align=)`):
+- The value is the station's recorded depth (`bathymetry_m` of the export; the grid's floor where there is
+  none; `value: grid` takes the drawn floor instead). It is not always the floor as drawn: Thoriko's TE_178
+  says 22 where the grid's floor is 76 m (see TE_178 depth under Decisions).
+- White on a dark-brown halo on the block; under a block so thin that the place is off it (Baie de Veys 1),
+  dark on the page.
+- The sampling depths moved back beside their dots (upright, orange, as soundings; dots that touch share one):
+  the square they stood beside is gone. So a panel has up to two kinds of figure and no key: orange upright
+  beside a dot = sampling depth, white sloping under the pin = sea floor. The pin's dashed line still ends at
+  the floor.
+- All 115 and the 22 `_multiple` composed again from the saved renders (`output/site_reports_2026-12-10b.log`,
+  `output/site_reports_multiple_2026-12-10b.log`: all done, no WARNING, no new render). Looked at: five crops
+  at full size, 15 panels on a contact sheet.
