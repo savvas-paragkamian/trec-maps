@@ -44,7 +44,12 @@ def main() -> None:
     ap.add_argument("--lidar", action="store_true",
                     help="the land from the lidar of config/rem.yml (2 m), coloured by its relative elevation (REM) "
                          "instead of the land cover; use with a --tag, e.g. _rem")
+    ap.add_argument("--multiple", action="store_true",
+                    help="section view of a transect with two or more stations: the cut runs to the farthest station and "
+                         "the block holds them all (the default cut goes to the nearest only); files get `_multiple`")
     args = ap.parse_args()
+    if args.multiple:
+        args.tag = "_multiple" + args.tag                    # its own render cache and figure names
     params, tcfg = setup(args)
     R = params["render"]
     if args.site_report:                                     # a paper panel with its own settings and name
@@ -85,6 +90,14 @@ def main() -> None:
         if str(through).lower() == "auto":                   # the nearest station; without one the end of the path
             through = ["shoreline", stations.alias.iloc[0] if len(stations) else "end"]
         keep = ls[["x", "y"]].to_numpy()                      # every point drawn on the land side stays behind the cut
+        if args.multiple:                                    # the cut runs to the farthest station, the others stand in the block
+            if len(stations) < 2 or str(S.get("through", "auto")).lower() != "auto":
+                log("--multiple: fewer than two stations, or the cut is set by hand (`section.through`): nothing to do")
+                return
+            far = stations.alias.iloc[int(np.argmax(np.hypot(stations.x - ls.x.iloc[0], stations.y - ls.y.iloc[0])))]
+            through, land_keep = ["shoreline", far], keep
+            S = {**S, "hold_all": True}                      # the side of the cut whose block holds them
+            keep = np.vstack([keep, stations.loc[stations.alias != far, ["x", "y"]].to_numpy()])
         if shallow:                                          # the shallow water too, where it was recorded by the land positions
             off = float(np.hypot(keep[:, 0] - shallow["x"], keep[:, 1] - shallow["y"]).min())
             if off <= float(S.get("clearance_m", 30.0)):
@@ -93,6 +106,35 @@ def main() -> None:
                 log(f"the shallow water samples are recorded {off:.0f} m from the land positions: not counted for the cut")
         about = [t for t in through if t in set(stations.alias)] or [through[1]]   # the cut turns about a station (else the path's end)
         grid = terrain.section_grid(grid, named[through[0]], named[through[1]], keep, S, pivots=[named[t] for t in about])
+        if args.multiple:                                    # every station and land position a cell or more inside the block? else the
+            near = stations.alias[stations.alias != far].iloc[0]   # cut through both stations (as Anavyssos'), then less room in front
+            px_, py_ = np.r_[stations.x, land_keep[:, 0]], np.r_[stations.y, land_keep[:, 1]]
+
+            def fits(g) -> bool:
+                m = g["meta"]
+                w = render.grid_to_world(px_, py_, np.zeros(len(px_)), m, 1.0, 1.0)
+                return bool(g["meta"]["section"]["holds"] and (np.abs(w[:, 0]) <= (0.5 * m["width"] - 1) * m["cell_m"]).all()
+                            and (np.abs(w[:, 2]) <= (0.5 * m["height"] - 1) * m["cell_m"]).all())
+
+            base, tries = terrain.load_grid(derived), [(grid, through, about, S.get("clearance_m"))]
+            for room_m in (S.get("clearance_m"), float(S.get("multiple_clearance_m", 150.0))):
+                if fits(tries[-1][0]):
+                    break
+                S2 = {**S, "clearance_m": room_m}
+                if room_m != S.get("clearance_m"):
+                    tries.append((terrain.section_grid(base, named["shoreline"], named[far], keep, S2, pivots=[named[far]]),
+                                  ["shoreline", far], [far], room_m))
+                if not fits(tries[-1][0]):
+                    tries.append((terrain.section_grid(base, named[near], named[far], land_keep, S2, pivots=[named[near], named[far]]),
+                                  [near, far], [near, far], room_m))
+            if fits(tries[-1][0]):
+                grid, through, about, room_m = tries[-1]
+                if room_m != S.get("clearance_m"):
+                    log(f"--multiple: the grid has no room for {S.get('clearance_m'):g} m in front of the land points: {room_m:g} m")
+            else:
+                log("WARNING: --multiple: no cut inside the grid holds every station and the land positions: no figure "
+                    "(wider `grid.margin_m` for this transect would give it room)")
+                return
         sec = grid["meta"]["section"]
         camera_cfg["azimuth_deg"] = 180.0                    # in the cut grid's own frame: its front
         log(f"section through {through[0]} and {through[1]}: front {sec['length_m'] / 1000:.2f} km, {sec['depth_m'] / 1000:.2f} km deep, "

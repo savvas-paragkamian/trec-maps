@@ -548,6 +548,7 @@ def section_grid(grid: dict, a_xy, b_xy, keep_xy, cfg: dict, *, pivots=None) -> 
         src = list(xy_to_rowcol(x, y, meta))
         land = ndimage.map_coordinates(grid["land"].astype(np.uint8), src, order=0, mode="nearest").astype(bool)
         return {"u": u, "n": n, "lr": lr, "corner": corner, "rows": rows, "cols": cols, "src": src, "land": land,
+                "holds": bool(((pts - origin) @ n).min() >= 0 and ((pts - origin) @ n).max() <= rows * cell),   # every point in the block
                 "pivot": pivot, "turned_deg": math.degrees(math.acos(min(1.0, float(u @ u0)))),
                 "pivot_m": float((pivots[pivot] - origin) @ n), "room_m": float(((pts[:-2] - origin) @ n).min(initial=np.inf))}
 
@@ -558,6 +559,8 @@ def section_grid(grid: dict, a_xy, b_xy, keep_xy, cfg: dict, *, pivots=None) -> 
         s, other = build(1), build(-1)
         if s["land"].mean() < float(cfg.get("min_land_frac", 0.08)) and other["land"].mean() > s["land"].mean():
             s = other
+        if cfg.get("hold_all") and other["holds"] != s["holds"]:   # first the side whose block holds every point (two stations)
+            s = other if other["holds"] else build(1)
     land, src = s["land"], s["src"]
     z = ndimage.map_coordinates(grid["z"].astype(np.float32), src, order=1, mode="nearest")
     z_near = ndimage.map_coordinates(grid["z"].astype(np.float32), src, order=0, mode="nearest")
@@ -569,7 +572,7 @@ def section_grid(grid: dict, a_xy, b_xy, keep_xy, cfg: dict, *, pivots=None) -> 
     out["meta"] = {"crs": meta["crs"], "cell_m": cell, "width": s["cols"], "height": s["rows"],
                    "axes": {"origin": s["corner"].tolist(), "col": s["lr"].tolist(), "row": (-s["n"]).tolist()},
                    "section": {"length_m": s["cols"] * cell, "depth_m": s["rows"] * cell, "land_fraction": float(land.mean()),
-                               "turned_deg": s["turned_deg"], "pivot": s["pivot"],
+                               "turned_deg": s["turned_deg"], "pivot": s["pivot"], "holds": s["holds"],
                                "pivot_m": s["pivot_m"], "room_m": s["room_m"],   # the pivot and the nearest kept point behind the cut
                                "view_bearing_deg": math.degrees(math.atan2(s["n"][0], s["n"][1])) % 360.0}}
     return out

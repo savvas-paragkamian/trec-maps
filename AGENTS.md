@@ -1791,3 +1791,41 @@ Done:
 
 The readings are the agent's: "site names" as name, ID and country in the legend; "official names" as the
 export's alias, in titles and file names; the transect keys left alone.
+
+### 2026-12-09 — the Athens figures redrawn; site-report panels with both stations (`_multiple`)
+
+Request: "redraw them. Also make a report version that for the sites that have multiple TE samples that are far
+away, keep the current ones and name the new ones with \"multiple\""
+
+Readings, the agent's: "them" as the Athens figures that still carried the local names (profile, schematic,
+front and side block); "multiple TE samples that are far away" as the transects with two Tara stations, whose
+section block is cut to the nearest and leaves the other out (23, see Status); the new panel as a section whose
+block holds both, next to the current one.
+
+Done:
+- The six Athens transects: profile and schematic drawn again, the front and side blocks composed again from
+  their saved renders (`output/redraw_athens_2026-12-09.log`, 24 figures; they say "Athens LSI n"). The blocks
+  so also got what a recompose brings since 2026-11-20 (the sea up to the far faces, the three kinds of
+  triangle at the ground's height, healed pinholes, the station's orange). Not redone: their `_worldcover` and
+  `_callouts` variants.
+- `--multiple` in `30_render_3d.py` (section view; adds `_multiple` to the render cache and the figures:
+  `<id>_block_final_section_multiple_site-reports`), `make site-reports-multiple Q=final J=4` (the transects
+  with two marine sites; a new GPU render each). The cut runs from the shoreline to the farthest station, turned
+  about it, with the other station among the points kept behind the cut (`section_grid` with `hold_all`: of the
+  two sides the one whose block holds every point; `meta.section.holds`). Where a point then lies on or over
+  the block's edge: the cut through both stations (as Anavyssos'), then the same two with
+  `section.multiple_clearance_m` (150) instead of 500 m in front of the land points. No cut that fits: a
+  WARNING and no figure. A transect with a hand-set `through` (Anavyssos, which shows both already) or one
+  station: nothing to do.
+- Result: 22 panels (`output/site_reports_multiple_2026-12-09.log`, then six run again after the fallbacks).
+  Shoreline to the far station, 500 m: 18. Through both stations: Riga 1, Lorient 2. With 150 m: Galway 2,
+  Pisa 1. None: Villefranche 1 (its grid is too narrow for TE_122, TE_124 and the land positions: wider
+  `grid.margin_m` and new downloads would give it room; not done). Fronts of 8.6 to 20.4 km, but Kristineberg
+  3: 1.6 km, the line turned 73 degrees (its two stations lie 2.0 and 2.5 km out, in different directions).
+  All 22 looked at on contact sheets; Galway 2 and Pisa 1 larger.
+- Seen, left: the land transect is a speck in most (fronts over 10 km); a far station hangs in the cut face,
+  the near one stands on the sea inside the block; Galway 2's TE_076 stands 150 m from the block's right end.
+- The new renders are lit differently from the 115 section renders of 2026-12-06: the sun's azimuth was
+  corrected in the lidar branch (`render.py`, merged 2026-12-09), so the front wall of a `_multiple` block is
+  sunlit, a lighter brown, where the saved renders have it dark. The current panels were not rendered again
+  (`make sections` would do it, for all pages, panels and site-reports).

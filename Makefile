@@ -45,6 +45,12 @@ site-reports:                                              # ... of the section 
 	  $(PY) scripts/30_render_3d.py --transect $$0 --quality $(Q) --view section --recompose --site-report \
 	  > output/logs/section_$(Q)_site-reports_$$0.log 2>&1 && echo "done $$0" || { echo "FAILED $$0"; echo $$0 >> output/failed_site_reports.txt; }'
 	@echo "failed: $$(cat output/failed_site_reports.txt | tr '\n' ' ')"
+site-reports-multiple:                                     # ... of the transects with two stations: a new render whose cut runs to the far station, both in the block (`_multiple`)
+	@mkdir -p output/logs; : > output/failed_site_reports.txt
+	@$(PY) scripts/_common.py | awk '$$4 ~ /^[0-9]+-[0-9]+$$/ {print $$1}' | xargs -P $(J) -n 1 sh -c '\
+	  $(PY) scripts/30_render_3d.py --transect $$0 --quality $(Q) --view section --multiple --site-report \
+	  > output/logs/section_$(Q)_multiple_site-reports_$$0.log 2>&1 && echo "done $$0" || { echo "FAILED $$0"; echo $$0 >> output/failed_site_reports.txt; }'
+	@echo "failed: $$(cat output/failed_site_reports.txt | tr '\n' ' ')"
 pilot: dem bathy landcover coastal grid profile schematic render
 list:
 	$(PY) scripts/_common.py
@@ -71,4 +77,4 @@ lidar:                                                     # the lidar terrain w
 	$(PY) scripts/05_get_lidar.py --transect $(T)
 rem: lidar                                                 # its relative elevation model: the samples' table and the top-down plate
 	$(PY) scripts/50_rem.py --transect $(T) --quality $(Q)
-.PHONY: help env env-update check dem bathy landcover coastal grid profile schematic render final paper site-report site-reports pilot list maps all sections basemap europe lidar rem
+.PHONY: help env env-update check dem bathy landcover coastal grid profile schematic render final paper site-report site-reports site-reports-multiple pilot list maps all sections basemap europe lidar rem
