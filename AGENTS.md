@@ -60,9 +60,11 @@ trecmaps/compose.py                  keyed background, vignette, Page (matplotli
 scripts/00..30                       thin CLIs (00-03 download); scripts/_common.py adds the repo root to sys.path, applies transect overrides, lists transects
 config/europe.yml                    the Europe maps: table columns, layers, metrics, extent, bar and spike settings
 trecmaps/europe.py                   the table -> per-site layers, Natural Earth land, the bar map (box placement, leaders), the spike grid, render and page, the layer spike map (rows on trays, vector spikes)
+scripts/06_get_seabed_habitats.py    the EUSeaMap 2025 polygons over a transect's grid, cut from the product on disk (paths.euseamap; no network); for 30_render_3d.py --habitats
 scripts/04_get_basemap.py, 40_europe_maps.py   the basemap download; the maps (--metric, --style bars|spikes|layers, --quality preview|final|print, --recompose, --set)
 data/raw, data/derived/<t>, output/<id>   <t> = the transect name (thrace_lsi_1), <id> = the name of its figures (042-01_thrace)
 data/raw/naturalearth, data/derived/europe, output/europe   the Europe maps
+data/raw/seabed_habitats/euseamap_2025_<t>.geojson.gz   the seabed habitat extracts (not in grid.npz: burnt onto the grid when a block is composed)
 config/rem.yml, trecmaps/rem.py      the lidar REM: sources, box, water, plate; REM box, source, water levels, IDW surface, table, colours
 scripts/05_get_lidar.py, 50_rem.py   the lidar window (--dry-run, --survey); the REM, its table and the top-down plate (--prepare-only, --recompose)
 ../../datasets/spatial_data/trec_lidar_dtm/<source>/   the lidar windows; data/derived/<t>/rem.*, output/<id>/<id>_rem_*, output/rem/rem_samples.csv
@@ -470,6 +472,103 @@ scripts/05_get_lidar.py, 50_rem.py   the lidar window (--dry-run, --survey); the
   (`Page.save(crop=)`). The 115 section panels are 24 to 32 cm wide and 10 to 18 cm high at 300 dpi (median 28 x 14).
   It reuses the view's render (`make paper V=section Q=final`). The exaggeration and the sources are not on
   the panel: the script prints them for the caption. What "minimal" keeps is the agent's choice.
+- **Seabed habitats** (`--habitats`, `..._habitats...`; 2026-12-10, see the log): a version of any block
+  figure in which the sea takes a little of the colour of the seabed habitat under it. The user is "not sure
+  it will be the final": it is a flag and a suffix, nothing of the other figures, grids or caches changes.
+  - Source: EUSeaMap 2025, "Broad-Scale Predictive Habitat Map for Europe" of EMODnet Seabed Habitats, as the
+    user downloaded it to `~/Downloads/EUSeaMap_2025/` (a GeoPackage of 4.3 GB, the same as a FileGDB, three
+    confidence rasters; only the GeoPackage is read). Verified on 2026-12-10 in the product's metadata record
+    (gis.ices.dk/geonetwork, cec07b5e-3a9c-4492-b115-126a17c08697, the link in the folder): title, published
+    2025-11-11, CC-BY 4.0 with the attribution statement that is `citation`, the download address, a model on
+    cells of 0.00104 degrees, "the sublittoral zone only". No DOI in the record. Layer `EUSeaMap_2025`:
+    3 602 848 multipolygons in EPSG:4326 with the classifications side by side (EUNIS 2007, EUNIS 2019, MSFD,
+    regional) and the descriptors (Biozone, Substrate, Energy, Salinity, Oxygen).
+  - Class: `MSFD_BBHT`, the MSFD benthic broad habitat types: biological zone x substrate, 27 values and
+    "Na"; the agent's choice (few classes with plain names; the EUNIS codes are many and regional). 22 of
+    them and "Na" occur in the 115 grid boxes (by area: circalittoral sand 22%, circalittoral mud 19%,
+    infralittoral sand 18%, ...; "Na" 4%: a biological zone and no substrate, all of Salamina and Texel 2,
+    83% of Kotor 1). `keep` holds Biozone, Substrate and the EUNIS 2019 class in the extracts, so another
+    classification needs no new extract.
+  - Colours: the product's own, the style of its WMS layer `eusm2025_msfd_full` on EMODnet's GeoServer (read
+    once by hand on 2026-12-10, as the Coastal Zones colours were from the EEA's renderer), not softened
+    (`soften_3d` 1 / 1: they only tint the sea). In that style the "A or B" classes share a colour with one of their parts and
+    "Na" and the two "sediment or rock" classes are one grey; sand is yellow, mud green, rock red to pink,
+    mixed sediment blue, coarse sediment brown, lighter from the infralittoral out.
+  - Extract (`scripts/06_get_seabed_habitats.py`, `terrain.gpkg_features`): no network. The environment has
+    no OGR for Python (no fiona, pyogrio, geopandas); a GeoPackage is an SQLite file, so the layer is read
+    with sqlite3 through its R-tree and the geometry blobs' WKB with shapely (0.004 s for a box's ids, 1 to
+    6 s a transect with the cut). `clip_polygons(numeric=False, keep=, decimals=6)`; the file has the box as
+    `bbox` and is cut again when the grid box grows, like Coastal Zones. 115 files, 3.4 MB. `paths.euseamap`
+    is outside the repository (`config.load_params` expands `~`). Lorient 3 has no polygon at all; under 10%
+    of the box at Roscoff 3, Sylt 1, Porto 1, Baie de Veys 2, La Tremblade 1 (flats, estuaries).
+  - On the grid: not in `grid.npz`. `30_render_3d.py --habitats` burns the polygons onto the transect's grid
+    when it composes (`read_polygons(codes=, fill_cells=)`: the classes are names, `classes` gives each a
+    number; a sea cell within `fill_m` 300 of a polygon takes its class, the model's coastline being its
+    own), and `section_grid` resamples `seabed` with the other class layers. No grid was rebuilt. A sea
+    cell without a class is "not mapped" (`unmapped`, the legend's word).
+  - The picture (2026-12-10, the second version; the user on the first: "redo the habitat ones with color of
+    the sea as before and subtle coloring of the seabed so it is distinguished as sea surface"): post-processing
+    in `render.water_surface(seabed=)` with `render.sea_layer`, so no new render; the view's saved render is
+    reused and `_habitats` stands in the figure's name only (after the `--tag`, which names the cache). The
+    sea is drawn as in every block (floor, water by depth, waves, the blue water column of a cut, the depth
+    bar). Then, for each pixel of the sea seen from above, the cell under its surface point gives the class,
+    and the sea's colour there (floor and water body, before the surface's reflection) keeps its lightness,
+    gives up `fade` (0.15) of its own colourfulness and takes `strength` (0.35) of the class's, in OKLab
+    (`srgb_to_oklab`, `oklab_to_srgb`). So the hue shifts and the depth's light and dark and the waves stay;
+    a grey class ("no habitat type") shows as a greyer sea; sea without a class and the water column are
+    untouched.
+  - By the surface point, not by the floor point the ray meets: at 18 degrees and x5.6 a floor 57 m down is
+    seen 985 m in front of the point above it (St Abbs), so a class painted where the floor is seen stands a
+    kilometre from the pin's ring. With the surface point the class at the ring is the class under the
+    station and the top face reads as a map; and no pixel looks behind the block. The reading "the sea over
+    this floor" for the user's "coloring of the seabed" is the agent's.
+  - Legend: `legend["sea_classes"]`, a second group "Seabed habitat" after the land's: the classes over 1% of
+    the block's sea, at most `legend_max_classes` (10), each in the colour it has in the picture
+    (`seabed["seen"]`, the median of its pixels; the tint depends on the water's colour, so one class is not
+    one colour everywhere and a swatch is its typical one). A class with no pixel on the surface is not
+    listed. A page's credit line is the short `credit`, a panel's caption gets the `citation`.
+  - The sea floor in the cut (`habitats.band`, `render.seabed_band`; the user: "add also the color at the
+    bottom : now it is only brown"): the ground of the cut faces takes, just under the sea floor, the colour
+    of the floor's class along the cut: 10 reference pixels of it (the product's colour softened 0.6 / 0.93,
+    as the land's classes are) at 90%, then fading into the brown over 40 (x `paper.zoom` on a panel). Raster,
+    per wall pixel (`cut`): the block's edge cell beside its point gives the class and the floor's height,
+    the point's depth under that floor (brought to pixels through the camera) its place in the band. Under
+    land and under sea without a class the wall stays brown. Read as a band along the floor's profile, not
+    the whole wall in colour; the reading, the fade and the sizes are the agent's. The seabed sounding
+    stands on the band (white on its dark halo: it reads on the yellow of sand, checked on Aarhus 2).
+  - The legend's swatches are in two halves where the cut has the band: the band's colour (the class as the
+    product's legend has it, softened) and the colour of the sea over the class, with a line under the
+    title, "sea floor in the cut | the sea over it" (`legend["sea_classes_sub"]`; a colour that is a pair in
+    `compose.draw_legend`).
+  - The coastline (`habitats.coastline`, `render.coastline`; the user: "an elegant line or texture using
+    nautical maps standards to distinguish the shoreline"): as a chart draws it, IHO INT 1 section C, C1
+    "coastline, surveyed": a fine solid line. Here the edge of the land mask against the sea proper (the
+    largest body of sea cells; ponds and basins cut off from it are not outlined: Villefranche 1's marsh was
+    a tangle of loops with them), smoothed over one cell (contourpy on the blurred mask, so it does not step),
+    without lines under 300 m, laid 1 m above the ground or the sea and drawn as vectors where the render's
+    depth shows nothing in front of it (within 0.4% of the distance). A line was chosen over a texture (the
+    charts' stipple for a sandy shore, C6, and hachures for cliffs, C3, need the nature of the shore, which
+    the grid does not have). The pale shoreline ring of the render stays under it. Only in this version: the
+    other figures have no coastline line (it is a setting of `habitats`).
+  - `strength` and `fade` are the agent's figures, chosen on St Abbs 1, Aarhus 2, Galway 2 and Salamina: with
+    0.5 / 0.25 the classes are told apart at a glance and a sandy sea turns olive (Aarhus 2); 0.35 / 0.15
+    keeps the sea's blue and green. The cost is in the legend: two sands, two muds or two coarse sediments
+    are close on the block and in their swatches.
+  - The first version (the same day, replaced; its code is gone): the floor itself in the class colours,
+    lit as the render lit it, wherever it was seen (under the surface, through the front of the cut, and
+    behind the block from the transect's whole grid), under one thin tint instead of the water by depth,
+    no depth bar. The classes read well and matched their swatches; the sea did not read as sea (a sandy sea
+    was a yellow field, a pale class white). Before it, tried and dropped within that version: the floor
+    under the surface only with the depth tint x 0.35 (the kilometre of parallax above; pale classes took
+    the tint's hue), `far` pixels from the block's edge cells (a patch drawn out into a rectangle), the
+    shoreline ring unpainted (a navy band on Bergen 1's steep wall).
+  - Seen, left (said to the user): the tint is subtle by request, so neighbouring classes of one substrate
+    are hard to tell apart; the classes are blocks of 100 m; "not mapped" is in 27 legends, all of the sea
+    at Porto 1 and Lorient 3, over half at Roscoff 2 and 3 and Sylt 1; mixed sediment (blue in the product's
+    legend) is a bluer sea, the least distinct of the tints; `fill_m` is the agent's figure.
+  - Not done: the profile's and the schematic's strips (Coastal Zones has them), the layer in `grid.npz`,
+    the pages and paper panels of all transects (the flag works for them), "Na" told apart by its
+    biological zone.
 - **Site-report panel** (`--site-report`, `..._site-reports`; 2026-12-07, see the log): the paper panel with
   `render.site_report` merged over `render.paper`, from the same saved render. Labels "soil", "sediment",
   "shoreline water" (`labels`) and the station's id over its pin (`station_label: id`; the key's heading is the
@@ -795,6 +894,14 @@ scripts/05_get_lidar.py, 50_rem.py   the lidar window (--dry-run, --survey); the
   saved renders (2026-12-06), started four GPU renders at once and was stopped after four transects; its caches
   and figures were removed. To compose under another name without a render, link or copy the cache first.
 
+- `--habitats` adds `_habitats` to the figure's name and not to the render cache's (`--tag` and `--multiple`
+  name both): a version that only composes must not ask for a cache of its own.
+- GeoPackage without OGR: `gpkg_geometry_columns` names the geometry column, `rtree_<layer>_<geom>` is the
+  spatial index (its `id` is the layer's primary key), a geometry blob is "GP", version, flags, SRS id, an
+  envelope of 0, 32, 48 or 64 bytes by bits 1-3 of the flags, then WKB. The env has the `ogrinfo` and
+  `ogr2ogr` binaries (with rasterio's GDAL); they were used to look, not by the code.
+- A Make variable with a comment: `F  ?=#  ...` is empty; with a space before the `#` it is that space.
+
 ## Verify
 
 ```bash
@@ -806,12 +913,22 @@ python scripts/30_render_3d.py               # "median rendered/projected = 1.00
 python scripts/30_render_3d.py --transect st_abbs_lsi_1 --view section   # "section through shoreline and TE_067: front 5.13 km, 2.31 km deep, 22% land, line turned 8.1 deg about TE_067 (500 m in front of the land points)", no WARNING
 make paper T=st_abbs_lsi_1 V=section Q=final # the panel from its saved render: no "is missing" line (the locator's basemap), no WARNING; "for the caption: ... Locator map: Natural Earth 5.1.2 (public domain)"
 make sections Q=final J=4                    # the section view and its paper panel of every transect, four at a time: 115 "done", "failed:" empty, 16 min; logs in output/logs, no WARNING in them (TS="a b" for some)
+make seabed T=st_abbs_lsi_1                  # "370 polygons touch the grid box", "saved ... (370 polygons inside the box, 14 classes, 25 KiB)"; again: "skipped"
+make site-report T=st_abbs_lsi_1 V=section Q=final F=--habitats   # "reusing render_final_section.npz", "seabed habitats: circalittoral mud 27%, offshore circalittoral mud 23%, ...", no WARNING; ..._section_habitats_site-reports: the sea of the plain panel with tinted patches, the depth bar under the block
+make site-reports Q=final J=4 F=--habitats   # 115 "done", "failed:" empty, 8 min; without F the panels are pixel for pixel those of before (checked on three)
 make all Q=preview                           # every transect, about 40 min; failures land in output/failed.txt
 make europe Q=final                          # "116 bars in 43 areas", "names on 16 areas", "474 spikes ... in 43 areas", no "no free spot" WARNING; 90 s (Q=print: 6 min, Q=web: 30 s)
 ```
 
 ## Status and next steps (2026-12-06)
 
+- Seabed habitats (2026-12-10, see Decisions and the log): every transect has
+  `<id>_block_final_section_habitats_site-reports` (115) and the 22 with two stations
+  `..._section_multiple_habitats_site-reports`, beside the panels of before, which are unchanged. The user
+  saw the first version (the floor in full class colours), asked for the sea as before with a subtle
+  colouring, then for the colour at the bottom and a chart's coastline: that third state is on disk, not
+  yet seen. Open: how strong the tint (`habitats.strength`), the band's size, whether the coastline goes
+  onto the other figures, which classification (MSFD types now), the profile and the schematic.
 - Review of the positions and the Tara depths (2026-12-05, see the log). Right: every point of a block is
   drawn at its coordinates in the exports (a station at its site position, a land position at the median of
   its events, both to 0 m), and the drawing puts it there: an independent projection of the 456 land
@@ -1895,3 +2012,92 @@ Done (`render.site_report.seabed_sounding`, `Page.soundings(italic=, align=)`):
 - All 115 and the 22 `_multiple` composed again from the saved renders (`output/site_reports_2026-12-10b.log`,
   `output/site_reports_multiple_2026-12-10b.log`: all done, no WARNING, no new render). Looked at: five crops
   at full size, 15 panels on a contact sheet.
+
+### 2026-12-10 — seabed habitats on the sea floor (EUSeaMap 2025), a new version
+
+Request: "now i have a new feature request. first: make a new data/raw/ entry based on ~/Downloads/EUSeaMap_2025/
+and use the marine habitats similarly to coastal zones and color the bottom of the sea accordingly and add the
+catagory names in the legend. make these a new version because i am not sure it will be the final."
+
+Readings, the agent's (see Seabed habitats under Decisions): "a new data/raw/ entry" as per-transect extracts
+in `data/raw/seabed_habitats/`, cut by a get-script from the product where it lies (4.3 GB: not copied into
+Dropbox), with its line in `data/README.md`; "the marine habitats" as the MSFD benthic broad habitat types of
+the product; "similarly to coastal zones" as extract -> classes with the product's colours in `params.yml` ->
+burnt onto the grid -> colours on the block -> names in the legend, for the 3D maps (the profile and the
+schematic were not touched); "the bottom of the sea" as the sea floor wherever the block shows it; "a new
+version" as a flag (`--habitats`) and a suffix (`_habitats`) beside the current figures, made for the
+site-report panels (the 115 and the 22 `_multiple`).
+
+Done: `paths.euseamap`, `sources.seabed_habitats`, `render.habitats` in `params.yml`; `config.load_params`
+(`~`); `terrain.seabed_habitats_path`, `gpkg_features`, `clip_polygons` and `read_polygons` (names as classes),
+`seabed` in `section_grid`; `scripts/06_get_seabed_habitats.py`; `render.linear_to_srgb`, `sea_layer`,
+`seen_in_water`, `water_surface(seabed=)`; a second class group in `compose.draw_legend`; `--habitats` in
+`30_render_3d.py` (and the `--multiple` fallbacks cut from the grid in memory, not from one read again);
+`make seabed | seabed-all`, `F=` for the site-report targets, `site-reports-multiple` with `--recompose`;
+README, `data/README.md`.
+
+Runs: the 115 extracts (`output/seabed_habitats_2026-12-10.log`, 3 min at four at a time, none failed); the
+panels from the saved renders, no new render (`output/site_reports_habitats_2026-12-10.log`: 115 done;
+`output/site_reports_multiple_habitats_2026-12-10.log`: 22 figures, Anavyssos nothing to do, Villefranche 1 no
+cut as before); no WARNING in `output/logs/section_final_*site-reports_habitats_*.log` but that one. Median
+panel 6 584 x 2 816 px (the legend has two groups; 2 to 5 rows).
+
+Checked: the site-report panels without the flag are pixel for pixel those of before (St Abbs 1, Bergen 1,
+Schinias), and `read_polygons` gives the grids' own Coastal Zones rasters (St Abbs 1, Anavyssos). All 115 and
+the 22 were looked at on contact sheets (495 px a figure); St Abbs 1, Bergen 1, Aarhus 2 and Naples 2
+`_multiple` larger.
+
+On the way: the web tools of the session were not signed in, so the metadata record and the WMS style were
+read with curl, by hand, once (no network code was added); three ways of painting were tried before the one
+kept (Decisions).
+
+### 2026-12-10 — the habitat version again: the sea as before, tinted
+
+Request: "redo the habitat ones with color of the sea as before and subtle coloring of the seabed so it is
+distinguished as sea surface"
+
+Read as: the first version made the sea a habitat map (the floor in full class colours under a thin tint);
+wanted is the sea of the other blocks, still to be known as a sea surface, with the habitat as a subtle
+colouring. The readings are the agent's: the tint lies on the sea seen from above, by the class under each
+point of the surface (see Seabed habitats under Decisions), the water column of a cut stays as it is, the depth
+bar is back, and the legend shows the classes in the colours they have in the picture.
+
+Done: `render.water_surface(seabed=)` written again (the class under the surface point; lightness kept, hue
+shifted in OKLab), `srgb_to_oklab` / `oklab_to_srgb`, `sea_layer` without the albedo ramp, `seen_in_water` and
+the relighting removed; `render.habitats` is `strength` 0.35, `fade` 0.15, `legend_max_classes`;
+`soften_3d` 1 / 1 and `unmapped` a word only in `sources.seabed_habitats`; README. Two settings were composed
+for four transects before the batch (0.5 / 0.25 and 0.35 / 0.15).
+
+Runs, from the saved renders, no new render: `output/site_reports_habitats_2026-12-10b.log` (115 done),
+`output/site_reports_multiple_habitats_2026-12-10b.log` (22 figures; Anavyssos nothing to do, Villefranche 1 no
+cut, as before); no other WARNING. All 137 figures of the first version were written over. Median panel
+6 584 x 2 816 px.
+
+Checked: the panels without the flag are still pixel for pixel those of before (St Abbs 1, Bergen 1, Lorient 3).
+All 115 and the 22 were looked at on contact sheets (495 px a figure); St Abbs 1 and Aarhus 2 beside their
+plain panels and one crop of St Abbs 1 at 1:1.
+
+### 2026-12-10 — the habitat version: the colour at the bottom, a chart's coastline
+
+Request: "add also the color at the bottom : now it is only brown. Add also an elegant line or texture using
+nautical maps standards to distinguish the shoreline"
+
+Readings, the agent's (see Seabed habitats under Decisions): "the bottom" as the ground of the cut under the
+sea floor, which was brown from end to end: a band of the class colour along the floor's profile, fading into
+the brown; the line as the coastline of a nautical chart (IHO INT 1, C1: a solid line), for the habitat
+version only.
+
+Done: `render.seabed_band`, `render.coastline` (contourpy, which comes with matplotlib), a swatch in two
+halves and a line under a group's title in `compose.draw_legend`, `habitats.band` and `habitats.coastline` in
+`params.yml`, both drawn in `30_render_3d.py`; README.
+
+Runs, from the saved renders, no new render: a first batch of all 137, then, because Villefranche 1's marsh
+was outlined pond by pond, the coastline against the sea proper only and all 137 again
+(`output/site_reports_habitats_2026-12-10d.log`, `output/site_reports_multiple_habitats_2026-12-10d.log`).
+
+Checked: both batches on contact sheets, all 115 and the 22 (the first at 495 px a figure, the second, the
+drawings only, at 396 px); St Abbs 1, Aarhus 2, Galway 2 and Bergen 1 larger, crops of St Abbs 1 and Aarhus 2
+at 1:1; after the change of the coastline Villefranche 1, Thrace 4, Roscoff 2 and St Abbs 1 larger. The panels
+without the flag are still pixel for pixel those of before (St Abbs 1, Schinias). No WARNING in the logs but
+Villefranche 1's `_multiple` (no cut, as before).
+

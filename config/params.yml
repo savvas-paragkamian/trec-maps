@@ -8,6 +8,7 @@ paths:
   derived_dir: data/derived                                  # grids, profiles, render caches
   output_dir: output                                         # figures
   basemap: data/raw/naturalearth/ne_50m_admin_0_countries.geojson   # Natural Earth countries, for a paper panel's locator map (make basemap fetches it)
+  euseamap: ~/Downloads/EUSeaMap_2025/EUSeaMap_2025.gpkg      # EUSeaMap 2025 as downloaded and unpacked (4.3 GB: kept out of Dropbox); scripts/06_get_seabed_habitats.py cuts it per transect
 
 sources:
   basemap:
@@ -136,6 +137,50 @@ sources:
     shore_fill_m: 50                    # differs by a cell or two) such a cell takes the nearest other class within this distance
     soften: [0.8, 0.97]                 # HSV saturation / value factors for the 2D strip
     soften_3d: [0.55, 0.92]             # ... and under the path tracer, as for WorldCover
+  seabed_habitats:
+    # EUSeaMap 2025, the broad-scale predictive seabed habitat map of EMODnet Seabed Habitats (published 2025-11-11): polygons
+    # from a model on cells of 0.00104 degrees (about 100 m), the sublittoral only. The product is one GeoPackage
+    # (`paths.euseamap`, layer EUSeaMap_2025, 3.6 M polygons in EPSG:4326); the polygons that touch a transect's grid box
+    # are cut to the box and saved as GeoJSON (scripts/06_get_seabed_habitats.py; nothing is downloaded).
+    download: "https://files.emodnet-seabedhabitats.eu/data/EUSeaMap_2025.zip"   # where the product comes from (its metadata record: gis.ices.dk/geonetwork, cec07b5e-3a9c-4492-b115-126a17c08697)
+    layer: EUSeaMap_2025
+    field: MSFD_BBHT                    # the class on the maps: the MSFD benthic broad habitat types (biological zone x substrate)
+    keep: [Biozone, Substrate, EUNIS2019C, EUNIS2019D]   # kept in the extract beside it, for another classification later
+    decimals: 6                         # coordinates in the extract (0.1 m)
+    fill_m: 300                         # a sea cell within this distance of a polygon takes its class: the model's coastline is its own (100 m cells), the grid's is the DEM's
+    citation: "EUSeaMap 2025 Broad-Scale Predictive Habitat Map for Europe, MSFD benthic broad habitat types. Licensed under CC-BY 4.0 from the European Marine Observation and Data Network (EMODnet) Seabed Habitats initiative (https://emodnet.ec.europa.eu/en/seabed-habitats), funded by the European Commission"
+    credit: "EUSeaMap 2025, MSFD benthic broad habitat types (EMODnet Seabed Habitats, CC-BY 4.0)"   # the line among a page's credits; a panel's caption gets the citation
+    classes:                            # the product's value: [number on the grid, label (the product's, a few shortened), the product's legend colour (the style of its WMS layer eusm2025_msfd_full)]
+      "Infralittoral rock and biogenic reef": [11, "infralittoral rock and biogenic reef", "#ff0000"]
+      "Infralittoral coarse sediment": [12, "infralittoral coarse sediment", "#823700"]
+      "Infralittoral mixed sediment": [13, "infralittoral mixed sediment", "#0028be"]
+      "Infralittoral sand": [14, "infralittoral sand", "#e6e600"]
+      "Infralittoral mud": [15, "infralittoral mud", "#00a884"]
+      "Infralittoral mud or Infralittoral sand": [16, "infralittoral mud or sand", "#00a884"]
+      "Circalittoral rock and biogenic reef": [21, "circalittoral rock and biogenic reef", "#ff7878"]
+      "Circalittoral coarse sediment": [22, "circalittoral coarse sediment", "#a0501e"]
+      "Circalittoral mixed sediment": [23, "circalittoral mixed sediment", "#0050f0"]
+      "Circalittoral sand": [24, "circalittoral sand", "#c8aa00"]
+      "Circalittoral mud": [25, "circalittoral mud", "#78c800"]
+      "Circalittoral mud or Circalittoral sand": [26, "circalittoral mud or sand", "#78c800"]
+      "Circalittoral mud or Offshore circalittoral mud": [27, "circalittoral or offshore circalittoral mud", "#d3ffbe"]
+      "Offshore circalittoral rock and biogenic reef": [31, "offshore circalittoral rock and biogenic reef", "#ffc8c8"]
+      "Offshore circalittoral coarse sediment": [32, "offshore circalittoral coarse sediment", "#be693c"]
+      "Offshore circalittoral mixed sediment": [33, "offshore circalittoral mixed sediment", "#3c78ff"]
+      "Offshore circalittoral sand": [34, "offshore circalittoral sand", "#ffffbe"]
+      "Offshore circalittoral mud": [35, "offshore circalittoral mud", "#d3ffbe"]
+      "Offshore circalittoral mud or Offshore circalittoral sand": [36, "offshore circalittoral mud or sand", "#d3ffbe"]
+      "Upper bathyal rock and biogenic reef": [41, "upper bathyal rock and biogenic reef", "#ff73df"]
+      "Upper bathyal sediment": [42, "upper bathyal sediment", "#8200b9"]
+      "Upper bathyal sediment or Upper bathyal rock and biogenic reef": [43, "upper bathyal sediment or rock and biogenic reef", "#828282"]
+      "Upper bathyal sediment or Lower bathyal sediment": [44, "upper or lower bathyal sediment", "#be1eff"]   # two rules in the style (#8200b9, then this one, drawn over it)
+      "Lower bathyal rock and biogenic reef": [51, "lower bathyal rock and biogenic reef", "#e8ccff"]
+      "Lower bathyal sediment": [52, "lower bathyal sediment", "#be1eff"]
+      "Lower bathyal sediment or Lower bathyal rock and biogenic reef": [53, "lower bathyal sediment or rock and biogenic reef", "#828282"]
+      "Abyssal": [60, "abyssal", "#2ec2e0"]
+      "Na": [90, "no habitat type (substrate unknown)", "#828282"]   # the model has a biological zone there and no substrate
+    unmapped: "not mapped"              # the legend's word for sea that the product does not cover (the littoral, estuaries, harbours): it keeps the sea's colour
+    soften_3d: [1.0, 1.0]               # HSV saturation / value factors of the legend colours before they tint the sea (none: the tint is subtle as it is)
 
 grid:
   crs: auto                             # the path's UTM zone (EPSG:326xx); the Athens figures were first made in EPSG:2100
@@ -309,6 +354,16 @@ render:
     legend_rows: 2                      # the classes two to a column (more when the row would run off the frame)
     png_scale: 2                        # the PNG at twice the page's pixels (600 dpi where the paper panel has 300): sharp texts and lines; the render itself is enlarged, not rendered finer
     depth_bar: band                     # the depth bar on one line under the block, not at the end of the legend row
+  habitats:                             # `--habitats`: the sea as in every block (floor, water by depth, waves) with a little of the colour of the seabed
+                                        # habitat under it (sources.seabed_habitats); a version of any view from its saved render, the figures are `..._habitats...`
+    strength: 0.35                      # how much of the class's colourfulness the sea over it takes (OKLab, at the sea's own lightness): the hue shifts, light and dark stay.
+                                        # (0.5 with a fade of 0.25 tells the classes apart at a glance, but a sandy sea turns olive: Aarhus 2)
+    fade: 0.15                          # ... and how much of its own colourfulness the sea gives up there: a grey class (no habitat type) shows as a greyer sea
+    legend_max_classes: 10              # the legend lists the largest classes of the block's sea (those over 1%), in the colours they have in the picture
+    band: {solid_px: 10, fade_px: 40, opacity: 0.9, soften: [0.6, 0.93]}   # the ground of the cut faces, just under the sea floor, in the colour of the floor's class: so many
+                                        # pixels (of a 3840 px frame) of the class colour (softened in HSV), then fading into the brown; remove for a plain wall
+    coastline: {color: "#20262e", width: 2.2, smooth_cells: 1.0, min_length_m: 300, lift_m: 1.0, rel_tol: 0.004}   # the coastline as a nautical chart draws it (IHO INT 1, C1: coastline, surveyed: a solid line): the land
+                                        # mask's edge against the sea proper (not round ponds cut off from it), smoothed over so many cells, without lines shorter than min_length_m, laid lift_m above the ground or the sea, hidden where ground stands before it (depth test within rel_tol); remove for none
   env_intensity: 1.7
   turbidity: 1.4
   seed: 11

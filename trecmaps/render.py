@@ -25,6 +25,11 @@ def srgb_to_linear(rgb: np.ndarray) -> np.ndarray:
     return np.where(rgb <= 0.04045, rgb / 12.92, ((rgb + 0.055) / 1.055) ** 2.4).astype(np.float32)
 
 
+def linear_to_srgb(rgb: np.ndarray) -> np.ndarray:
+    rgb = np.clip(np.asarray(rgb, dtype=np.float32), 0.0, 1.0)
+    return np.where(rgb <= 0.0031308, rgb * 12.92, 1.055 * rgb ** (1 / 2.4) - 0.055).astype(np.float32)
+
+
 def compass_to_engine_azimuth(compass_deg: float) -> float:
     """Compass bearing of the sun -> forge3d's `sun_azimuth_deg` (from +X east towards +Z south)."""
     return (float(compass_deg) - 90.0) % 360.0
@@ -206,6 +211,36 @@ def land_layer(mode: str, grid: dict, sources: dict) -> dict | None:
                 "fallback": hex_to_rgb(sources["landcover"].get("fallback_color", "#cfc6b4")), "citation": S["citation"],
                 "fractions": {int(c): float(n) / land.sum() for c, n in zip(classes, counts) if c > 0}}
     return None
+
+
+_OKLAB_LMS = np.array([[0.4122214708, 0.5363325363, 0.0514459929], [0.2119034982, 0.6806995451, 0.1073969566],
+                       [0.0883024619, 0.2817188376, 0.6299787005]], np.float32)
+_OKLAB_LAB = np.array([[0.2104542553, 0.7936177850, -0.0040720468], [1.9779984951, -2.4285922050, 0.4505937099],
+                       [0.0259040371, 0.7827717662, -0.8086757660]], np.float32)
+
+
+def srgb_to_oklab(rgb: np.ndarray) -> np.ndarray:
+    """sRGB floats (..., 3) -> OKLab (lightness, green-red, blue-yellow; Ottosson 2020): a space in which a
+    step is about as large to the eye wherever it is taken."""
+    return np.cbrt(srgb_to_linear(rgb) @ _OKLAB_LMS.T) @ _OKLAB_LAB.T
+
+
+def oklab_to_srgb(lab: np.ndarray) -> np.ndarray:
+    return linear_to_srgb((np.asarray(lab, np.float32) @ np.linalg.inv(_OKLAB_LAB).T) ** 3 @ np.linalg.inv(_OKLAB_LMS).T)
+
+
+def sea_layer(grid: dict, source: dict) -> dict:
+    """The class layer of the block's sea floor (`grid["seabed"]`, the numbers of
+    `sources.seabed_habitats.classes`; 0 = not mapped), for `water_surface(seabed=...)`: the code raster, the
+    sea cells, {code: softened sRGB}, {code: label} with 0 = the `unmapped` label, each class's share of
+    the sea and the citation."""
+    codes, sea = grid["seabed"], ~grid["land"]
+    soften = source.get("soften_3d", [1.0, 1.0])
+    colours = {int(v[0]): soften_hex(v[2], soften) for v in source["classes"].values()}
+    labels = {0: source["unmapped"], **{int(v[0]): v[1] for v in source["classes"].values()}}
+    classes, counts = np.unique(codes[sea], return_counts=True)
+    return {"codes": codes, "sea": sea, "colours": colours, "labels": labels, "citation": source["citation"],
+            "fractions": {int(c): float(n) / max(int(sea.sum()), 1) for c, n in zip(classes, counts)}}
 
 
 def paint_classes(codes: np.ndarray, colours: dict, fallback: np.ndarray) -> np.ndarray:
@@ -584,7 +619,7 @@ def far_water(depth: np.ndarray, camera: dict, z: np.ndarray, meta: dict, base_z
 
 def water_surface(rgb: np.ndarray, depth: np.ndarray, camera: dict, meta: dict, pad: int, exaggeration: float,
                   sea_factor: float, sun_cfg: dict, cfg: dict, cut: np.ndarray | None = None,
-                  far: np.ndarray | None = None) -> np.ndarray:
+                  far: np.ndarray | None = None, seabed: dict | None = None) -> np.ndarray:
     """Composite a semi-transparent, wavy sea surface at Y = 0 over everything seen through it.
 
     Per pixel: the ray's crossing of sea level inside the block (the surface point), the hit point
@@ -593,7 +628,15 @@ def water_surface(rgb: np.ndarray, depth: np.ndarray, camera: dict, meta: dict, 
     under sea level through the front of the block and hit the floor behind it get the depth tint only
     (the water column in cross-section). The cut walls (`cut`, pixels with the wall albedo) are the
     ground under the sea floor and keep their own colour. The pixels of `far_water` (`far`) have no
-    render under them: they take the median colour of the floor seen through the water."""
+    render under them: they take the median colour of the floor seen through the water.
+
+    `seabed` (`sea_layer`, with `strength` and `fade`): the sea is as above, with a little of the colour of
+    the class of the floor under it. The cell under a pixel's surface point gives the class; the sea's
+    colour there (floor and water body, before the surface's reflection) keeps its lightness (OKLab), loses
+    `fade` of its own colourfulness and takes `strength` of the class's: the hue shifts, the depth's light
+    and dark and the waves stay (a grey class only fades the sea). Sea without a class and the water
+    column of a cut are left as they are. The function writes `seabed["seen"]`, {code: the median colour
+    the class has in the picture}, for a legend."""
     h, w = depth.shape
     S = cfg.get("surface") or {}
     origin = np.asarray(camera["origin"], np.float32)
@@ -629,6 +672,15 @@ def water_surface(rgb: np.ndarray, depth: np.ndarray, camera: dict, meta: dict, 
         a_body = np.where(cut & ~water, 0.0, a_body)                  # the wall below the sea floor is ground, not water
     a_body = a_body[..., None]
     seen = floor * (1.0 - a_body) + body * a_body
+    if seabed is not None:                                           # a little of the colour of the class under the surface point
+        cell = float(meta["cell_m"])
+        col = np.clip(np.floor(np.where(water, Xs, 0.0) / cell + meta["width"] / 2.0), 0, meta["width"] - 1).astype(np.intp)
+        row = np.clip(np.floor(np.where(water, Zs, 0.0) / cell + meta["height"] / 2.0), 0, meta["height"] - 1).astype(np.intp)
+        codes = np.where(water & seabed["sea"][row, col], seabed["codes"][row, col], -1)   # -1: not sea seen from above
+        lab = srgb_to_oklab(seen / 255.0)                            # the sea's lightness stays; its hue is pulled towards the class's
+        cls = srgb_to_oklab(paint_classes(np.maximum(codes, 0), seabed["colours"], np.zeros(3, np.float32)))
+        lab[..., 1:] = (1.0 - float(seabed.get("fade", 0.0))) * lab[..., 1:] + float(seabed.get("strength", 0.4)) * cls[..., 1:]
+        seen = np.where((codes > 0)[..., None], oklab_to_srgb(lab) * 255.0, seen)
 
     # the surface: wave normal, Fresnel, sky reflection shaded by the sun
     n = np.stack([-sx, np.ones_like(sx), -sz], axis=-1)
@@ -648,8 +700,66 @@ def water_surface(rgb: np.ndarray, depth: np.ndarray, camera: dict, meta: dict, 
     sky = hex_to_rgb(S.get("sky_color", "#e4ebf0")) * 255.0
     A = np.clip(float(S.get("base_alpha", 0.16)) + fresnel, 0.0, 0.95)[..., None]
     surface = seen * (1.0 - A) + (sky[None, None, :] * shade[..., None]) * A + 255.0 * foam[..., None]
-    out = np.where(water[..., None], surface, seen)
+    out = np.clip(np.rint(np.where(water[..., None], surface, seen)), 0, 255).astype(np.uint8)
+    if seabed is not None:
+        seabed["seen"] = {int(c): np.median(out[codes == c], axis=0) / 255.0 for c in np.unique(codes[codes >= 0])}
+    return out
+
+
+def seabed_band(rgb: np.ndarray, depth: np.ndarray, camera: dict, meta: dict, z: np.ndarray, cut: np.ndarray, seabed: dict,
+                exaggeration: float, sea_factor: float, cfg: dict, scale: float = 1.0) -> np.ndarray:
+    """The ground of the cut faces takes, just under the sea floor, the colour of the floor's class: a band
+    along the floor's profile, `solid_px` of the class colour (`seabed["band"]`, {code: sRGB}) at `opacity`,
+    then fading into the ground over `fade_px` (pixels of a 3840 px frame, x `scale`). Per wall pixel
+    (`cut`): the block's edge cell beside its point gives the class and the floor's height, and the point's
+    depth under that floor, brought to pixels, its place in the band. Under land and under sea without a
+    class the wall stays as it is. Returns RGB uint8."""
+    h, w = depth.shape
+    origin, forward, _, _ = camera_basis(camera)
+    dirs = pixel_rays(camera, w, h)
+    dd = np.where(cut & np.isfinite(depth), depth, 0.0)
+    point = origin[None, None, :] + dirs * dd[..., None]
+    cell = float(meta["cell_m"])
+    colf, rowf = point[..., 0] / cell + meta["width"] / 2.0, point[..., 2] / cell + meta["height"] / 2.0
+    col = np.clip(np.floor(colf), 0, meta["width"] - 1).astype(np.intp)
+    row = np.clip(np.floor(rowf), 0, meta["height"] - 1).astype(np.intp)
+    codes = np.where(cut & seabed["sea"][row, col], seabed["codes"][row, col], 0)
+    floor = world_y(ndimage.map_coordinates(z.astype(np.float32), [np.clip(rowf - 0.5, 0, meta["height"] - 1),
+                                                                   np.clip(colf - 0.5, 0, meta["width"] - 1)], order=1), exaggeration, sea_factor)
+    focal = (h / 2.0) / math.tan(math.radians(float(camera["fov_y"])) / 2.0)        # pixels per unit at unit distance
+    along = np.maximum(dd * (dirs @ forward), 1.0)                                  # the point's distance along the view
+    below = (floor - point[..., 1]) * focal * math.sqrt(max(1.0 - forward[1] ** 2, 0.0)) / along   # pixels under the floor's line
+    solid, fade = float(cfg.get("solid_px", 12)) * scale, max(float(cfg.get("fade_px", 40)) * scale, 1e-6)
+    weight = float(cfg.get("opacity", 0.9)) * np.clip(1.0 - (below - solid) / fade, 0.0, 1.0) * ((codes > 0) & (below > -2.0 * scale))
+    colour = paint_classes(codes, seabed["band"], np.zeros(3, np.float32)) * 255.0
+    out = rgb.astype(np.float32) * (1.0 - weight[..., None]) + colour * weight[..., None]
     return np.clip(np.rint(out), 0, 255).astype(np.uint8)
+
+
+def coastline(land: np.ndarray, z: np.ndarray, meta: dict, exaggeration: float, smooth_cells: float = 1.0, lift_m: float = 1.0,
+              min_length_m: float = 300.0) -> list[np.ndarray]:
+    """The coastline of a grid as world polylines (N, 3): the edge between the land and the sea proper
+    (the largest body of sea cells: ponds and basins cut off from it count as land), smoothed over
+    `smooth_cells` so the line does not step from cell to cell, without the lines shorter than
+    `min_length_m` (rocks, the mouths of ditches), laid on the ground or the sea, whichever is higher, and
+    `lift_m` above it (the smoothed edge runs a cell inland in places, under a cliff's foot)."""
+    from contourpy import contour_generator
+
+    bodies, n = ndimage.label(~land)
+    if n == 0:
+        return []
+    main = bodies == 1 + int(np.argmax(ndimage.sum_labels(~land, bodies, np.arange(1, n + 1))))
+    field = (~main).astype(np.float32)
+    if smooth_cells > 0:
+        field = ndimage.gaussian_filter(field, float(smooth_cells))
+    cell, (rows, cols) = float(meta["cell_m"]), land.shape
+    out = []
+    for line in contour_generator(z=field).lines(0.5):     # x = column, y = row, at the cells' centres
+        if np.hypot(*np.diff(line, axis=0).T).sum() * cell >= min_length_m:
+            height = np.maximum(ndimage.map_coordinates(z.astype(np.float32), [line[:, 1], line[:, 0]], order=1, mode="nearest"), 0.0)
+            out.append(np.column_stack([(line[:, 0] + 0.5 - cols / 2.0) * cell, (height + lift_m) * exaggeration,
+                                        (line[:, 1] + 0.5 - rows / 2.0) * cell]))
+    return out
 
 
 def view_right(azimuth_deg: float) -> tuple[float, float]:

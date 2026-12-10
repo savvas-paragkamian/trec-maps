@@ -391,7 +391,9 @@ def draw_depth_strip(page: Page, x0: float, x1: float, y: float, sea: tuple, sty
 
 def draw_legend(page: Page, legend: dict, style: dict, x: float, y0: float, sea_bar: float | None = None,
                 rows: int = 4) -> float:
-    """The land classes (or the elevation bar) and the sea-depth bar in one row; `y0` is the top of the bars,
+    """The land classes (or the elevation bar), the sea floor's classes where it is painted by class
+    (`legend["sea_classes"]`, with `sea_classes_title` and a line under it, `sea_classes_sub`; a class's colour
+    may be a pair, drawn as a swatch in two halves) and the sea-depth bar in one row; `y0` is the top of the bars,
     the class rows (`rows` to a column) end level with their foot and the titles stand above (about 220
     reference pixels in all with four rows). Before them, on the paper panel: `legend["locator"]`, a small
     map with the site (`draw_locator`), as high as the legend, and `legend["keys"] = [(title, [(label, kind,
@@ -430,20 +432,29 @@ def draw_legend(page: Page, legend: dict, style: dict, x: float, y0: float, sea_
                 t = page.text(x + page.px(44), cy, label, size=26, color=text, va="center")
                 widest, r = max(widest, page.px(44) + t.get_window_extent(renderer).width), r + 1
         x += widest + page.px(90)
-    if legend.get("classes"):
-        title = page.text(x, top - page.px(44), legend.get("classes_title", "Land cover"), size=30, color=text, va="bottom")
+
+    def class_group(x: float, title: str, classes: list, sub: str | None = None) -> float:   # columns of `rows`, each as wide as its longest label
+        title = page.text(x, top - page.px(44), title, size=30, color=text, va="bottom")
         x_title = title.get_window_extent(renderer).x1
-        for c in range(0, len(legend["classes"]), rows):          # columns of `rows`, each as wide as its longest label
+        if sub:                                            # a line under the title, between it and the first row
+            x_title = max(x_title, page.text(x, top - page.px(22), sub, size=22, color=muted, va="center").get_window_extent(renderer).x1)
+        for c in range(0, len(classes), rows):
             widest = 0.0
-            for r, (label, colour) in enumerate(legend["classes"][c:c + rows]):
+            for r, (label, colour) in enumerate(classes[c:c + rows]):
                 cy = top + r * row_h
-                page.swatch(x, cy, sw, sw * 0.7, colour)
+                if np.ndim(colour) == 2:                     # two colours of one class: a swatch in two halves
+                    page.swatch(x, cy, sw / 2, sw * 0.7, colour[0])
+                    page.swatch(x + sw / 2, cy, sw / 2, sw * 0.7, colour[1])
+                else:
+                    page.swatch(x, cy, sw, sw * 0.7, colour)
                 t = page.text(x + sw + page.px(14), cy + sw * 0.35, label, size=26, color=text, va="center")
                 widest = max(widest, t.get_window_extent(renderer).width)
             x += sw + page.px(14) + widest + page.px(60)
-        x = max(x, x_title + page.px(60)) + page.px(20)
-        if not legend.get("sea"):
-            return x - page.px(80)
+        return max(x, x_title + page.px(60)) + page.px(20)
+
+    gap = page.px(80)                                      # what the row's last part leaves after it
+    if legend.get("classes"):
+        x = class_group(x, legend.get("classes_title", "Land cover"), legend["classes"])
     else:
         strip, lo, hi = legend["land"]
         page.text(x, y0 - page.px(44), legend.get("land_title", "Land elevation (m)"), size=30, color=text, va="bottom")
@@ -452,9 +463,12 @@ def draw_legend(page: Page, legend: dict, style: dict, x: float, y0: float, sea_
         for frac, label in ticks:                          # `land_ticks`: [(fraction of the bar, label)]
             page.text(x + frac * bar_w, y0 + bar_h + page.px(10), label, size=26, color=muted,
                       ha="center" if 0 < frac < 1 else ("left" if frac == 0 else "right"), va="top")
-        x += bar_w + page.px(120)
+        x, gap = x + bar_w + page.px(120), page.px(120)
+    if legend.get("sea_classes"):                          # the sea floor's classes, where it is painted by class
+        x, gap = class_group(x, legend.get("sea_classes_title", "Seabed habitat"), legend["sea_classes"],
+                             legend.get("sea_classes_sub")), page.px(80)
     if not legend.get("sea"):
-        return x - page.px(120)
+        return x - gap
     strip, lo, hi = legend["sea"]
     bar_w = bar_w if sea_bar is None else float(sea_bar)
     page.text(x, y0 - page.px(44), "Sea floor depth (m)", size=30, color=text, va="bottom")

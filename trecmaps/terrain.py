@@ -134,6 +134,39 @@ def coastal_zones_path(params: dict, name: str) -> Path:
     return params["paths"]["raw_dir"] / "coastal_zones" / f"cz_2018_{name}.geojson.gz"
 
 
+def seabed_habitats_path(params: dict, name: str) -> Path:
+    """The EUSeaMap 2025 polygons cut to a transect's grid box (scripts/06_get_seabed_habitats.py)."""
+    return params["paths"]["raw_dir"] / "seabed_habitats" / f"euseamap_2025_{name}.geojson.gz"
+
+
+def gpkg_features(path: Path, layer: str, lonlat: tuple, fields: list[str]) -> list[dict]:
+    """The features of a GeoPackage layer (EPSG:4326) whose boxes touch a lon/lat box, as
+    {"properties": {field: value}, "geometry": shapely geometry}. Read with sqlite3 through the layer's
+    R-tree: a GeoPackage is an SQLite file, and the environment has no OGR reader for Python."""
+    import sqlite3
+
+    import shapely
+
+    con = sqlite3.connect(f"{Path(path).as_uri()}?mode=ro", uri=True)
+    try:
+        geom, srs = con.execute("select column_name, srs_id from gpkg_geometry_columns where table_name = ?", (layer,)).fetchone()
+        if int(srs) != 4326:
+            raise SystemExit(f"{Path(path).name}: layer {layer} is in SRS {srs}, expected EPSG:4326")
+        key = next(r[1] for r in con.execute(f'pragma table_info("{layer}")') if r[5])        # the primary key: the R-tree's id
+        columns = ", ".join(f't."{f}"' for f in fields)
+        rows = con.execute(
+            f'select t."{geom}", {columns} from "{layer}" t join "rtree_{layer}_{geom}" r on t."{key}" = r.id '
+            "where r.maxx >= ? and r.minx <= ? and r.maxy >= ? and r.miny <= ?",
+            (lonlat[0], lonlat[2], lonlat[1], lonlat[3])).fetchall()
+    finally:
+        con.close()
+    out = []
+    for blob, *values in rows:      # GeoPackage binary: "GP", version, flags, SRS id, an envelope of 0, 32, 48 or 64 bytes, then WKB
+        wkb = blob[8 + {0: 0, 1: 32, 2: 48, 3: 48, 4: 64}[(blob[3] >> 1) & 7]:]
+        out.append({"properties": dict(zip(fields, values)), "geometry": shapely.from_wkb(wkb)})
+    return out
+
+
 def wcs_request(lonlat: tuple, cfg: dict) -> dict:
     """EMODnet WCS GetCoverage snapped to the native grid (1/960 degree), so nothing is resampled server side."""
     per_deg = int(round(1.0 / float(cfg["native_deg"])))
@@ -178,25 +211,32 @@ def polygons_cover(path: Path, lonlat: tuple, tol_deg: float = 1e-6) -> bool:
             and b[2] >= lonlat[2] - tol_deg and b[3] >= lonlat[3] - tol_deg)
 
 
-def clip_polygons(features: list[dict], lonlat: tuple, field: str) -> list[dict]:
-    """GeoJSON polygon features (EPSG:4326) cut to a lon/lat box, as features with `code` (the class in
-    `field`) and `area` (square degrees), the largest first. The sea polygons of Coastal Zones span
-    whole basins; only the piece inside the box is kept."""
+def clip_polygons(features: list[dict], lonlat: tuple, field: str, *, numeric: bool = True, keep=(),
+                  decimals: int | None = None) -> list[dict]:
+    """GeoJSON polygon features (EPSG:4326; the geometry a GeoJSON dict or a shapely geometry) cut to a
+    lon/lat box, as features with `code` (the class in `field`: a whole number, or with `numeric=False`
+    the value as text), `area` (square degrees) and the properties named in `keep`, the largest first.
+    `decimals` rounds the coordinates. The sea polygons of Coastal Zones span whole basins; only the piece
+    inside the box is kept."""
     import shapely
     from shapely.geometry import mapping, shape
 
     rect = shapely.box(*lonlat)
     out = []
     for f in features:
-        if not f.get("geometry"):
+        if f.get("geometry") is None:
             continue
-        g = shape(f["geometry"])
+        g = f["geometry"] if hasattr(f["geometry"], "geom_type") else shape(f["geometry"])
         g = (g if g.is_valid else shapely.make_valid(g)).intersection(rect)
         # a polygon that only touches the box leaves lines and points: keep the polygons
         parts = [q for p in shapely.get_parts(g) for q in shapely.get_parts(p) if q.geom_type == "Polygon" and q.area > 0]
         if parts:
             g = shapely.MultiPolygon(parts)
-            out.append({"type": "Feature", "properties": {"code": int(f["properties"][field]), "area": float(g.area)},
+            if decimals is not None:
+                g = shapely.transform(g, lambda xy: np.round(xy, decimals))
+            code = f["properties"][field]
+            out.append({"type": "Feature", "properties": {"code": int(code) if numeric else str(code), "area": float(g.area),
+                                                          **{k: f["properties"].get(k) for k in keep}},
                         "geometry": mapping(g)})
     return sorted(out, key=lambda f: -f["properties"]["area"])
 
@@ -233,24 +273,27 @@ def read_classes(paths: list[Path], bbox: dict) -> np.ndarray:
     return out
 
 
-def read_polygons(path: Path, bbox: dict) -> np.ndarray:
+def read_polygons(path: Path, bbox: dict, *, codes: dict | None = None, fill_cells: float = 2.0) -> np.ndarray:
     """Class polygons (`clip_polygons` features) burnt onto the grid as int32 codes, in the file's order
-    (the largest first, so a small polygon is never hidden); 0 where nothing maps. Cells within two
-    cells of a polygon take the nearest class: the generalised outlines leave slivers one cell wide."""
+    (the largest first, so a small polygon is never hidden); 0 where nothing maps. Cells within
+    `fill_cells` (two) cells of a polygon take the nearest class: the generalised outlines leave slivers
+    one cell wide. `codes`: {the file's class as text: the number on the grid}, for classes that are names
+    (a class that is not in it is left out)."""
     from rasterio.features import rasterize
     from rasterio.warp import transform_geom
 
-    features = read_json(path)["features"]
+    number = (lambda c: int(codes.get(str(c), 0))) if codes is not None else int
+    features = [(f["geometry"], number(f["properties"]["code"])) for f in read_json(path)["features"]]
+    features = [f for f in features if f[1] > 0]
     shape = (bbox["height"], bbox["width"])
     if not features:
         return np.zeros(shape, np.int32)
-    geoms = transform_geom("EPSG:4326", bbox["crs"], [f["geometry"] for f in features])
-    codes = rasterize(zip(geoms, (int(f["properties"]["code"]) for f in features)), out_shape=shape,
-                      transform=grid_transform(bbox), fill=0, dtype="int32")
-    if (codes > 0).any():
-        dist, idx = ndimage.distance_transform_edt(codes == 0, return_indices=True)
-        codes = np.where(dist <= 2.0, codes[tuple(idx)], codes)
-    return codes
+    geoms = transform_geom("EPSG:4326", bbox["crs"], [g for g, _ in features])
+    out = rasterize(zip(geoms, (c for _, c in features)), out_shape=shape, transform=grid_transform(bbox), fill=0, dtype="int32")
+    if (out > 0).any():
+        dist, idx = ndimage.distance_transform_edt(out == 0, return_indices=True)
+        out = np.where(dist <= float(fill_cells), out[tuple(idx)], out)
+    return out
 
 
 def read_countries(path: Path, crs: str, extent: list, clip_lonlat: list, exclude: list | None = None) -> list:
@@ -566,7 +609,8 @@ def section_grid(grid: dict, a_xy, b_xy, keep_xy, cfg: dict, *, pivots=None) -> 
     z_near = ndimage.map_coordinates(grid["z"].astype(np.float32), src, order=0, mode="nearest")
     z = np.where(land, np.where(z_near > 0, np.maximum(z, np.minimum(z_near, 0.5)), z), np.minimum(z, -0.5))   # dry land, a floor under the sea
     out = {"z": np.ascontiguousarray(z, np.float32), "land": land,
-           **{k: ndimage.map_coordinates(grid[k], src, order=0, mode="nearest") for k in ("landcover", "coastal_zones")}}
+           **{k: ndimage.map_coordinates(grid[k], src, order=0, mode="nearest") for k in ("landcover", "coastal_zones", "seabed")
+              if k in grid}}
     if "rem" in grid:                                          # the lidar block's relative elevation (rem.lidar_grid)
         out["rem"] = ndimage.map_coordinates(grid["rem"], src, order=1, mode="nearest", cval=np.nan)
     out["meta"] = {"crs": meta["crs"], "cell_m": cell, "width": s["cols"], "height": s["rows"],

@@ -23,6 +23,13 @@ the consortium's consent; the downloads are rebuilt by the scripts).
 - `raw/coastal_zones/`: Copernicus Coastal Zones 2018 polygons cut to each transect's grid box
   (`cz_2018_<transect>.geojson.gz`), `scripts/03_get_coastal_zones.py`; `_big/` keeps the
   basin-wide sea polygons, fetched once and shared by the transects of a sea.
+- `raw/seabed_habitats/`: EUSeaMap 2025 seabed habitat polygons (EMODnet Seabed Habitats) cut to each
+  transect's grid box (`euseamap_2025_<transect>.geojson.gz`: the MSFD benthic broad habitat type as
+  `code`, with the biological zone, the substrate and the EUNIS 2019 class), `scripts/06_get_seabed_habitats.py`.
+  Nothing is downloaded: the script reads the product as downloaded and unpacked from
+  `https://files.emodnet-seabedhabitats.eu/data/EUSeaMap_2025.zip`, the 4.3 GB GeoPackage that
+  `paths.euseamap` in `config/params.yml` points at (`~/Downloads/EUSeaMap_2025/EUSeaMap_2025.gpkg`;
+  it stays outside this folder and Dropbox). 115 files, 3.4 MB.
 - `derived/_cache/`: the exports as pickles (rebuilt when an xlsx is newer).
 - `derived/<transect>/`: merged land-sea grid (`z.tif`, `grid.npz`, `grid.json`),
   profile tables (`profile.csv`, `land_samples.csv`, `stations.csv`) and render caches.

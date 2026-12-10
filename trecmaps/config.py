@@ -19,11 +19,11 @@ def log(step: str, msg: str) -> None:
 
 
 def load_params(path: Path | str | None = None) -> dict:
-    """params.yml with every `paths.*` entry made absolute against the repo root."""
+    """params.yml with every `paths.*` entry made absolute against the repo root (`~` is the home folder)."""
     with open(Path(path) if path else PARAMS_FILE) as f:
         params = yaml.safe_load(f)
     for key, value in params["paths"].items():
-        p = Path(value)
+        p = Path(value).expanduser()                       # ~/Downloads/...: a source kept outside the repository
         params["paths"][key] = p if p.is_absolute() else ROOT / p
     return params
 

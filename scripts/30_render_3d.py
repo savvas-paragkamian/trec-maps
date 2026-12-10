@@ -47,6 +47,10 @@ def main() -> None:
     ap.add_argument("--multiple", action="store_true",
                     help="section view of a transect with two or more stations: the cut runs to the farthest station and "
                          "the block holds them all (the default cut goes to the nearest only); files get `_multiple`")
+    ap.add_argument("--habitats", action="store_true",
+                    help="the sea tinted a little by the seabed habitat under it (EUSeaMap 2025, MSFD benthic broad habitat "
+                         "types; scripts/06_get_seabed_habitats.py), with the classes in the legend; the view's saved render "
+                         "is reused (--recompose), the figures get `_habitats`")
     args = ap.parse_args()
     if args.multiple:
         args.tag = "_multiple" + args.tag                    # its own render cache and figure names
@@ -59,10 +63,18 @@ def main() -> None:
     S = R.get("section") or {}
     if section and isinstance(S.get("overrides"), dict):
         C.deep_update(R, S["overrides"])
+    HB = (R.get("habitats") or {}) if args.habitats else None  # the sea tinted by the seabed habitat under it
     R = C.apply_overrides(R, args.set)
     log = lambda m: C.log("render", m)
     derived, out, stem = C.transect_dirs(params, tcfg)
     grid = terrain.load_grid(derived)
+    if HB is not None:                                       # the habitat polygons burnt onto the grid (not kept in grid.npz)
+        SH = params["sources"]["seabed_habitats"]
+        hab_file = terrain.seabed_habitats_path(params, tcfg["name"])
+        if not hab_file.exists():
+            raise SystemExit(f"{hab_file.name} is missing: run scripts/06_get_seabed_habitats.py --transect {tcfg['name']}")
+        grid["seabed"] = terrain.read_polygons(hab_file, grid["meta"], codes={k: v[0] for k, v in SH["classes"].items()},
+                                               fill_cells=float(SH.get("fill_m", 0.0)) / float(grid["meta"]["cell_m"]))
     lidar = None
     if args.lidar:                                           # the lidar block: lidar heights on land, REM colours
         from trecmaps import rem as rem_mod
@@ -105,6 +117,7 @@ def main() -> None:
             else:
                 log(f"the shallow water samples are recorded {off:.0f} m from the land positions: not counted for the cut")
         about = [t for t in through if t in set(stations.alias)] or [through[1]]   # the cut turns about a station (else the path's end)
+        full = grid                                          # the transect's whole grid, for another cut
         grid = terrain.section_grid(grid, named[through[0]], named[through[1]], keep, S, pivots=[named[t] for t in about])
         if args.multiple:                                    # every station and land position a cell or more inside the block? else the
             near = stations.alias[stations.alias != far].iloc[0]   # cut through both stations (as Anavyssos'), then less room in front
@@ -116,7 +129,7 @@ def main() -> None:
                 return bool(g["meta"]["section"]["holds"] and (np.abs(w[:, 0]) <= (0.5 * m["width"] - 1) * m["cell_m"]).all()
                             and (np.abs(w[:, 2]) <= (0.5 * m["height"] - 1) * m["cell_m"]).all())
 
-            base, tries = terrain.load_grid(derived), [(grid, through, about, S.get("clearance_m"))]
+            base, tries = full, [(grid, through, about, S.get("clearance_m"))]
             for room_m in (S.get("clearance_m"), float(S.get("multiple_clearance_m", 150.0))):
                 if fits(tries[-1][0]):
                     break
@@ -259,7 +272,14 @@ def main() -> None:
         if water.get("fill_far", True):                        # the sea up to the block's far faces
             depth, far = render.far_water(depth, camera, z, meta, base_z, exag, sea_f)
             cut = cut & ~far if cut is not None else None
-        rgb = render.water_surface(rgb, depth, camera, meta, pad, exag, sea_f, R["sun"], water, cut=cut, far=far)
+        if HB is not None:                                     # a little of the colour of the sea floor's class in the sea over it
+            sea = {**render.sea_layer(grid, SH), "strength": float(HB.get("strength", 0.4)), "fade": float(HB.get("fade", 0.0))}
+        rgb = render.water_surface(rgb, depth, camera, meta, pad, exag, sea_f, R["sun"], water, cut=cut, far=far,
+                                   seabed=sea if HB is not None else None)
+        if HB is not None and HB.get("band") and cut is not None:   # the ground of the cut, just under the sea floor, in the class colours
+            sea["band"] = {int(v[0]): render.soften_hex(v[2], HB["band"].get("soften", [1.0, 1.0])) for v in SH["classes"].values()}
+            rgb = render.seabed_band(rgb, depth, camera, meta, z, cut, sea, exag, sea_f, HB["band"],
+                                     scale=W / 3840.0 * (float(paper.get("zoom", 1.0)) if paper is not None else 1.0))
     rgb = compose.key_background(np.dstack([rgb, rgba[..., 3]]), depth, background,
                                  shadow=float(paper.get("shadow", 0.0)) if paper is not None else 0.45)
     occupied = np.isfinite(depth)                              # the block on the page
@@ -330,6 +350,13 @@ def main() -> None:
                 page.text(float(bar["px"].mean()), y + page.px(16), f"{length / 1000:g} km" if length >= 1000 else f"{length:g} m",
                           size=28, color=axis_col, ha="center", va="top")
 
+        if HB is not None and HB.get("coastline"):           # the coastline as a chart draws it: a fine solid line along the land's edge
+            CL = HB["coastline"]
+            for line in render.coastline(land, z, meta, exag, float(CL.get("smooth_cells", 1.0)), float(CL.get("lift_m", 1.0)),
+                                         float(CL.get("min_length_m", 300.0))):
+                shore = project(line)
+                page.polyline(shore["px"], shore["py"], render.visible(shore, depth, kind, rel_tol=float(CL.get("rel_tol", 0.004))),
+                              color=CL.get("color", page_style["text"]), width=float(CL.get("width", 2.4)), occluded_alpha=0.0)
         over = paper if paper is not None else page_style    # what stands on this page besides the samples
         if paper is not None and paper.get("compass"):       # true north at the shoreline position, for the viewer
             to_grid = Transformer.from_crs("EPSG:4326", meta["crs"], always_xy=True)
@@ -573,9 +600,23 @@ def main() -> None:
         legend["classes_title"] = what if paper is not None else \
             f"{what} ({product}" + (f", the {len(shown)} largest classes)" if len(shown) < len(present) else ")")
         credits.append(f"{what}: {layer['citation']}")
-    credits += [f"Sea floor: {params['sources']['bathymetry']['citation']}",
-                "Samples: TREC (EMBL) data portal. Rendered with forge3d."]
-    out_png = out / f"{stem}_block_{args.quality}{view_tag}{args.tag}{('_site-reports' if args.site_report else '_paper') if paper is not None else ''}.png"
+    credits.append(f"Sea floor: {params['sources']['bathymetry']['citation']}")
+    if HB is not None and water.get("enabled", True):          # the classes of the block's sea floor, the largest first
+        present = [c for c, f in sorted(sea["fractions"].items(), key=lambda kv: -kv[1]) if f >= 0.01]
+        shown = present[:int(HB.get("legend_max_classes", 10))]
+        shown = [c for c in shown if c in sea["seen"]]         # a class under water that is seen from above
+        rgb_of = lambda v: tuple(float(x) for x in v)          # a class as the block shows it: the sea over it, and before
+        legend["sea_classes"] = [(sea["labels"][c], (rgb_of(sea["band"][c]), rgb_of(sea["seen"][c])) if c in sea.get("band", {})
+                                  else rgb_of(sea["seen"][c])) for c in shown]   # that half, where the cut has the band, the band's colour
+        if any(c in sea.get("band", {}) for c in shown):       # what the two halves of a swatch are
+            legend["sea_classes_sub"] = "sea floor in the cut | the sea over it"
+        legend["sea_classes_title"] = "Seabed habitat" if paper is not None else \
+            "Seabed habitat (EUSeaMap 2025, MSFD broad habitat types" + (f", the {len(shown)} largest)" if len(shown) < len(present) else ")")
+        credits.append(f"Seabed habitat: {sea['citation'] if paper is not None else SH['credit']}")   # a page has room for the short form only
+        log("seabed habitats: " + ", ".join(f"{sea['labels'][c]} {sea['fractions'][c]:.0%}" for c in present))
+    credits.append("Samples: TREC (EMBL) data portal. Rendered with forge3d.")
+    kind = ("_site-reports" if args.site_report else "_paper") if paper is not None else ""
+    out_png = out / f"{stem}_block_{args.quality}{view_tag}{args.tag}{'_habitats' if HB is not None else ''}{kind}.png"
     if paper is None:
         head = compose.draw_furniture(page, title=tcfg["title"], subtitle=tcfg.get("subtitle", ""), credits=credits,
                                       legend=legend, style=page_style)
