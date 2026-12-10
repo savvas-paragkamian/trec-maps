@@ -291,6 +291,16 @@ render:
       colors: {sea: "#a9c6d8", land: "#e9e4d8", home: "#cfc6b4", border: "#b9b1a3", dot: "#d7191c"}   # home: the site's country
     extra_rows_frac: 0.4                # canvas added under the frame for that legend, as a fraction of its height
     crop_px: 30                         # the page is cut to the drawing plus this margin (reference pixels of a 3840 px frame)
+  site_report:                          # `--site-report`: a more compact panel for the site reports (`..._site-reports`); merged over `paper`
+    station_label: id                   # the label over a pin and the heading of its key are the station's id (TE_067), not `station_name`
+    labels: {soil: soil, sediment: sediment, shore_water: "shoreline\nwater"}   # the labels of the land team's steps
+    key_samples: false                  # the key does not list the samples' signs (their labels name them)
+    compass: {radius_px: 60, flat: true}   # the north arrow without a ring, lying on the plane of the water (through the camera), under the block beside the scale bar
+    locator: null                       # no map of Europe
+    keys_across: true                   # the site's name and the station's key side by side, not one under the other
+    legend_rows: 3                      # so the legend is three rows high (more when its classes would run off the frame)
+    png_scale: 2                        # the PNG at twice the page's pixels (600 dpi where the paper panel has 300): sharp texts and lines; the render itself is enlarged, not rendered finer
+    depth_bar: band                     # the depth bar on one line under the block, not at the end of the legend row
   env_intensity: 1.7
   turbidity: 1.4
   seed: 11

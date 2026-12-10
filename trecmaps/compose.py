@@ -146,9 +146,11 @@ class Page:
         from matplotlib.patches import Rectangle
         self.ax.add_patch(Rectangle((x, y), w, h, facecolor="none", edgecolor=edge, lw=self.pt(1.5), zorder=9))
 
-    def save(self, out_png: Path, out_pdf: Path | None, *, title: str = "", crop: float | None = None) -> None:
+    def save(self, out_png: Path, out_pdf: Path | None, *, title: str = "", crop: float | None = None,
+             png_scale: float = 1.0) -> None:
         """`crop`: cut the page down to what was drawn (the marked extent and every text) plus that many
-        reference pixels all round: a panel for another figure."""
+        reference pixels all round: a panel for another figure. `png_scale`: the PNG has this many pixels to a pixel
+        of the page (texts, lines and markers are drawn at that size; the render is resampled, bicubic)."""
         out_png = Path(out_png)
         out_png.parent.mkdir(parents=True, exist_ok=True)
         kw = {}
@@ -158,7 +160,11 @@ class Page:
             pad = self.px(crop)
             x0, y0, x1, y1 = max(x0 - pad, 0), max(y0 - pad, 0), min(x1 + pad, self.w), min(y1 + pad, self.h)
             kw["bbox_inches"] = Bbox([[x0 / self.dpi, (self.h - y1) / self.dpi], [x1 / self.dpi, (self.h - y0) / self.dpi]])
-        self.fig.savefig(out_png, dpi=self.dpi, facecolor="white", **kw)
+        base = self.ax.images[0]                           # the render: pixel for pixel, unless the PNG is enlarged
+        if png_scale != 1.0:
+            base.set_interpolation("bicubic")
+        self.fig.savefig(out_png, dpi=self.dpi * float(png_scale), facecolor="white", **kw)
+        base.set_interpolation("none")
         if out_pdf:
             self.fig.savefig(out_pdf, dpi=self.dpi, metadata={"Title": title, "Creator": "trec-maps / forge3d"}, **kw)
         self.plt.close(self.fig)
@@ -315,6 +321,44 @@ def draw_compass(page: Page, x: float, y: float, east, north, style: dict, radiu
     page.text(n[0], n[1], "N", size=30, color=style["text"], ha="center", va="center", weight="bold")
 
 
+def draw_compass_flat(page: Page, right: float, y: float, east, north, style: dict, radius: float = 60.0) -> float:
+    """The same north arrow without its ring, lying on the ground of the view (the plane of the water): its
+    outline goes through the camera, so it is foreshortened like the sea surface and shows how the view
+    stands to north. `east` and `north` are the page vectors (pixels, both parts used) of the same ground
+    step either way at the middle of the block; `radius` (reference pixels) is the arrow's half length where
+    it lies across the view. The sign, with its "N", ends at `right` and is centred on `y`. Returns its left end."""
+    from matplotlib.patches import Polygon
+
+    M = np.column_stack([np.asarray(east, float), np.asarray(north, float)])   # ground (east, north) -> page
+    M *= page.px(radius) / np.linalg.svd(M, compute_uv=False)[0]
+    at = lambda pts: np.asarray(pts, float) @ M.T
+    halves = [at([(0.0, 1.0), (side * 0.42, -0.85), (0.0, -0.4)]) for side in (-1.0, 1.0)]
+    tip = halves[0][0]
+    n = tip + tip / np.linalg.norm(tip) * page.px(24)      # "N" beyond the tip, a fixed step on the page
+    box = np.vstack(halves + [n + [-page.px(13), -page.px(15)], n + [page.px(13), page.px(15)]])
+    shift = np.array([right - box[:, 0].max(), y - (box[:, 1].min() + box[:, 1].max()) / 2])
+    page.mark(box[:, 0] + shift[0], box[:, 1] + shift[1])
+    for pts, face in zip(halves, (style["text"], "white")):   # the west half dark
+        page.ax.add_patch(Polygon(pts + shift, closed=True, facecolor=face, edgecolor=style["text"], lw=page.pt(1.5),
+                                  joinstyle="miter", zorder=7))
+    page.text(n[0] + shift[0], n[1] + shift[1], "N", size=24, color=style["text"], ha="center", va="center", weight="bold")
+    return float(box[:, 0].min() + shift[0])
+
+
+def draw_depth_strip(page: Page, x0: float, x1: float, y: float, sea: tuple, style: dict) -> None:
+    """The sea-depth bar on one line, for the band under a block: its title, then the bar centred on `y` with
+    its ticks under it, from `x0` on and no further than `x1` (the bar is 620 reference pixels wide where
+    that fits, 200 at least)."""
+    strip, lo, hi = sea
+    title = page.text(x0, y, "Sea floor depth (m)", size=26, color=style["text"], va="center")
+    x = title.get_window_extent(page.fig.canvas.get_renderer()).x1 + page.px(20)
+    w, h = float(np.clip(x1 - x, page.px(200), page.px(620))), page.px(24)
+    page.gradient_bar(x, y - h / 2, w, h, strip, edge=style["muted"])
+    for frac, value in ((0.0, lo), (0.5, (lo + hi) / 2), (1.0, hi)):
+        page.text(x + frac * w, y + page.px(16), f"{abs(value):.0f}", size=26, color=style["muted"],
+                  ha="center" if 0 < frac < 1 else ("left" if frac == 0 else "right"), va="top")
+
+
 def draw_legend(page: Page, legend: dict, style: dict, x: float, y0: float, sea_bar: float | None = None,
                 rows: int = 4) -> float:
     """The land classes (or the elevation bar) and the sea-depth bar in one row; `y0` is the top of the bars,
@@ -323,10 +367,11 @@ def draw_legend(page: Page, legend: dict, style: dict, x: float, y0: float, sea_
     map with the site (`draw_locator`), as high as the legend, and `legend["keys"] = [(title, [(label, kind,
     colour)])]`, keys of signs in one column on the same rows (the site's name over its samples; under
     them the station, its title on a row of its own, over the marks of its pin), with `legend["key_sub"]`
-    as a line under the first title (the country). `legend["compass"]` (`east`, `north`, `radius`, see
+    as a line under the first title (the country); with `legend["keys_across"]` the keys stand side by side,
+    each title on the title line (a lower, wider row). `legend["compass"]` (`east`, `north`, `radius`, see
     `draw_compass`) stands over the depth bar, in the room a row of five or more leaves above its title.
-    `sea_bar`: the width of the depth bar in pixels, when the row has to be shorter. Returns the row's
-    right end."""
+    `sea_bar`: the width of the depth bar in pixels, when the row has to be shorter. Without `legend["sea"]`
+    the row ends with the classes (the depth bar stands elsewhere). Returns the row's right end."""
     text, muted = style["text"], style["muted"]
     bar_w, bar_h = page.px(620), page.px(30)
     sw, row_h = page.px(40), page.px(44)
@@ -336,10 +381,13 @@ def draw_legend(page: Page, legend: dict, style: dict, x: float, y0: float, sea_
         x += draw_locator(page, x, top - page.px(74), page.px(100) + rows * row_h, legend["locator"], style) + page.px(70)
     if legend.get("keys"):
         widest, r = 0.0, 0
+        across = bool(legend.get("keys_across"))            # every key a column of its own, its title on the title line
         for k, (title, signs) in enumerate(legend["keys"]):
-            if k == 0:
+            if across and k > 0:
+                x, widest, r = x + widest + page.px(70), 0.0, 0
+            if k == 0 or across:
                 t = page.text(x, top - page.px(44), title, size=30, color=text, va="bottom", weight="bold")
-                if legend.get("key_sub"):                  # between the title and the first row
+                if k == 0 and legend.get("key_sub"):       # between the title and the first row
                     sub = page.text(x, top - page.px(22), legend["key_sub"], size=26, color=muted, va="center")
                     widest = max(widest, sub.get_window_extent(renderer).width)
             else:                                          # a later key's title takes a row
@@ -364,6 +412,8 @@ def draw_legend(page: Page, legend: dict, style: dict, x: float, y0: float, sea_
                 widest = max(widest, t.get_window_extent(renderer).width)
             x += sw + page.px(14) + widest + page.px(60)
         x = max(x, x_title + page.px(60)) + page.px(20)
+        if not legend.get("sea"):
+            return x - page.px(80)
     else:
         strip, lo, hi = legend["land"]
         page.text(x, y0 - page.px(44), "Land elevation (m)", size=30, color=text, va="bottom")
@@ -372,6 +422,8 @@ def draw_legend(page: Page, legend: dict, style: dict, x: float, y0: float, sea_
             page.text(x + frac * bar_w, y0 + bar_h + page.px(10), f"{value:.0f}", size=26, color=muted,
                       ha="center" if 0 < frac < 1 else ("left" if frac == 0 else "right"), va="top")
         x += bar_w + page.px(120)
+    if not legend.get("sea"):
+        return x - page.px(120)
     strip, lo, hi = legend["sea"]
     bar_w = bar_w if sea_bar is None else float(sea_bar)
     page.text(x, y0 - page.px(44), "Sea floor depth (m)", size=30, color=text, va="bottom")

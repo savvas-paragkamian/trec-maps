@@ -8,7 +8,7 @@ PY ?= python
 export PYTHONDONTWRITEBYTECODE = 1   # no __pycache__ churn inside Dropbox
 
 help:
-	@echo "make env | check | list | dem | bathy | landcover | coastal | grid | profile | schematic | render | final | paper | pilot | maps | all | sections   (T=$(T) Q=$(Q) V=$(V): front, side or section; sections J=$(J): renders at a time)"
+	@echo "make env | check | list | dem | bathy | landcover | coastal | grid | profile | schematic | render | final | paper | site-report | site-reports | pilot | maps | all | sections   (T=$(T) Q=$(Q) V=$(V): front, side or section; sections J=$(J): renders at a time)"
 	@echo "make basemap | europe   (the Europe maps of config/europe.yml, apart from the transects; Q=preview, final, print or web)"
 env:
 	CONDA_CHANNEL_PRIORITY=strict conda env create -f environment.yml
@@ -36,6 +36,14 @@ final:
 	$(PY) scripts/30_render_3d.py --transect $(T) --quality final --view $(V)
 paper:                                                     # the panel for a figure of a view, from its saved render
 	$(PY) scripts/30_render_3d.py --transect $(T) --quality $(Q) --view $(V) --recompose --paper
+site-report:                                               # the compact panel for the site reports, from the saved render
+	$(PY) scripts/30_render_3d.py --transect $(T) --quality $(Q) --view $(V) --recompose --site-report
+site-reports:                                              # ... of the section view of every transect (or TS="a b"), J at a time
+	@mkdir -p output/logs; : > output/failed_site_reports.txt
+	@printf '%s\n' $(TS) | xargs -P $(J) -n 1 sh -c '\
+	  $(PY) scripts/30_render_3d.py --transect $$0 --quality $(Q) --view section --recompose --site-report \
+	  > output/logs/section_$(Q)_site-reports_$$0.log 2>&1 && echo "done $$0" || { echo "FAILED $$0"; echo $$0 >> output/failed_site_reports.txt; }'
+	@echo "failed: $$(cat output/failed_site_reports.txt | tr '\n' ' ')"
 pilot: dem bathy landcover coastal grid profile schematic render
 list:
 	$(PY) scripts/_common.py
@@ -58,4 +66,4 @@ basemap:                                                   # Natural Earth count
 	$(PY) scripts/04_get_basemap.py
 europe: basemap                                            # the archaea table on Europe: stacked bars per site, spike maps, layer spike maps
 	$(PY) scripts/40_europe_maps.py --quality $(Q)
-.PHONY: help env env-update check dem bathy landcover coastal grid profile schematic render final paper pilot list maps all sections basemap europe
+.PHONY: help env env-update check dem bathy landcover coastal grid profile schematic render final paper site-report site-reports pilot list maps all sections basemap europe

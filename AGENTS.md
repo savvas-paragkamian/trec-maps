@@ -463,6 +463,22 @@ data/raw/naturalearth, data/derived/europe, output/europe   the Europe maps
   (`Page.save(crop=)`). The 115 section panels are 24 to 32 cm wide and 10 to 18 cm high at 300 dpi (median 28 x 14).
   It reuses the view's render (`make paper V=section Q=final`). The exaggeration and the sources are not on
   the panel: the script prints them for the caption. What "minimal" keeps is the agent's choice.
+- **Site-report panel** (`--site-report`, `..._site-reports`; 2026-12-07, see the log): the paper panel with
+  `render.site_report` merged over `render.paper`, from the same saved render. Labels "soil", "sediment",
+  "shoreline water" (`labels`) and the station's id over its pin (`station_label: id`; the key's heading is the
+  id alone, so "Tara" is nowhere on the panel); the key has no sample signs (`key_samples: false`): site name,
+  country, then the id over the pin's marks. Under the block, in the band of the scale bar (no row of its own):
+  the depth bar on one line from the block's left (`depth_bar: band`, `compose.draw_depth_strip`; it shrinks
+  to 200 reference pixels at least) and, left of the scale bar, the north arrow without a ring lying on the
+  ground plane (`compass.flat`, `compose.draw_compass_flat`: the arrow's outline through the camera, both
+  parts of the page vectors). This is the first compass again, which the user called "changing shape all the
+  time" on 2026-12-05; asked for now as "in paraller with the water". Looking nearly north or south it is a
+  squat triangle (St Abbs). No locator map (`locator: null`), and the legend is spread: the site's name with its
+  country and the station's key stand side by side (`keys_across`, `legend["keys_across"]` in `draw_legend`), so
+  the row is three rows high (`legend_rows: 3`; four in 10 panels whose classes would run off the frame:
+  Anavyssos and its zoom, Banyuls 1-2, Calabria 3, Kristineberg 2, Lesina 3, Malaga 2-3, Oostende 1). Median
+  panel 3 271 x 1 425 px against 3 329 x 1 705 for the paper panel (81% of its area; 3 256 x 1 552 with the
+  locator and four rows, the first version of the day). The paper panels are unchanged.
 - **The panel's key** (2026-12-05, the user: "add in the legend : the name of the site, and the sample names.
   Replace the TE_# iwth Tara", then, asking "what the square means?" and offered the three marks in the key,
   "yes add it to the key for all panels", then "add also the name of the country below the lsi name. change
@@ -1650,3 +1666,47 @@ longer heading of the key (see Decisions).
 On the way: a loop meant to measure that widening from the saved renders used `--tag`, which names the render
 cache too, and began to render (see Gotchas); stopped after four transects, its files removed, the widths
 measured from the panels instead.
+
+### 2026-12-07 — the site-report panels
+
+Request: "read all repository, i need an additional version of 3d maps named with the suffix site-reports. these
+will be more compact to use as littel space as possible. so : move the compass close to the map and in paraller
+with the water to show perpedicularity (without a circle), remove the soil info from the legend. and on the
+labels make it soil, sediment, shoreline water. replace tara europa with the TE_### and move the depth legend
+slider closer to the figure to save space"
+
+Readings, the agent's (see Site-report panel under Decisions): a variant of the section paper panel; "in
+parallel with the water" as the arrow lying on the sea's plane, in perspective; "the soil info" as all three
+sample signs of the key; TE_### in the label and as the key's heading; the depth bar and the compass in the
+scale bar's band under the block.
+
+Done: `--site-report` in `30_render_3d.py`, `compose.draw_compass_flat` and `draw_depth_strip`, a legend row
+without the depth bar in `draw_legend`, `render.site_report` in `params.yml`, `make site-report | site-reports`,
+README. All 115 composed from the saved renders, four at a time (`output/site_reports_2026-12-07.log`: 115 done,
+none failed, no WARNING in `output/logs/section_final_site-reports_<t>.log`). Looked at: St Abbs 1, Bergen 1 and
+Schinias at full size, 43 more on three contact sheets of seven; the other 69 not looked at. Nothing committed.
+
+### 2026-12-07 — the site-report panels without the map, the legend spread
+
+Request: "for the site-reports also remove the map of europe and spread the legend to save vertical space"
+
+Read as: no locator map, and the legend wider and lower. "Spread" as the two keys side by side and three rows
+instead of four; the reading and the three rows are the agent's (two rows would need six columns of classes).
+
+Done: `locator: null`, `keys_across`, `legend_rows` in `render.site_report`; `keys_across` in
+`compose.draw_legend`; README. All 115 composed again from the saved renders
+(`output/site_reports_2026-12-07b.log`: 115 done, none failed, no WARNING). Looked at: St Abbs 1 and Anavyssos at
+full size, 15 on a contact sheet (Bergen 1-2, Kristineberg, Naples, Rostock, Baie de Veys, Calabria 1-2); the
+rest not. Nothing committed.
+
+### 2026-12-07 — the site-report PNGs at twice the pixels
+
+Request: "increase the resolution of png for the reports." (sent twice: the first batch was aborted after 4 panels)
+
+Done: `render.site_report.png_scale: 2` and `Page.save(png_scale=)`: the PNG of a site-report panel is saved at
+twice the page's pixels (a median of 6 543 x 2 850 px, 240 MB for the 115), so texts, lines, markers and the
+legend are drawn at that size. The render under them is the saved 3840 x 2160 one, enlarged (bicubic), not
+rendered finer: the block has no more detail than before. Said to the user, with the other way (a larger
+`quality` preset and 115 new GPU renders). The reading (pixels of the file, not a new render) and the factor
+are the agent's. The PDFs and the paper panels are unchanged. All 115 composed again
+(`output/site_reports_2026-12-07c.log`: 115 done, none failed, no WARNING); one crop of St Abbs 1 looked at, at 1:1.
