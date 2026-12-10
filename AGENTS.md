@@ -1829,3 +1829,44 @@ Done:
   corrected in the lidar branch (`render.py`, merged 2026-12-09), so the front wall of a `_multiple` block is
   sunlit, a lighter brown, where the saved renders have it dark. The current panels were not rendered again
   (`make sections` would do it, for all pages, panels and site-reports).
+
+### 2026-12-10 — site-reports: no station key, the sampling depth as a chart sounding
+
+Request: "also for all transects: 1. Remove the TE_021 legend block (\"sea surface\" circle / \"sea floor\" square)
+from the figure. Keep the land cover legend and the \"Sea floor depth (m)\" colour bar but compact to save
+vertical space. 2. Keep the sea-surface circle and sea-floor square markers on the map. 3. Next to the
+sea-floor square, add the sampling depth as an IHO INT 1 sounding: whole metres in normal size, decimetre digit
+as a smaller subscript: 18.5 m -> \"18<sub>5</sub>\"; if the decimetre is 0, only the whole number; no unit, no
+box, no arrow (the colour bar already gives metres)"
+
+Done, for the site-report panels (the 115 and the 22 `_multiple`), composed again from the saved renders
+(`output/site_reports_2026-12-09b.log`, `output/site_reports_multiple_2026-12-09b.log`: all done, no WARNING;
+Galway 1's `_multiple` was rendered again, its cut differs since the fallbacks of the day before):
+- `render.site_report.key_station: false`: no station key. The legend is the classes alone, two to a column
+  (`legend_rows: 2`; three in 13 panels whose row would run off the frame). Median panel 6 519 x 2 723 px
+  (2 850 high before).
+- `render.site_report.soundings` and `Page.soundings`: a station's sampling depths (`cable_out`, as before)
+  stand right of its sea-floor square, level with it, as soundings: whole metres at size 30, the decimetre at
+  0.68 of it and set lower, no unit, the station's orange on a white halo; several values in a row with commas
+  ("0, 10"), over three as a range ("154-225"). They replace the "45.7 m" beside the dots. A station without a
+  `cable_out` has no figure (TE_021).
+- The pin's ring, dots and square are drawn as before.
+
+Readings, the agent's, said to the user: "the sampling depth" as the `cable_out` values the panels showed until
+now, not the recorded depth of the sea floor, although a chart sounding is a floor depth and the figure now
+stands at the floor's square (Calabria 1: "0, 97" at a floor of 187 m; Calabria 2: "0, 141" at a square at 99 m,
+its dot below in the ground); the filled dots kept (the request names ring and square; without the key nothing
+on the panel says what a dot is); the zeros kept in "0, 10". Looked at: three panels at full size, one crop at
+1:1, 15 on a contact sheet (nine of the 115, six `_multiple`).
+
+### 2026-12-10 — site-reports: no 0 m values
+
+Request: "remove the 0, this is everywhere"
+
+Done: `render.site_report.drop_zero_casts: true`: on a site-report panel a station's `cable_out` values of 0 (a
+net towed at the surface) are left out, the figure and the dot that stood on the sea-surface ring ("0, 10" is
+"10"; the ring is a ring again). A station whose only value was 0 (Roscoff 2 and 3, Aarhus 3, Faro 1) has no
+figure, like one without a `cable_out`. The dot's removal is the agent's reading (the request spoke of the
+"0"). The paper panels and the pages still show the zeros. All 115 and the 22 `_multiple` composed again from
+the saved renders (`output/site_reports_2026-12-10.log`, `output/site_reports_multiple_2026-12-10.log`: all
+done, no WARNING, no new render); three looked at (Baie de Veys 1, Roscoff 2, Calabria 2).

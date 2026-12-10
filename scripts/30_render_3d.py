@@ -362,6 +362,8 @@ def main() -> None:
         outside = lambda p: max(abs(p[0, 0]) / meta["width"], abs(p[0, 2]) / meta["height"]) > 0.5 * meta["cell_m"]
         for _, st in stations.iterrows():
             casts = P.casts_of(st.cast_depths_m)
+            if over.get("drop_zero_casts"):                  # a cable_out of 0 (a net towed at the surface) is no sampling depth
+                casts = [d for d in casts if d > 0]
             pts = render.grid_to_world([st.x] * (2 + len(casts)), [st.y] * (2 + len(casts)),
                                        [0.0, float(st.z_grid)] + [-d for d in casts], meta, exag, sea_f)
             if outside(pts):
@@ -376,7 +378,9 @@ def main() -> None:
             page.marker(sx, sy, size=18, face="white", edge=page_style["station"], edge_width=2.5)
             for i, d in enumerate(casts):
                 page.marker(pr["px"][2 + i], pr["py"][2 + i], size=22, face=page_style["station"], edge="white")
-            if casts and over.get("cast_labels"):            # the depths beside their dots; dots that touch share a label
+            if casts and over.get("soundings"):              # the sampling depths as chart soundings beside the sea-floor square
+                page.soundings(fx + page.px(22), fy, casts, size=float(over["soundings"].get("size", 30)), color=page_style["station"])
+            elif casts and over.get("cast_labels"):          # the depths beside their dots; dots that touch share a label
                 from matplotlib import patheffects as pe
                 cy, groups = pr["py"][2:], []
                 for i in np.argsort(cy):
@@ -516,7 +520,7 @@ def main() -> None:
         legend["key_sub"] = country if country not in ("", "nan", "None") else None   # under the site's name
         if not paper.get("key_site", True):                    # no site name or country on the panel: the signs alone, if any
             legend["keys"], legend["key_sub"] = ([("", signs)] if signs else []), None
-        if pinned:                                             # ... the station over the marks of its pin,
+        if pinned and paper.get("key_station", True):          # ... the station over the marks of its pin,
             marks = [("sea surface", "ring")] + [("sampling depth", "dot")] * cast_drawn + [("sea floor", "square")]
             legend["keys"].append((("" if by_id else station_name + (" station " if len(pinned) == 1 else " stations ")) + ", ".join(pinned),
                                    [(name, kind, page_style["station"]) for name, kind in marks]))

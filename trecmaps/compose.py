@@ -107,6 +107,28 @@ class Page:
         return self.ax.text(x, y, s, fontsize=self.pt(size), color=color, ha=ha, va=va, zorder=10,
                             fontfamily=SERIF if serif else SANS, fontweight=weight, **kw)
 
+    def soundings(self, x, y, depths, *, size, color, halo="white") -> None:
+        """Depths written as soundings of a nautical chart (IHO INT 1): whole metres, the decimetres as a
+        smaller digit set lower ("18" with a small "5" for 18.5 m; none when it is 0), no unit. Several
+        depths stand in a row with commas, more than three as their range. From `x` to the right, centred on `y`."""
+        from matplotlib import patheffects as pe
+        ds = sorted({round(float(d), 1) for d in depths})
+        parts = []                                         # (text, small)
+        for k, d in enumerate(ds if len(ds) <= 3 else [ds[0], ds[-1]]):
+            if k:
+                parts.append((", " if len(ds) <= 3 else "\u2013", False))
+            whole, tenth = divmod(int(round(d * 10)), 10)
+            parts.append((str(whole), False))
+            if tenth:
+                parts.append((str(tenth), True))
+        renderer = self.fig.canvas.get_renderer()
+        fx = [pe.withStroke(linewidth=self.pt(5), foreground=halo, alpha=0.85)] if halo else []
+        base = y + self.px(size) * 0.36                    # the baseline of digits centred on y
+        for text, small in parts:
+            t = self.ax.text(x, base + (self.px(size) * 0.22 if small else 0.0), text, fontsize=self.pt(size * (0.68 if small else 1.0)),
+                             color=color, ha="left", va="baseline", zorder=10, fontfamily=SANS, path_effects=fx)
+            x = t.get_window_extent(renderer).x1 + self.px(1)
+
     def polyline(self, px, py, vis, *, color, width, occluded_alpha=0.35):
         """Visible runs solid, hidden runs dotted and faded."""
         px, py, vis = np.asarray(px), np.asarray(py), np.asarray(vis, bool)
