@@ -416,10 +416,11 @@ def draw_legend(page: Page, legend: dict, style: dict, x: float, y0: float, sea_
             return x - page.px(80)
     else:
         strip, lo, hi = legend["land"]
-        page.text(x, y0 - page.px(44), "Land elevation (m)", size=30, color=text, va="bottom")
+        page.text(x, y0 - page.px(44), legend.get("land_title", "Land elevation (m)"), size=30, color=text, va="bottom")
         page.gradient_bar(x, y0, bar_w, bar_h, strip, edge=muted)
-        for frac, value in ((0.0, lo), (0.5, (lo + hi) / 2), (1.0, hi)):
-            page.text(x + frac * bar_w, y0 + bar_h + page.px(10), f"{value:.0f}", size=26, color=muted,
+        ticks = legend.get("land_ticks") or [(0.0, f"{lo:.0f}"), (0.5, f"{(lo + hi) / 2:.0f}"), (1.0, f"{hi:.0f}")]
+        for frac, label in ticks:                          # `land_ticks`: [(fraction of the bar, label)]
+            page.text(x + frac * bar_w, y0 + bar_h + page.px(10), label, size=26, color=muted,
                       ha="center" if 0 < frac < 1 else ("left" if frac == 0 else "right"), va="top")
         x += bar_w + page.px(120)
     if not legend.get("sea"):

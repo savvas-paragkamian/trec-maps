@@ -31,7 +31,7 @@ per-sample archaea table (MAG counts, 16S share), see "Europe maps" under Decisi
   (updated from 1.44.0 on 2026-11-30 at the user's request; the Anavyssos final render is identical).
 - **No `Co-Authored-By: Claude` lines** in commits or PRs. The user commits and merges.
 - Keep it small ("less is more"): eight modules, eight scripts, two YAML files for the transects,
-  plus one module, two scripts and one YAML file for the Europe maps. Nothing hard-coded in
+  plus one module, two scripts and one YAML file for the Europe maps, and the same for the lidar REM. Nothing hard-coded in
   `trecmaps/` that belongs in `config/params.yml` (or `config/europe.yml`).
 - The Europe maps stay apart from the transect workflow (the user: "make this separate from the rest
   of the workflow"): their own config, scripts and output folder, not part of `make maps` / `make all`.
@@ -39,6 +39,10 @@ per-sample archaea table (MAG counts, 16S share), see "Europe maps" under Decisi
   One data file is shared since 2026-12-05: the locator map of the paper panels is drawn from the Natural
   Earth file that `04_get_basemap.py` fetches (`paths.basemap` in `params.yml`), read by the transects' own
   `terrain.read_countries`; no import either way, and a panel without the file is drawn without the map.
+- The lidar REM stays apart too (`config/rem.yml`, `trecmaps/rem.py`, `scripts/05_get_lidar.py`, `scripts/50_rem.py`,
+  `make lidar | rem`): it reads the transect's exports, its Coastal Zones file and (for the GLO-30 column) its grid,
+  and changes none of them. Its downloads go outside the repository, to `paths.lidar_dir` of `rem.yml`
+  (`../../datasets/spatial_data/trec_lidar_dtm/<source>/`, the user's choice of 2026-12-06).
 - Do not name a data source that was not verified; the citations in `params.yml` are the ones to use.
 
 ## Layout
@@ -59,6 +63,9 @@ trecmaps/europe.py                   the table -> per-site layers, Natural Earth
 scripts/04_get_basemap.py, 40_europe_maps.py   the basemap download; the maps (--metric, --style bars|spikes|layers, --quality preview|final|print, --recompose, --set)
 data/raw, data/derived/<t>, output/<id>   <t> = the transect name (thrace_lsi_1), <id> = the name of its figures (042-01_thrace)
 data/raw/naturalearth, data/derived/europe, output/europe   the Europe maps
+config/rem.yml, trecmaps/rem.py      the lidar REM: sources, box, water, plate; REM box, source, water levels, IDW surface, table, colours
+scripts/05_get_lidar.py, 50_rem.py   the lidar window (--dry-run, --survey); the REM, its table and the top-down plate (--prepare-only, --recompose)
+../../datasets/spatial_data/trec_lidar_dtm/<source>/   the lidar windows; data/derived/<t>/rem.*, output/<id>/<id>_rem_*, output/rem/rem_samples.csv
 ```
 
 ## Decisions
@@ -635,8 +642,31 @@ data/raw/naturalearth, data/derived/europe, output/europe   the Europe maps
   water. This changes the front and side views too when they are rendered or recomposed (the top face becomes
   the whole parallelogram); the figures of 2026-11-20 were not redone.
 
+- **Lidar REM** (2026-12-06, PLAN_lidar_rem.md; pilot Bilbao 1, the user's choice). REM = lidar terrain minus a
+  water surface: the sea classes of Coastal Zones at the datum's zero, an inland body at the 10th percentile of the
+  lidar on it (or its bank), on land the inverse-distance mean (k = 8, power 2) of the levels of the nearest
+  water-edge cells (forge3d's REM example). A sea-class cell more than 0.5 m above the datum is land (the
+  polygons are generalised). Box: the land positions and the shallow water's place + 1.25 km, in the source's CRS,
+  2 m cells (the source is saved at its own cells and averaged). Sources verified: the Basque Government's
+  1 m lidar terrain model (WCS 1.0.0 `WCS_KARTOGRAFIA`, `MDT_LIDAR_1M_EGUNERATUENA_MAS_ACTUALIZADA`, CC BY 4.0 by
+  the datos.gob.es record of its 2017 edition, orthometric heights on EGM08-REDNAP by the INSPIRE record) and
+  IGN Spain's MDT05 as a fallback (CC BY 4.0 scne.es). The four pilots of the plan (AHN, IGN France, Scotland)
+  were tested but are not entered yet. Plate: top-down (fov 4 degrees, north up), the ramp of the example with
+  `gamma` 1 and `low_scale_m` 1 m and a clip at 30 m (the example's 0.35 m and square root, made for a
+  floodplain, left all but the beach dark at Bilbao 1), water painted flat after the render, sun from 315 degrees. Colours and stretch
+  are the agent's, for the user to choose. Table: one row per land sample at its event coordinates, no
+  coordinates in it.
+
 ## Gotchas
 
+- **forge3d's sun azimuth** (measured 2026-12-06 on a box on a flat plate, top-down and with the blocks' camera):
+  the tracer counts its azimuth from east (+X) towards south (+Z), so a bearing b is b - 90
+  (`render.compass_to_engine_azimuth`, fixed that day at the user's "fix it"). The 360 - b used until then mirrored
+  the sun about the north-east / south-west line: the blocks' 125 degrees (south-east) lit them from about 325
+  (north-west, behind a block seen from the south), so their cut walls stood in shade; the Europe maps' 3D
+  renders were lit from the mirrored side too, while their drawn spike shadows (`render.sun_vector`) and the
+  blocks' wave shading followed the configured bearing. Every figure rendered before the fix keeps the
+  mirrored light until it is rendered again (`--recompose` reuses the old render).
 - forge3d (1.52.0, Metal; the same held in 1.44.0): `sun_azimuth_deg` is counter-clockwise (pass 360 - bearing); hard
   512 MiB per call; tile sizes must be frame / 2^k; `min_frames >= 2`; `earth_model="flat"`
   needs `refraction_model="none"`. The depth AOV is the **ray distance** (verified: median
@@ -1012,6 +1042,29 @@ make europe Q=final                          # "116 bars in 43 areas", "names on
   page listing transects with their stations, EPSG:3035 for a pan-European overview map.
 
 ## Log
+
+### 2026-12-06 — lidar REM, pilot Bilbao 1
+
+Requests: "make a plan to download this 3DEP lidar DEM and REM for improvemnt of the maps" (the plan:
+PLAN_lidar_rem.md), then "read the plan for lidar and start working on it. save files on ../../datasets/spatial_data/",
+"fstart with a pilot first", "do biblao 01 as pilot".
+
+Done (see Lidar REM under Decisions): `config/rem.yml`, `trecmaps/rem.py`, `fetch.get_coverage`,
+`scripts/05_get_lidar.py`, `scripts/50_rem.py`, `make lidar | rem`. The `trec-maps` environment was created on
+this Linux machine (`forge3d 1.52.0 gpu True`, AMD RX 6400, Vulkan). Bilbao 1: the 1 m window (19 MiB, 98.7%
+valid; the rest is sea outside the coverage), `024-01_bilbao_rem_samples.csv` (144 samples), the plate at preview
+and final (`median rendered/projected = 1.0000x`). Found on the way: the sun azimuth (Gotchas), a cap on the
+cells that coarsened the download box, the ring moire on the flat sea. Then, at the user's "fix it", the sun in `render.compass_to_engine_azimuth` itself
+(b - 90; the REM's local correction removed): the REM plate is identical, pixel for pixel; St Abbs 1's section
+rendered with the fix as `018-01_st_abbs_block_final_section_sunfix` beside the old one: lit walls, flatter land. Then (the user: "make a new 024-01_bilbao_block_final_section_rem_paper with forge3d , use lidar instead of dem."):
+`30_render_3d.py --lidar` (with `--tag _rem`) renders the block from `rem.lidar_grid`: the transect's grid at 2 m
+(`rem.yml` `block.cell_m`), lidar heights on land (`05_get_lidar.py --grid`: the whole grid box at 2 m, 13 MiB),
+GLO-30 / EMODnet elsewhere, the land coloured by its REM, the panel's legend a REM bar
+(`compose.draw_legend` takes `land_title` and `land_ticks`); `section_grid` carries `rem` through the cut.
+Lidar at or under 0 m connected to the sea now counts as sea (harbour water and wet rock had shown as
+"land below its water level"). Bilbao 1: front 3.99 km, x1.9 / x3.8, panel and page `_section_rem`.
+Not done: the other pilots' sources, the
+survey of all transects, README.
 
 ### 2026-11-02 — repository created, Anavyssos pilot
 

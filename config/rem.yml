@@ -1,0 +1,75 @@
+# The lidar terrain and relative elevation model (REM) of a transect: its own workflow, apart from the grid and the
+# figures of params.yml (scripts/05_get_lidar.py, scripts/50_rem.py, trecmaps/rem.py; PLAN_lidar_rem.md).
+# REM = the lidar terrain minus a water surface interpolated (inverse distance) from the levels of the nearest water
+# (sea, lagoon, estuary, river, lake), as in forge3d's examples/platte_rem_forge3d.py.
+
+paths:
+  lidar_dir: ../../datasets/spatial_data/trec_lidar_dtm   # downloads, <source>/<transect>.tif (relative to the repository)
+
+box:                          # the REM box: the land positions plus a margin, in the source's metric CRS
+  margin_m: 1250
+  cell_m: 2                   # the REM's cell; the source is downloaded at its own resolution (res_m) and averaged
+  max_cells: 4000000
+
+# Sources, tried in order: the first whose `extent` (lon/lat) holds the box is used. Verified before entry
+# (licence, datum, a test window); see the log in AGENTS.md.
+sources:
+  es_euskadi:
+    kind: wcs10               # WCS 1.0.0 GetCoverage, bbox + resx/resy in `crs`
+    url: "https://www.geo.euskadi.eus/WCS_KARTOGRAFIA"
+    coverage: MDT_LIDAR_1M_EGUNERATUENA_MAS_ACTUALIZADA   # the most recent lidar terrain model ("eguneratuena / más actualizada")
+    crs: "EPSG:25830"
+    res_m: 1
+    nodata: -3.4028234663852886e+38   # outside the coverage (the sea); the file does not declare it
+    extent: [-3.4817, 42.4516, -1.6835, 43.4587]          # from DescribeCoverage
+    datum: "orthometric, EGM08-REDNAP geoid (Alicante)"
+    citation: "Gobierno Vasco / geoEuskadi, MDT LiDAR 1 m (WCS_KARTOGRAFIA), CC BY 4.0"
+  es_ign:
+    kind: wcs20               # WCS 2.0.1 GetCoverage, subset x/y in `crs`, native cells
+    url: "https://servicios.idee.es/wcs-inspire/mdt"
+    coverage: Elevacion25830_5
+    crs: "EPSG:25830"
+    res_m: 5
+    nodata: null
+    extent: [-9.5, 35.8, 4.4, 43.9]                     # mainland Spain and the Balearics (zone 30 coverage, also used across 29/31)
+    datum: "orthometric, EGM08-REDNAP geoid (Alicante)"
+    citation: "MDT05 (c) Instituto Geográfico Nacional de España, CC BY 4.0 scne.es"
+
+water:
+  # Copernicus Coastal Zones 2018 classes (params.yml, sources.coastal_zones) that are water
+  codes: [81100, 81200, 81300, 82100, 82200, 82300, 82400, 83100, 83200, 83300, 84100, 84200]
+  sea_codes: [83200, 83300, 84100, 84200]   # level = sea_level_m (estuaries, inlets, open sea, coastal waters)
+  sea_level_m: 0.0                          # the zero of the source's datum
+  sea_land_tol_m: 0.5                       # a sea cell whose lidar is higher than this above sea level is land (the polygons
+                                            # are generalised: beaches and cliff feet)
+  inland_percentile: 10                     # an inland water body's level: this percentile of the lidar on it (or on its bank)
+  k_nearest: 8
+  idw_power: 2
+
+plate:
+  # colours as forge3d's REM example: the stretch (log1p(rem / low_scale_m) / log1p(clip / low_scale_m)) ** gamma,
+  # the "rocket" ramp from cream (at the water's level) to near black
+  low_scale_m: 1.0             # the example's 0.35 m with gamma 0.5 is for a floodplain; on a coast it left 2 m dark
+  gamma: 1.0
+  clip_percentile: 99
+  clip_m: 30                  # ... and at most this: a coast's hills (Bilbao 1: 260 m at the 99th) leave only the first metres
+                              # of the ramp to the land near the water
+  ramp: [[0.0000, "#03050f"], [0.0941, "#241431"], [0.1882, "#481c48"], [0.2824, "#6e1f57"], [0.3765, "#971c5b"],
+         [0.5020, "#cb1b4f"], [0.6275, "#ec4c3e"], [0.7529, "#f58860"], [0.8745, "#f6bb97"], [1.0000, "#faebdd"]]
+  below: "#5aa0b4"            # land below the water level (REM < 0)
+  water: "#2c4a63"
+  exaggeration: 1.0
+  sun: {azimuth_deg: 315, elevation_deg: 40, intensity: 10}
+  env_intensity: 1.6
+  camera: {fov_y_deg: 4, fill: 0.92}   # narrow: the relief barely shifts outward from the centre
+  quality:
+    preview: {size: [1600, 1600], frames: 6}
+    final: {size: [3200, 3200], frames: 48}
+
+grid:                         # the lidar over the transect's whole grid box (05_get_lidar.py --grid), for a block
+  res_m: 2                    # requested from the service at this cell (the 1 m over 6 x 5 km would be 125 MB)
+block:                        # 30_render_3d.py --lidar: the transect's grid at this cell, lidar heights and REM colours on land
+  cell_m: 2
+
+table:
+  radius_m: 5                 # the median of the lidar within this radius of a sample

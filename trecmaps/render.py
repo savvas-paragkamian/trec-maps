@@ -3,7 +3,9 @@
 Engine conventions (verified on forge3d 1.44.0, Metal, in ~/projects/crete3d; unchanged in 1.52.0):
   * grid column -> +X (east), grid row -> +Z (south), height -> +Y;
   * the plate is centred on the origin, in units of ``spacing`` (metres here);
-  * ``sun_azimuth_deg`` runs counter-clockwise relative to compass bearings;
+  * ``sun_azimuth_deg`` is counted from +X (east) towards +Z (south): a compass bearing b is b - 90 (measured on
+    1.52.0 on 2026-12-06 from a box's shadow, top-down and oblique; 360 - b, used until then, mirrored the sun
+    about the north-east / south-west line);
   * every native call has a hard 512 MiB budget (about 50 bytes per cell plus the tile);
   * tile sizes must be the frame size divided by a power of two (float32 sensor_rect check).
 """
@@ -24,7 +26,8 @@ def srgb_to_linear(rgb: np.ndarray) -> np.ndarray:
 
 
 def compass_to_engine_azimuth(compass_deg: float) -> float:
-    return (360.0 - float(compass_deg)) % 360.0
+    """Compass bearing of the sun -> forge3d's `sun_azimuth_deg` (from +X east towards +Z south)."""
+    return (float(compass_deg) - 90.0) % 360.0
 
 
 def compass_unit(compass_deg: float) -> tuple[float, float]:

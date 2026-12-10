@@ -72,6 +72,33 @@ def get_json(url: str, params: dict, *, tries: int = 3, timeout: float = 600) ->
     raise SystemExit(f"{url}: {problem} ({tries} tries)")
 
 
+def get_coverage(url: str, query: dict, dest: Path, *, dry_run: bool = False, timeout: float = 600, log=print) -> bool:
+    """Save the answer of a coverage request (WCS GetCoverage, WMS GetMap) as `dest` via `dest.part`; skip when
+    `dest` exists. A service reports an error as XML in a 200 answer: anything but a TIFF stops the script."""
+    dest = Path(dest)
+    if dest.exists():
+        log(f"have {dest.name} ({dest.stat().st_size / 2**20:.1f} MiB), skipped")
+        return True
+    full = url + "?" + urllib.parse.urlencode(query, doseq=True, safe=",:()")
+    if dry_run:
+        log(f"would request {full}")
+        return False
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    part = dest.with_name(dest.name + ".part")
+    req = urllib.request.Request(full, headers={"User-Agent": USER_AGENT})
+    with urllib.request.urlopen(req, timeout=timeout) as resp, open(part, "wb") as f:
+        shutil.copyfileobj(resp, f, length=1 << 20)
+    with open(part, "rb") as f:
+        magic = f.read(4)
+    if magic not in (b"II*\x00", b"MM\x00*", b"II+\x00", b"MM\x00+"):
+        head = part.read_bytes()[:400].decode("utf-8", "replace")
+        part.unlink()
+        raise SystemExit(f"{url}: the answer is not a GeoTIFF: {head}")
+    part.rename(dest)
+    log(f"saved {dest.name} ({dest.stat().st_size / 2**20:.1f} MiB)")
+    return True
+
+
 def read_cog_window(url: str, lonlat: tuple, dest: Path, *, refresh: bool = False, dry_run: bool = False, log=print) -> bool:
     """Save the lon/lat window of a cloud-optimised GeoTIFF: GDAL fetches only the blocks it needs.
     `refresh` reads a window that exists again; the old file stays until the new one is saved."""

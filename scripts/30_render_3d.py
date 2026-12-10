@@ -41,6 +41,9 @@ def main() -> None:
     ap.add_argument("--site-report", action="store_true",
                     help="the compact panel for the site reports: the paper panel with render.site_report merged "
                          "over render.paper (station ids as labels, the north arrow and the depth bar under the block)")
+    ap.add_argument("--lidar", action="store_true",
+                    help="the land from the lidar of config/rem.yml (2 m), coloured by its relative elevation (REM) "
+                         "instead of the land cover; use with a --tag, e.g. _rem")
     args = ap.parse_args()
     params, tcfg = setup(args)
     R = params["render"]
@@ -55,6 +58,12 @@ def main() -> None:
     log = lambda m: C.log("render", m)
     derived, out, stem = C.transect_dirs(params, tcfg)
     grid = terrain.load_grid(derived)
+    lidar = None
+    if args.lidar:                                           # the lidar block: lidar heights on land, REM colours
+        from trecmaps import rem as rem_mod
+        rem_cfg = rem_mod.load_cfg()
+        grid = rem_mod.lidar_grid(params, tcfg, rem_cfg, grid, log=lambda m: C.log("render", m))
+        lidar = {"cfg": rem_cfg, "source": grid.pop("source")}
     prof = pd.read_csv(derived / "profile.csv")
     stations = pd.read_csv(derived / "stations.csv")
     land_samples = pd.read_csv(derived / "land_samples.csv")
@@ -90,7 +99,13 @@ def main() -> None:
             f"{sec['land_fraction']:.0%} land, line turned {sec['turned_deg']:.1f} deg about {about[sec['pivot']]} "
             f"({sec['room_m']:.0f} m in front of the land points), seen looking towards {sec['view_bearing_deg']:.0f} deg")
     meta, z, land = grid["meta"], grid["z"], grid["land"]
-    layer = render.land_layer(R["albedo"].get("land_mode"), grid, params["sources"])   # the classes that colour the land
+    layer = None if lidar else render.land_layer(R["albedo"].get("land_mode"), grid, params["sources"])   # the classes that colour the land
+    if lidar:                                                # the REM's colours and the value of the darkest
+        PL = lidar["cfg"]["plate"]
+        rem_g = grid["rem"]
+        known = land & np.isfinite(rem_g) & (rem_g > 0)
+        rem_hi = max(float(np.percentile(rem_g[known], PL["clip_percentile"])) if known.any() else 1.0, 0.5)
+        rem_hi = min(rem_hi, float(PL.get("clip_m") or rem_hi))
     if not section and (side or str(camera_cfg.get("azimuth_deg", "auto")).lower() == "auto"):
         from pyproj import Geod
         shore, inland = ls.iloc[0], ls.iloc[-1]
@@ -164,6 +179,11 @@ def main() -> None:
     else:
         cut_rgb = C.hex_to_rgb(B.get("cut_face_color", "#c9bfae"))
         albedo = render.make_albedo(z, land, R["albedo"], layer)
+        if lidar:                                            # the land by its height above the nearest water
+            rem_rgb = rem_mod.ramp(rem_mod.ramp_t(rem_g, rem_hi, PL["low_scale_m"], PL.get("gamma", 0.5)), PL["ramp"])
+            rem_rgb[rem_g < 0] = C.hex_to_rgb(PL["below"])
+            paint = land & np.isfinite(rem_g)
+            albedo[paint, :3] = render.srgb_to_linear(rem_rgb[paint])
         z_render = render.exaggerate_sea(z, sea_f)
         if pad > 0:
             z_render, albedo = render.pad_block(z_render, albedo, pad, base_z * sea_f, cut_rgb)
@@ -466,6 +486,16 @@ def main() -> None:
                                  "extent": L["extent"], "dot": dot, "colors": L["colors"]}
             caption = [f"Locator map: {params['sources']['basemap']['citation']}"]
     credits = [f"Land: {params['sources']['dem']['citation']}"]
+    if lidar:
+        lsrc = lidar["source"][1]
+        credits = [f"Land: {lsrc['citation']}, heights {lsrc['datum']}; elsewhere {params['sources']['dem']['citation']}",
+                   "Land colour: relative elevation, the height above the nearest water (Copernicus Coastal Zones 2018 water; "
+                   "inverse-distance water surface as in forge3d's REM example)"]
+        frac = np.linspace(0, 1, 256)
+        legend["land"] = (rem_mod.ramp(0.93 - 0.90 * frac, PL["ramp"])[None], 0.0, rem_hi)
+        legend["land_title"] = "Height above the nearest water (m)"
+        legend["land_ticks"] = [(float(rem_mod.ramp_frac(v, rem_hi, PL["low_scale_m"], PL.get("gamma", 0.5))), f"{v:g}")
+                                for v in (0, 1, 2, 5, 10) if v < 0.8 * rem_hi] + [(1.0, f"{rem_hi:.0f}+")]
     if layer:
         what, product = {"coastal_zones": ("Land cover / land use", "Copernicus Coastal Zones 2018"),
                          "landcover": ("Land cover", "ESA WorldCover 2021")}[layer["key"]]
