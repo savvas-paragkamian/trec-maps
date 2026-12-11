@@ -462,7 +462,8 @@ scripts/05_get_lidar.py, 50_rem.py   the lidar window (--dry-run, --survey); the
   labels on the block until the user says otherwise; `--set page.callouts=true camera.min_top_frac=0.32`
   turns them (without the headroom Bergen 1's two labels found no room).
 - **Paper panel** (`--paper`, `..._paper`; the user: "an additional one with minimal tex in order to include in
-  a paper figure"): the page of any view on white, without title, credits, notes, symbol key, shadow,
+  a paper figure"; its labels, pin, legend and the band under the block are since 2026-12-11 as in The paper
+  panel after the site reports, below; what follows here is the panel of 2026-12-04 to 2026-12-06): the page of any view on white, without title, credits, notes, symbol key, shadow,
   vignette or the line along the path; labels are "Tara Europa" for a station (a word to a line; see The
   station's name and colour), "soil transect", "shoreline sediment" and "shallow water", a station's
   sampling depths stand in small figures beside the dots of its pin (see The depths beside the pin), the
@@ -629,7 +630,74 @@ scripts/05_get_lidar.py, 50_rem.py   the lidar window (--dry-run, --survey); the
   - Not done: the profile's and the schematic's strips (Coastal Zones has them), the layer in `grid.npz`,
     the pages and paper panels of all transects (the flag works for them), "Na" told apart by its
     biological zone.
-- **Site-report panel** (`--site-report`, `..._site-reports`; 2026-12-07, see the log): the paper panel with
+- **The paper panel after the site reports** (2026-12-11, the user: "take all the changes of the site reports
+  and apply to paper section. Include also the notation of meters in the legend, add the distance of soil
+  samples and their altitude with the same notation, keep the europe map and expand the legend with the names
+  of tara sample ids and lsi trancect id. Then edit the site reports: remove the depth notation and make small
+  the second sampling dot, rename the TE_ to Offshore water").
+  - `render.paper` now holds what the site reports had gathered since 2026-12-07, and `render.site_report`,
+    still merged over it, is the short list of what a site report leaves out. From the site reports: the
+    labels "soil", "sediment", "shoreline water" and the station's id over its pin (`station_label: id`), no
+    0 m casts, the sampling depths beside their dots and the sea floor's depth under the pin as chart
+    soundings with no square, the depth bar and the north arrow lying on the water's plane in the band
+    under the block, no sample signs in the key, the PNG at twice the page's pixels. The panel's own: the map
+    of Europe and the keys. The habitat version is a flag as before (`--paper --habitats`).
+  - The legend stands in two rows (`paper.legend_head`). First the locator and the keys side by side
+    (`draw_legend` with those alone: a legend without classes and without `land`), under it the classes as
+    on a site report (two to a column, more where the row would run off the frame). In one row the parts
+    do not fit: locator, two keys, nine land and ten seabed classes come to about 4 200 px at nine rows
+    against a frame of 3 840 (St Abbs; added up from the parts' widths, not drawn).
+  - The first key: the site's name with its LSI id, the country, then the soil positions (`paper.soil_table`,
+    `legend["table"]`): on one row the soil's triangle, "soil" and the headings "from shore (m)" and
+    "altitude (m)", under the headings a row of two figures per position, the nearest first, in the
+    soundings' notation (`Page.soundings`, which serves any figure in metres). The distance is the export's
+    `shore_distance` (as everywhere; see the review of 2026-12-05 for what line it counts from). The
+    altitude is the samples' own `Elevation (m)`, the median of a position's samples
+    (`sites.load_land_positions` reads it as `elevation_m`; whole metres as recorded; 320 of the 339 soil
+    positions have one), else the height of the grid there, rounded (`value: grid` takes the grid's for
+    all). The two differ: by a median of 3.7 m, by over 5 m at 109 positions and over 10 m at 23 (Porto 1's
+    inland position is recorded at 22 m and stands on 3.5 m of GLO-30), so a figure in the table can
+    disagree with the block's axis. Recorded was taken because the seabed's sounding is the station's
+    recorded depth too; the choice is the agent's. The shoreline sediment is not in the table (the request
+    names the soil samples).
+  - The second key: "Tara Europa station TE_067" ("stations TE_176, TE_177") over the marks of the pin as
+    the block draws them: the ring "sea surface", the dot with a figure beside it "sampling depth (m)", a
+    sloping figure in the seabed sounding's white and halo "sea floor depth (m)", and last the notation:
+    the figure, then "= 12.5 m". The figure is a sample, 12.5 with its small 5 (`compose.FIGURE_SIGNS`), as
+    a chart's legend has one, not a value of the station. No "sampling depth" row without a `cable_out`;
+    without a station the notation stands under the soil table.
+  - `Page.soundings` sets the small digit a little nearer its metres (0.06 of the size): in the legend's
+    smaller, halo-less figures it stood off like a second number. The block's figures moved with it.
+  - Readings, the agent's, said to the user: "all the changes of the site reports" as their labels, pin,
+    notation and layout for every paper panel, with the habitat version beside the plain one (both were
+    composed: `_section_paper`, which replaces the panels of 2026-12-06, and `_section_habitats_paper`);
+    the id over the pin as the site reports had it when the request came ("Offshore water" stands in its
+    second half, for the site reports); distance and altitude in the legend, not on the block (the soil
+    positions are a few pixels apart there); "the notation of meters" as the sample figure with its
+    meaning and "(m)" in every heading; "the names of tara sample ids and lsi transect id" as the keys'
+    headings, which the panel had until the site reports dropped them.
+  - The site reports (`render.site_report`): no depth figures (`soundings`, `seabed_sounding`: null) and no
+    square in their place (`seabed_square: false`: the pin's dashed line ends on the floor), the dots of the
+    sampling depths at 12 reference pixels instead of 22 (`cast_dot_px`; the ring at the surface is 18), the
+    label "Offshore water", a word to a line (`station_label: name`, `station_name`; with the capital the
+    user gave it), still no site name, station key, soil table or locator. Since the afternoon of
+    2026-12-11 the land team's labels have that capital too, on a site report: "Soil", "Sediment",
+    "Shoreline water" (`site_report.labels`; the user, told that "Offshore water" alone had one: "do the same
+    with labels to habitat site reports"; read as: capitals for the other labels. The reading is the
+    agent's). The paper panel's labels stay lower-case. A station's id is nowhere on a site-report panel now; with two stations (`_multiple`) both pins
+    say "Offshore water". Readings, the agent's: "the depth notation" as every depth figure, the sea floor's
+    with the sampling depths'; "the second sampling dot" as the filled dot under the ring, every one of a
+    pin's.
+  - Sizes (PNG at twice the page's pixels, so 600 dpi for the old 300): the paper panel is a median of
+    6 519 x 3 678 px plain and 6 595 x 3 473 px with the habitats (27.9 x 14.7 cm; 11.0 to 18.2 cm high),
+    the site report with the habitats 6 597 x 2 562 px (10.8 cm high). The paper panel of 2026-12-06 was
+    28 x 14 cm with one legend row; the second row costs about what the band under the block and the lower
+    blocks of the habitat version save.
+  - Not done: paper panels of the `_multiple` cuts, of the front and side views (the settings hold for
+    them; none was composed).
+- **Site-report panel** (`--site-report`, `..._site-reports`; 2026-12-07, see the log; since 2026-12-11 most
+  of what follows is `render.paper`'s and the site reports have no figures and no id, see The paper panel
+  after the site reports): the paper panel with
   `render.site_report` merged over `render.paper`, from the same saved render. Labels "soil", "sediment",
   "shoreline water" (`labels`) and the station's id over its pin (`station_label: id`; the key's heading is the
   id alone, so "Tara" is nowhere on the panel); the key has no sample signs (`key_samples: false`): site name,
@@ -980,6 +1048,10 @@ scripts/05_get_lidar.py, 50_rem.py   the lidar window (--dry-run, --survey); the
   misses, up to four pixels, as far water. This is in every block figure composed from now on: of three
   plain site-report panels composed again, St Abbs 1 and Calabria 4 `_multiple` differ from before at that
   one spot (225 and 93 pixels of the PNG), Schinias not at all.
+- The sample export has `Elevation (m)` per sample (whole metres; 4 616 of the 4 928 LSI rows have one, -12 to 90 m) and an
+  `Altitude (m)` that is empty; the site attribute `elevation` is one value per site.
+- A batch's minutes: read them off the log's times (`stat` of the log against the start), not off the first
+  minute's count: "11 min" was written for a batch of 9.6.
 - A pattern with backticks inside double quotes is run by the shell (`grep "...`--habitats`..."` said
   "--habitats: command not found" and searched for less): single quotes.
 
@@ -992,18 +1064,39 @@ python scripts/10_build_grid.py --force      # prints z range, land fraction, st
 python scripts/20_profile_2d.py              # "leg ... routed through N waypoints", "marine legs stay at sea", station depth checks
 python scripts/30_render_3d.py               # "median rendered/projected = 1.000x" and "path: 100% visible"
 python scripts/30_render_3d.py --transect st_abbs_lsi_1 --view section   # "section through shoreline and TE_067: front 5.13 km, 2.31 km deep, 22% land, line turned 8.1 deg about TE_067 (500 m in front of the land points)", no WARNING
-make paper T=st_abbs_lsi_1 V=section Q=final # the panel from its saved render: no "is missing" line (the locator's basemap), no WARNING; "for the caption: ... Locator map: Natural Earth 5.1.2 (public domain)"
+make paper T=st_abbs_lsi_1 V=section Q=final # the panel from its saved render: no "is missing" line (the locator's basemap), no WARNING; "soil positions, from the shore / altitude (m): 16 / 8, 112 / 40, 233 / 50"; "for the caption: ... Locator map: Natural Earth 5.1.2 (public domain)"
+make papers Q=final J=4                      # the paper panel of every section from the saved renders: 115 "done", "failed:" empty, 7 min (F=--habitats: ..._section_habitats_paper, 9 min)
 make sections Q=final J=4                    # the section view and its paper panel of every transect, four at a time: 115 "done", "failed:" empty, 16 min; logs in output/logs, no WARNING in them (TS="a b" for some)
 make seabed T=st_abbs_lsi_1                  # "370 polygons touch the grid box", "saved ... (370 polygons inside the box, 14 classes, 25 KiB)"; again: "skipped"
 make site-report T=st_abbs_lsi_1 V=section Q=final F=--habitats   # "reusing render_final_section.npz", "2 wall pixels with the depth of a hit behind the wall mended", "seabed habitats: circalittoral mud 27%, offshore circalittoral mud 23%, ...", no WARNING; ..._section_habitats_site-reports: the sea of the plain panel with tinted patches, the depth bar under the block
 make site-report T=aarhus_lsi_2 V=section Q=final F=--habitats    # "the sea is 13 m deep at most: the block is drawn down to -25 m, not to the render's -50 m (11 m of ground under the deepest floor; ...)"; the floor's line in the cut has no pixel steps at 1:1
-make site-reports Q=final J=4 F=--habitats   # 115 "done", "failed:" empty, 11 min; without F the panels are pixel for pixel those of before, but where a miss by the far water is now filled (see Gotchas)
+make site-reports Q=final J=4 F=--habitats   # 115 "done", "failed:" empty, 10 min; without F the panels are pixel for pixel those of before, but where a miss by the far water is now filled (see Gotchas)
 make all Q=preview                           # every transect, about 40 min; failures land in output/failed.txt
 make europe Q=final                          # "116 bars in 43 areas", "names on 16 areas", "474 spikes ... in 43 areas", no "no free spot" WARNING; 90 s (Q=print: 6 min, Q=web: 30 s)
 ```
 
 ## Status and next steps (2026-12-06)
 
+- Paper panels and site reports (2026-12-11, see The paper panel after the site reports under Decisions and
+  the log): every transect has the paper panel anew, plain (`<id>_block_final_section_paper`, which
+  replaces the panel of 2026-12-06) and with the habitats (`..._section_habitats_paper`), and its site
+  report anew, plain and with the habitats, and the 22 `_multiple` site reports both ways. The user
+  committed the state of the night before as "best version so far of site reports" (85d5d00) and has not
+  seen this one. Open, all said to the user:
+  - Whether the paper panel was meant with the habitats, plain, or both (both are on disk).
+  - The label over a pin on the paper panel is the station's id; "Offshore water" was given for the site
+    reports (`paper.station_label`).
+  - The soil positions' altitude is the samples' recorded `Elevation (m)`: it is under zero at six panels
+    (Sylt 2's coastal position -5 m, Helsingor 1's inland -3, Lorient 3 and Split 1 -2, Aarhus 1 and Ancona
+    1 -1) and differs from the drawn ground by over 10 m at 23 positions; seven panels have positions
+    without one and show the grid's height (0 m at several). `soil_table.value: grid` gives the drawn
+    ground for all. St Andrews 1's three soil positions are all recorded 40 m from the shore.
+  - The site reports with the habitats have "Soil", "Sediment", "Shoreline water" beside "Offshore water"
+    since the afternoon (the reading of "do the same with labels", see Decisions). The plain site reports
+    were not composed again and still say "soil", "sediment", "shoreline water" (`make site-reports Q=final
+    J=4` gives them the capitals: the setting is one for both); the paper panels are lower-case by design.
+  - `output/top3/` still holds copies of four paper panels of 2026-12-06 (the old layout) and of the pages.
+  - No paper panel of the `_multiple` cuts, none of the front and side views.
 - Seabed habitats (2026-12-10, see Decisions and the log): every transect has
   `<id>_block_final_section_habitats_site-reports` (115) and the 22 with two stations
   `..._section_multiple_habitats_site-reports`, beside the panels of before, which are unchanged. The user
@@ -2249,7 +2342,7 @@ Gotchas): white dots in the blocks cut off higher (`render.mend_walls`, `trim_ba
 and a miss shut in by the far water (`far_water`; in every block figure from now on).
 
 Runs, from the saved renders, no new render: `output/site_reports_habitats_2026-12-10f.log` (115 done, none
-failed, 11 min), `output/site_reports_multiple_habitats_2026-12-10f.log` (22 figures; Anavyssos nothing to do,
+failed, 10 min), `output/site_reports_multiple_habitats_2026-12-10f.log` (22 figures; Anavyssos nothing to do,
 Villefranche 1 no cut, as before); no other WARNING in the logs. 99 and 16 blocks are drawn with less ground;
 wall pixels were mended in 54 and 7 (112 and 26 pixels).
 
@@ -2259,3 +2352,60 @@ Sopot 2, Turku 1, Lorient 1, Anavyssos and Calabria 4 `_multiple` (the five with
 a white dot before); all 115 and the 22 on contact sheets (660 px a figure). The plain site-report panels of
 St Abbs 1, Schinias and Calabria 4 `_multiple` were composed again for the comparison (see Gotchas) and are
 on disk so; the other plain panels are those of before.
+
+### 2026-12-11 — the paper panel after the site reports; the site reports without figures
+
+Request: "take all the changes of the site reports and apply to paper section. Include also the notation of
+meters in the legend, add the distance of soil samples and their altitude with the same notation, keep the
+europe map and expand the legend with the names of tara sample ids and lsi trancect id. Then edit the site
+reports: remove the depth notation and make small the second sampling dot, rename the TE_ to Offshore water"
+
+Readings, the agent's (see The paper panel after the site reports under Decisions, where each is given with
+what else it could mean).
+
+Done: `render.paper` and `render.site_report` in `params.yml` written again (the paper panel has the site
+reports' labels, pin, soundings, band and PNG size; a site report is that without figures, keys, table and
+map); `compose.py`: `Page.soundings` returns its end, takes no halo and a figure under zero, the figure signs
+of a key (`FIGURE_SIGNS`, `draw_symbol`), the table under the first key and a row without classes in
+`draw_legend`; `sites.load_land_positions` reads `elevation_m`; `30_render_3d.py`: the station's key as the
+block draws the pin, the soil table, the notation, the legend's first row (`legend_head`), `seabed_square`,
+`cast_dot_px`; `make papers` and `F=` for `make paper`; README.
+
+Runs, from the saved renders, no new render, four at a time (34 min in all: 7 to 9 for a batch of 115):
+`output/site_reports_habitats_2026-12-11.log` and `output/site_reports_multiple_habitats_2026-12-11.log` (115
+done, 22 figures), `output/papers_habitats_2026-12-11.log` and `output/papers_2026-12-11.log` (115 done each),
+`output/site_reports_2026-12-11.log` and `output/site_reports_multiple_2026-12-11.log` (115 done, 22 figures). None failed;
+no WARNING in the logs but Villefranche 1's `_multiple` (no cut, as before).
+
+Checked: a page without `--paper` is pixel for pixel the one of before (Schinias' section page). Eight
+panels at full size before the batches (St Abbs 1 paper plain and with habitats, its site report, Schinias
+without a station, Anavyssos with two, Helsingor 2 with four soil positions and no cast, Bergen 1, Naples 2's
+`_multiple` site report) and the legend's first row of St Abbs 1 at 1:1; then all 115 paper panels with the
+habitats on contact sheets (660 px a figure, the whole panel with its legend), of the plain ones two sheets
+of twelve, of the site reports with the habitats all 115 and the 22 `_multiple` (the drawings), of the
+plain site reports every seventh. 504 figures were written; none of them is older than the batch.
+
+On the way: `Page.soundings` was given its figure under zero while the two plain batches ran (the six
+negative altitudes had come up on the first sheets); for whole metres, which is all the tables hold, it
+writes what it wrote before, so the batches were not run again.
+
+### 2026-12-11 — capitals for the labels of the habitat site reports
+
+Request: "do the same with labels to habitat site reports" (after the report of the entry above, which said
+that "Offshore water" has a capital and the other labels have none).
+
+Read as: the other labels with a capital too, on the site reports with the habitats. The reading is the
+agent's; the other things "the same" could be (the paper panel's legend or its soil table on a site report)
+were set aside because the user had taken name, key and figures off the site reports.
+
+Done: `site_report.labels` in `params.yml` ("Soil", "Sediment", "Shoreline water"); README. No code changed.
+
+Runs, from the saved renders: `output/site_reports_habitats_2026-12-11b.log` and
+`output/site_reports_multiple_habitats_2026-12-11b.log` (115 done, 22 figures, 11 min for both; none failed, no
+WARNING but Villefranche 1's `_multiple`, no cut, as before). The plain site reports and the paper panels
+were not composed again (see Status).
+
+Checked: St Abbs 1 at full size before the batch; after it every fifth of the 115 and every second of the 22
+on two sheets (the labels and the top of the block): the four labels have their capitals. 137 figures
+written, none older than the batch.
+

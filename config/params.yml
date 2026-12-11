@@ -323,37 +323,48 @@ render:
     background: "#ffffff"
     shadow: 0.0                         # the soft shadow under the block (0.45 on the page)
     draw_path: false                    # no line along the path: the triangles mark the land transect
-    cast_labels: true                   # the sampling depths of a station in small figures beside the dots of its pin ("45 m"; dots that touch share one)
-    station_name: Tara Europa           # what the panel calls a station: the label over its pin (one word to a line) and "<name> station TE_067" in the key
-    compass: {radius_px: 44}            # a north arrow in a ring (reference pixels), one shape on every panel, in the legend row over the depth bar; up = the way the view looks
-    legend: true                        # under the drawing: the locator, the key (the site and its country over its samples, the station over the marks of its pin), the classes and the depth bar
-    legend_max_rows: 9                  # the legend is as many rows high as the key (five at least with the compass in it, else four); more classes to a column, up to this, when the row is wider than the frame
+    labels: {soil: soil, sediment: sediment, shore_water: "shoreline\nwater"}   # the labels of the land team's steps
+    station_label: id                   # the label over a pin: the station's id (TE_067); anything else: `station_name`, a word to a line
+    station_name: Tara Europa           # what the panel calls a station: "<name> station TE_067" heads its key
+    drop_zero_casts: true               # a station's 0 m values (a `cable_out` of 0: a net towed at the surface) are left out: no dot on the ring, no "0"
+    soundings: {size: 30}               # a station's sampling depths beside their dots as chart soundings (IHO INT 1): whole metres, the decimetre a smaller
+                                        # digit set lower, no unit ("18" + small "5" for 18.5 m); dots that touch share one row of figures
+    seabed_sounding: {size: 30, color: "#ffffff", halo: "#43301f", value: recorded}   # no square at the pin's foot: the depth of the sea floor there as a chart sounding in sloping
+                                        # figures (INT 1: a sounding in its true position), on the ground's side of the floor; recorded = the station's depth in the export
+                                        # (grid = the drawn floor)
+    compass: {radius_px: 60, flat: true}   # the north arrow without a ring, lying on the plane of the water (through the camera), under the block beside the scale bar
+                                        # (without `flat`: in a ring, turned for the viewer, over a depth bar that stands in the legend row)
+    depth_bar: band                     # the depth bar on one line under the block, not at the end of the legend row
+    legend: true                        # under the drawing: the locator and the keys, then the classes
+    legend_head: true                   # the locator and the keys stand in a row of their own, the classes in a row under it (false: all in one row)
+    key_samples: false                  # the key does not list the samples' signs (their labels name them)
+    soil_table: {value: recorded}       # under the site's name: every soil position's distance from the shore (the export's shore distance) and its altitude, in the
+                                        # soundings' notation. recorded = the median of the samples' own elevation (whole metres; the grid's height where a position has
+                                        # none), grid = the height of the drawn ground there. Remove for no table
+    legend_rows: 2                      # the classes two to a column ...
+    legend_max_rows: 9                  # ... and more, up to this, when the row would run off the frame
     locator:                            # a small map of Europe with the site as a red dot (after the locator of trec-coastal-microbiome); remove for none
       crs: "EPSG:3035"                  # ETRS89-extended / LAEA Europe
       extent: [2350000, 1300000, 5900000, 4850000]   # xmin, ymin, xmax, ymax: Ireland to the Aegean, Gibraltar to the Arctic Circle
       clip_lonlat: [-70, 15, 100, 88]   # the polygons are cut to this box before they are projected
       exclude: [Greenland]
       colors: {sea: "#a9c6d8", land: "#e9e4d8", home: "#cfc6b4", border: "#b9b1a3", dot: "#d7191c"}   # home: the site's country
-    extra_rows_frac: 0.4                # canvas added under the frame for that legend, as a fraction of its height
+    png_scale: 2                        # the PNG at twice the page's pixels (600 dpi where the page has 300): sharp texts and lines; the render itself is enlarged, not rendered finer
+    extra_rows_frac: 0.5                # canvas added under the frame for that legend, as a fraction of its height
     crop_px: 30                         # the page is cut to the drawing plus this margin (reference pixels of a 3840 px frame)
   site_report:                          # `--site-report`: a more compact panel for the site reports (`..._site-reports`); merged over `paper`
-    station_label: id                   # the label over a pin and the heading of its key are the station's id (TE_067), not `station_name`
-    labels: {soil: soil, sediment: sediment, shore_water: "shoreline\nwater"}   # the labels of the land team's steps
+    station_label: name                 # the label over a pin is `station_name`, not the station's id ...
+    station_name: Offshore water        # ... which here names the sample, like the land team's labels,
+    labels: {soil: Soil, sediment: Sediment, shore_water: "Shoreline\nwater"}   # which have its capital here (lower-case on the paper panel)
     key_site: false                     # the site's name and country are not on the panel (the report names the site)
-    key_samples: false                  # the key does not list the samples' signs (their labels name them)
-    compass: {radius_px: 60, flat: true}   # the north arrow without a ring, lying on the plane of the water (through the camera), under the block beside the scale bar
+    key_station: false                  # no key of the station's pin either: the legend is the classes alone
+    soil_table: null                    # no table of the soil positions
     locator: null                       # no map of Europe
-    keys_across: true                   # the site's name and the station's key side by side, not one under the other
-    key_station: false                  # no key of the station's pin either: the legend is the classes alone (ring and square stay on the drawing)
-    drop_zero_casts: true               # a station's 0 m values (a `cable_out` of 0: a net towed at the surface) are left out: no "0" in the soundings, no dot on the ring
-    soundings: {size: 30}               # a station's sampling depths beside its sea-floor square as chart soundings (IHO INT 1): whole metres, the decimetre a smaller
-                                        # digit set lower, no unit ("18" + small "5" for 18.5 m); instead of the "45.7 m" beside the dots
-    seabed_sounding: {size: 30, color: "#ffffff", halo: "#43301f", value: recorded}   # no square at the pin's foot: the depth of the sea floor there as a chart sounding in sloping
-                                        # figures (INT 1: a sounding in its true position), on the ground's side of the floor; recorded = the station's depth in the export
-                                        # (grid = the drawn floor). The sampling depths then stand beside their dots
-    legend_rows: 2                      # the classes two to a column (more when the row would run off the frame)
-    png_scale: 2                        # the PNG at twice the page's pixels (600 dpi where the paper panel has 300): sharp texts and lines; the render itself is enlarged, not rendered finer
-    depth_bar: band                     # the depth bar on one line under the block, not at the end of the legend row
+    legend_head: false                  # so nothing for a row over the classes
+    soundings: null                     # no depth figures on the block: none beside the dots of the sampling depths ...
+    seabed_sounding: null               # ... and none under the pin,
+    seabed_square: false                # whose foot stays bare (no square either: the dashed line ends on the sea floor)
+    cast_dot_px: 12                     # the dot of a sampling depth, small (22 on the paper panel; the ring at the sea surface is 18)
   habitats:                             # `--habitats`: the sea as in every block (floor, water by depth, waves) with a little of the colour of the seabed
                                         # habitat under it (sources.seabed_habitats); a version of any view from its saved render, the figures are `..._habitats...`
     strength: 0.35                      # how much of the class's colourfulness the sea over it takes (OKLab, at the sea's own lightness): the hue shifts, light and dark stay.

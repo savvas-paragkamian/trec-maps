@@ -1,6 +1,6 @@
 # Run inside the conda environment:  conda activate trec-maps
 T  ?= anavyssos
-F  ?=#                                                     # more flags for the site-report targets: F=--habitats (the sea floor by seabed habitat)
+F  ?=#                                                     # more flags for the paper and site-report targets: F=--habitats (the sea floor by seabed habitat)
 Q  ?= preview
 V  ?= front
 J  ?= 1
@@ -9,7 +9,7 @@ PY ?= python
 export PYTHONDONTWRITEBYTECODE = 1   # no __pycache__ churn inside Dropbox
 
 help:
-	@echo "make env | check | list | dem | bathy | landcover | coastal | grid | profile | schematic | render | final | paper | site-report | site-reports | site-reports-multiple | seabed | seabed-all | pilot | maps | all | sections   (T=$(T) Q=$(Q) V=$(V): front, side or section; sections J=$(J): renders at a time)"
+	@echo "make env | check | list | dem | bathy | landcover | coastal | grid | profile | schematic | render | final | paper | papers | site-report | site-reports | site-reports-multiple | seabed | seabed-all | pilot | maps | all | sections   (T=$(T) Q=$(Q) V=$(V): front, side or section; sections J=$(J): renders at a time)"
 	@echo "make basemap | europe   (the Europe maps of config/europe.yml, apart from the transects; Q=preview, final, print or web)"
 	@echo "make lidar | rem        (lidar terrain and relative elevation model of config/rem.yml, apart from the transects; T=, Q=preview or final)"
 env:
@@ -37,7 +37,13 @@ render:
 final:
 	$(PY) scripts/30_render_3d.py --transect $(T) --quality final --view $(V)
 paper:                                                     # the panel for a figure of a view, from its saved render
-	$(PY) scripts/30_render_3d.py --transect $(T) --quality $(Q) --view $(V) --recompose --paper
+	$(PY) scripts/30_render_3d.py --transect $(T) --quality $(Q) --view $(V) --recompose --paper $(F)
+papers:                                                    # ... of the section view of every transect (or TS="a b"), J at a time
+	@mkdir -p output/logs; : > output/failed_papers.txt
+	@printf '%s\n' $(TS) | xargs -P $(J) -n 1 sh -c '\
+	  $(PY) scripts/30_render_3d.py --transect $$0 --quality $(Q) --view section --recompose --paper $(F) \
+	  > output/logs/section_$(Q)_paper$(subst --,_,$(F))_$$0.log 2>&1 && echo "done $$0" || { echo "FAILED $$0"; echo $$0 >> output/failed_papers.txt; }'
+	@echo "failed: $$(cat output/failed_papers.txt | tr '\n' ' ')"
 site-report:                                               # the compact panel for the site reports, from the saved render
 	$(PY) scripts/30_render_3d.py --transect $(T) --quality $(Q) --view $(V) --recompose --site-report $(F)
 site-reports:                                              # ... of the section view of every transect (or TS="a b"), J at a time
@@ -83,4 +89,4 @@ lidar:                                                     # the lidar terrain w
 	$(PY) scripts/05_get_lidar.py --transect $(T)
 rem: lidar                                                 # its relative elevation model: the samples' table and the top-down plate
 	$(PY) scripts/50_rem.py --transect $(T) --quality $(Q)
-.PHONY: help env env-update check dem bathy landcover coastal grid profile schematic render final paper site-report site-reports site-reports-multiple seabed seabed-all pilot list maps all sections basemap europe lidar rem
+.PHONY: help env env-update check dem bathy landcover coastal grid profile schematic render final paper papers site-report site-reports site-reports-multiple seabed seabed-all pilot list maps all sections basemap europe lidar rem

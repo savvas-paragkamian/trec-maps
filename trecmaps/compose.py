@@ -107,20 +107,21 @@ class Page:
         return self.ax.text(x, y, s, fontsize=self.pt(size), color=color, ha=ha, va=va, zorder=10,
                             fontfamily=SERIF if serif else SANS, fontweight=weight, **kw)
 
-    def soundings(self, x, y, depths, *, size, color, halo="white", italic=False, align="left") -> None:
+    def soundings(self, x, y, depths, *, size, color, halo="white", italic=False, align="left") -> float:
         """Depths written as soundings of a nautical chart (IHO INT 1): whole metres, the decimetres as a
         smaller digit set lower ("18" with a small "5" for 18.5 m; none when it is 0), no unit. Several
         depths stand in a row with commas, more than three as their range. From `x` to the right (`align`: left;
         center and right place the row about or before `x`), centred on `y`. `italic`: sloping figures, the
-        chart's sounding in its true position."""
+        chart's sounding in its true position. `halo`: None for none. The same notation serves any figure in
+        metres (a distance, an altitude). Returns the row's right end."""
         from matplotlib import patheffects as pe
         ds = sorted({round(float(d), 1) for d in depths})
         parts = []                                         # (text, small)
         for k, d in enumerate(ds if len(ds) <= 3 else [ds[0], ds[-1]]):
             if k:
                 parts.append((", " if len(ds) <= 3 else "\u2013", False))
-            whole, tenth = divmod(int(round(d * 10)), 10)
-            parts.append((str(whole), False))
+            whole, tenth = divmod(int(round(abs(d) * 10)), 10)   # (a figure under zero: a recorded altitude can be)
+            parts.append((("-" if d < 0 and (whole or tenth) else "") + str(whole), False))
             if tenth:
                 parts.append((str(tenth), True))
         renderer = self.fig.canvas.get_renderer()
@@ -128,7 +129,8 @@ class Page:
         base = y + self.px(size) * 0.36                    # the baseline of digits centred on y
         x0, drawn = x, []
         for text, small in parts:
-            t = self.ax.text(x, base + (self.px(size) * 0.22 if small else 0.0), text, fontsize=self.pt(size * (0.68 if small else 1.0)),
+            t = self.ax.text(x - (self.px(size) * 0.06 if small else 0.0), base + (self.px(size) * 0.22 if small else 0.0), text,   # the small digit close to its metres
+                             fontsize=self.pt(size * (0.68 if small else 1.0)),
                              color=color, ha="left", va="baseline", zorder=10, fontfamily=SANS, path_effects=fx,
                              fontstyle="italic" if italic else "normal")
             x = t.get_window_extent(renderer).x1 + self.px(1)
@@ -136,6 +138,7 @@ class Page:
         back = {"left": 0.0, "center": (x - x0) / 2, "right": x - x0}[align]
         for t in drawn:
             t.set_x(t.get_position()[0] - back)
+        return x - back
 
     def polyline(self, px, py, vis, *, color, width, occluded_alpha=0.35):
         """Visible runs solid, hidden runs dotted and faded."""
@@ -284,9 +287,14 @@ def draw_furniture(page: Page, *, title: str, subtitle: str, credits: list[str],
     return head
 
 
+FIGURE_SIGNS = {"dot_figure": 12.5, "floor_figure": 12.5, "figure": 12.5}   # signs of a key that show a figure: the sample value (m)
+FIGURE_END = 88                                            # where such a sign ends, reference pixels from the key's left (its label starts at 100)
+
+
 def draw_symbol(page: Page, x: float, y: float, kind: str, colour) -> None:
     """A sign of the symbol key: a station's pin (sea level, sampling depth, sea floor), one of its three marks
-    (`ring`, `dot`, `square`) or a sample's marker."""
+    (`ring`, `dot`, `square`), a sample figure as the block writes it (`FIGURE_SIGNS`: beside a pin's dot, under
+    a pin, or plain) or a sample's marker."""
     if kind == "pin":
         page.segment(x, y - page.px(16), x, y + page.px(16), color=colour, width=3, ls=(0, (2, 2)))
         page.marker(x, y - page.px(16), size=12, face="white", edge=colour, edge_width=2)
@@ -298,6 +306,15 @@ def draw_symbol(page: Page, x: float, y: float, kind: str, colour) -> None:
         page.marker(x, y, size=18, face=colour, edge="white")
     elif kind == "square":
         page.marker(x, y, size=13, face="white", edge=colour, edge_width=2.5, shape="s")
+    elif kind in FIGURE_SIGNS:                             # a sample figure in the soundings' notation, ending before the label
+        value, end = FIGURE_SIGNS[kind], x + page.px(FIGURE_END - 14)
+        if kind == "dot_figure":                           # a pin's dot with its sampling depth beside it
+            page.marker(x, y, size=18, face=colour, edge="white")
+            page.soundings(end, y, [value], size=26, color=colour, align="right")
+        elif kind == "floor_figure":                       # the sea floor's depth under a pin: sloping, (colour, halo) as on the block
+            page.soundings(end, y, [value], size=26, color=colour[0], halo=colour[1], italic=True, align="right")
+        else:                                              # the notation itself: "12" with a small "5"
+            page.soundings(end, y, [value], size=26, color=colour, halo=None, align="right")
     else:
         page.marker(x, y, size=16, face=colour, edge="white", shape=kind)
 
@@ -400,7 +417,11 @@ def draw_legend(page: Page, legend: dict, style: dict, x: float, y0: float, sea_
     colour)])]`, keys of signs in one column on the same rows (the site's name over its samples; under
     them the station, its title on a row of its own, over the marks of its pin), with `legend["key_sub"]`
     as a line under the first title (the country); with `legend["keys_across"]` the keys stand side by side,
-    each title on the title line (a lower, wider row). `legend["compass"]` (`east`, `north`, `radius`, see
+    each title on the title line (a lower, wider row). `legend["table"]` = {kind, colour, name, head: [..],
+    rows: [(figures)], after: [signs]} stands under the first key: a sign with its name and the columns'
+    headings on one row, the figures under the headings in the soundings' notation, then the signs of
+    `after`. A key with a figure among its signs (`FIGURE_SIGNS`) has its labels further right. Without
+    classes and without `legend["land"]` the row is the locator and the keys alone. `legend["compass"]` (`east`, `north`, `radius`, see
     `draw_compass`) stands over the depth bar, in the room a row of five or more leaves above its title.
     `sea_bar`: the width of the depth bar in pixels, when the row has to be shorter. Without `legend["sea"]`
     the row ends with the classes (the depth bar stands elsewhere). Returns the row's right end."""
@@ -426,11 +447,26 @@ def draw_legend(page: Page, legend: dict, style: dict, x: float, y0: float, sea_
                 t = page.text(x, top + r * row_h + sw * 0.35, title, size=30, color=text, va="center", weight="bold")
                 r += 1
             widest = max(widest, t.get_window_extent(renderer).width)
+            table = legend.get("table") if k == 0 else None
+            if table:                                      # under the first key: a sign and its name, then a column of figures under each heading
+                cy = top + r * row_h + sw * 0.35
+                draw_symbol(page, x + page.px(14), cy, table["kind"], table["colour"])
+                end, ends = page.text(x + page.px(44), cy, table["name"], size=26, color=text, va="center").get_window_extent(renderer).x1, []
+                for head in table["head"]:
+                    end = page.text(end + page.px(26), cy, head, size=22, color=muted, va="center").get_window_extent(renderer).x1
+                    ends.append(end)
+                for values in table["rows"]:
+                    r += 1
+                    for end, value in zip(ends, values):
+                        page.soundings(end, top + r * row_h + sw * 0.35, [value], size=26, color=text, halo=None, align="right")
+                widest, r = max(widest, ends[-1] - x), r + 1
+                signs = list(signs) + list(table.get("after") or [])
+            left = page.px(FIGURE_END + 12 if any(kind in FIGURE_SIGNS for _, kind, _ in signs) else 44)   # where the labels start
             for label, kind, colour in signs:
                 cy = top + r * row_h + sw * 0.35
                 draw_symbol(page, x + page.px(14), cy, kind, colour)
-                t = page.text(x + page.px(44), cy, label, size=26, color=text, va="center")
-                widest, r = max(widest, page.px(44) + t.get_window_extent(renderer).width), r + 1
+                t = page.text(x + left, cy, label, size=26, color=text, va="center")
+                widest, r = max(widest, left + t.get_window_extent(renderer).width), r + 1
         x += widest + page.px(90)
 
     def class_group(x: float, title: str, classes: list, sub: str | None = None) -> float:   # columns of `rows`, each as wide as its longest label
@@ -455,6 +491,8 @@ def draw_legend(page: Page, legend: dict, style: dict, x: float, y0: float, sea_
     gap = page.px(80)                                      # what the row's last part leaves after it
     if legend.get("classes"):
         x = class_group(x, legend.get("classes_title", "Land cover"), legend["classes"])
+    elif not legend.get("land"):                           # a row of the locator and the keys alone
+        gap = page.px(90)
     else:
         strip, lo, hi = legend["land"]
         page.text(x, y0 - page.px(44), legend.get("land_title", "Land elevation (m)"), size=30, color=text, va="bottom")

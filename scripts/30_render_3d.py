@@ -438,11 +438,11 @@ def main() -> None:
                 page.soundings(fx - page.px(22) if low else fx, fy + drop, [rec], size=float(sb.get("size", 30)),
                                color=sb.get("color", "#ffffff") if on_block else page_style["text"],
                                halo=sb.get("halo", "#43301f") if on_block else "white", italic=True, align="right" if low else "center")
-            else:
+            elif over.get("seabed_square", True):            # (a panel may leave the pin's foot bare: the dashed line ends on the floor)
                 page.marker(fx, fy, size=16, face="white", edge=page_style["station"], edge_width=2.5, shape="s")
             page.marker(sx, sy, size=18, face="white", edge=page_style["station"], edge_width=2.5)
             for i, d in enumerate(casts):
-                page.marker(pr["px"][2 + i], pr["py"][2 + i], size=22, face=page_style["station"], edge="white")
+                page.marker(pr["px"][2 + i], pr["py"][2 + i], size=float(over.get("cast_dot_px", 22)), face=page_style["station"], edge="white")
             if casts and over.get("soundings") and sb:       # the sampling depths as soundings beside their dots (dots that touch share one)
                 cy, groups = pr["py"][2:], []
                 for i in np.argsort(cy):
@@ -595,10 +595,38 @@ def main() -> None:
         legend["key_sub"] = country if country not in ("", "nan", "None") else None   # under the site's name
         if not paper.get("key_site", True):                    # no site name or country on the panel: the signs alone, if any
             legend["keys"], legend["key_sub"] = ([("", signs)] if signs else []), None
-        if pinned and paper.get("key_station", True):          # ... the station over the marks of its pin,
-            marks = [("sea surface", "ring")] + [("sampling depth", "dot")] * cast_drawn + [("sea floor", "square")]
-            legend["keys"].append((("" if by_id else station_name + (" station " if len(pinned) == 1 else " stations ")) + ", ".join(pinned),
-                                   [(name, kind, page_style["station"]) for name, kind in marks]))
+        figures = bool(paper.get("soundings") and paper.get("seabed_sounding"))   # the pin's depths stand on the block as chart soundings
+        if pinned and paper.get("key_station", True):          # ... the station over the marks of its pin, as the block draws them,
+            marks = [("sea surface", "ring", page_style["station"])]
+            if figures:
+                marks += [("sampling depth (m)", "dot_figure", page_style["station"])] * cast_drawn
+                marks.append(("sea floor depth (m)", "floor_figure", (paper["seabed_sounding"].get("color", "#ffffff"),
+                                                                      paper["seabed_sounding"].get("halo", "#43301f"))))
+            else:
+                marks += [("sampling depth", "dot", page_style["station"])] * cast_drawn
+                marks += [("sea floor", "square", page_style["station"])] * bool(paper.get("seabed_square", True))
+            legend["keys"].append((station_name + (" station " if len(pinned) == 1 else " stations ") + ", ".join(pinned), marks))
+        ST = paper.get("soil_table")
+        if ST and len(soil):                                   # under the site's name: how far from the shore and how high its soil positions lie
+            if "elevation_m" not in soil.columns:              # the samples' own elevation (a table written before it was read has none)
+                soil = soil.merge(sites.load_land_positions(params, tcfg["land_site"])[["context", "shore_distance_m", "elevation_m"]],
+                                  on=["context", "shore_distance_m"], how="left")
+            high = soil.elevation_m.where(soil.elevation_m.notna() & (ST.get("value", "recorded") == "recorded"), soil.ground.round())
+            order = np.argsort(soil.shore_distance_m.to_numpy(), kind="stable")
+            legend["table"] = {"kind": "v", "colour": page_style["sample"], "name": short_of["soil"].replace("\n", " "),
+                               "head": ["from shore (m)", "altitude (m)"],
+                               "rows": [(float(soil.shore_distance_m.iloc[i]), float(high.iloc[i])) for i in order]}
+            log("soil positions, from the shore / altitude (m): " + ", ".join(f"{d:g} / {a:g}" for d, a in legend["table"]["rows"])
+                + ("" if soil.elevation_m.notna().all() or ST.get("value", "recorded") != "recorded" else
+                   f" ({int(soil.elevation_m.isna().sum())} without a recorded elevation: the grid's height)"))
+        if (figures and pinned) or legend.get("table"):        # ... and what the figures are: "12" with a small "5" = 12.5 m
+            note = (f"= {compose.FIGURE_SIGNS['figure']:g} m", "figure", page_style["text"])
+            if len(legend["keys"]) > 1:
+                legend["keys"][-1][1].append(note)
+            elif legend.get("table"):
+                legend["table"]["after"] = [note]
+            elif legend["keys"]:
+                legend["keys"][0][1].append(note)
         L = paper.get("locator")
         if L and not params["paths"]["basemap"].exists():
             log(f"{params['paths']['basemap']} is missing (scripts/04_get_basemap.py fetches it): the panel has no locator map")
@@ -654,6 +682,17 @@ def main() -> None:
         x0, _, x1, y1 = page.extent()                          # under the drawing, from its left edge
         if paper.get("depth_bar") == "band":                   # the depth bar stands under the block already
             legend["sea"] = None
+        if paper.get("legend_head"):                           # the locator and the keys in a row of their own, the classes under it
+            head = {k: legend.pop(k) for k in ("locator", "keys", "key_sub", "table") if legend.get(k)}
+            if head:
+                head["keys_across"] = True                     # each key a column: the site with its soil positions, the station
+                tall = [len(signs) + (k == 0 and "table" in head) * (1 + len(head["table"]["rows"]) + len(head["table"].get("after") or []))
+                        for k, (_, signs) in enumerate(head.get("keys") or [])]
+                rows = max(tall + [3])
+                end = compose.draw_legend(page, head, page_style, x0, y1 + page.px(238 + 44 * (rows - 4)), rows=rows)
+                if end > page.w - page.px(30):
+                    log("WARNING: the legend's first row (locator and keys) is wider than the frame: its right end is cut")
+                y1 = page.extent()[3]
         need = sum(len(signs) for _, signs in legend.get("keys") or []) + len(legend.get("keys") or [0]) - 1   # the keys' rows
         if paper.get("keys_across"):                           # the keys side by side: the longest one's rows
             legend["keys_across"] = True

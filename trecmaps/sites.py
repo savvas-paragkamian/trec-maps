@@ -105,8 +105,10 @@ def load_land_positions(params: dict, site_id: str) -> pd.DataFrame:
     """Distinct sampling positions of a land transect, sorted by distance from the shoreline.
 
     Columns: context, zone (first word of the context), shore_distance_m, lat, lon,
-    n_samples, medium. Event coordinates are used when present, else the site's. A missing
+    n_samples, medium, elevation_m. Event coordinates are used when present, else the site's. A missing
     shore distance is replaced by the zone's nominal one (`profile.nominal_shore_distance_m`).
+    `elevation_m` is the median of the samples' own `Elevation (m)` (whole metres as recorded; NaN
+    where a position has none).
     """
     df = read_export(params, "samples_xlsx")
     rows = df[df["Site ID"] == site_id].copy()
@@ -121,9 +123,11 @@ def load_land_positions(params: dict, site_id: str) -> pd.DataFrame:
     rows["lat"] = _numeric(rows, "Event latitude start (DD)").fillna(_numeric(rows, "Site latitude (DD)"))
     rows["lon"] = _numeric(rows, "Event longitude start (DD)").fillna(_numeric(rows, "Site longitude (DD)"))
     medium_col = "Environmental medium" if "Environmental medium" in rows.columns else "Sample type"
+    rows["elevation_m"] = _numeric(rows, "Elevation (m)") if "Elevation (m)" in rows.columns else math.nan
     grouped = (rows.groupby(["context", "shore_distance_m"], dropna=False)
                .agg(lat=("lat", "median"), lon=("lon", "median"), n_samples=("lat", "size"),
-                    medium=(medium_col, lambda s: ", ".join(sorted(set(map(str, s))))))
+                    medium=(medium_col, lambda s: ", ".join(sorted(set(map(str, s))))),
+                    elevation_m=("elevation_m", "median"))
                .reset_index())
     grouped["zone"] = grouped["context"].str.split().str[0]
     grouped = grouped.sort_values("shore_distance_m", na_position="last").reset_index(drop=True)
