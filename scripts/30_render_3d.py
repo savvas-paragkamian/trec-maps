@@ -266,6 +266,30 @@ def main() -> None:
     callouts = paper is not None or bool(page_style.get("callouts"))
     background = paper.get("background", "#ffffff") if paper is not None else page_style["background"]
     rgb = rgba[..., :3]
+    zoom = float(paper.get("zoom", 1.0)) if paper is not None else 1.0
+    base_draw, depth_step, base_tick = base_z, None, None      # the base the block is drawn with, and its axis below sea level
+    if HB is not None:                                         # rays that slipped over a cut's top stand on the wall
+        depth, mended = render.mend_walls(depth, cut)
+        if mended:
+            log(f"{mended} wall pixels with the depth of a hit behind the wall mended")
+    U = HB.get("underground") if HB is not None else None
+    if U and pad > 0:                                          # less ground under a shallow sea: the block is cut off higher
+        corner = render.front_left_corner(meta, pad, float(camera_cfg["azimuth_deg"]))
+        ends = render.world_to_pixel(np.array([[corner[0], float(render.world_y(v, exag, sea_f)), corner[1]] for v in (0.0, -1.0)]), camera, W, H)
+        px_m = float(np.hypot(ends["px"][1] - ends["px"][0], ends["py"][1] - ends["py"][0]))   # page pixels to a metre of depth, at the axis
+        deepest = max(-float(z.min()), 0.0)
+        ground = max(float(U.get("share", 0.5)) * deepest, float(U.get("min_px", 30)) * W / 3840.0 * zoom / px_m)
+        wanted = math.floor(-(deepest + ground) / 5.0) * 5.0
+        if wanted > base_z:
+            base_draw = wanted
+            depth, cut, gone = render.trim_base(depth, cut, camera, float(render.world_y(base_draw, exag, sea_f)))
+            gap = float(U.get("tick_px", 26)) * W / 3840.0 * zoom / px_m      # the least depth between two ticks' labels
+            depth_step = next((float(v) for v in (5, 10, 25, 50, 100, 250, 500, 1000) if v >= gap), 1000.0)
+            base_tick = gap
+            log(f"the sea is {deepest:.0f} m deep at most: the block is drawn down to {base_draw:g} m, not to the render's {base_z:g} m "
+                f"({ground:.0f} m of ground under the deepest floor; {gone} wall pixels taken away)")
+    if HB is not None and HB.get("ground"):                    # the cut's ground in one solid brown, whatever the render gave the walls
+        rgb = render.ground_tone(rgb, cut, HB["ground"])
     water = R.get("water") or {}
     if water.get("enabled", True):
         far = None
@@ -278,8 +302,10 @@ def main() -> None:
                                    seabed=sea if HB is not None else None)
         if HB is not None and HB.get("band") and cut is not None:   # the ground of the cut, just under the sea floor, in the class colours
             sea["band"] = {int(v[0]): render.soften_hex(v[2], HB["band"].get("soften", [1.0, 1.0])) for v in SH["classes"].values()}
-            rgb = render.seabed_band(rgb, depth, camera, meta, z, cut, sea, exag, sea_f, HB["band"],
-                                     scale=W / 3840.0 * (float(paper.get("zoom", 1.0)) if paper is not None else 1.0))
+            rgb = render.seabed_band(rgb, depth, camera, meta, z, cut, sea, exag, sea_f, HB["band"], scale=W / 3840.0 * zoom,
+                                     y_base=float(render.world_y(base_draw, exag, sea_f)))
+        if HB is not None and HB.get("floor_line") and cut is not None:   # the sea floor's line in the cut without the wall mask's pixel steps
+            rgb = render.smooth_floor_line(rgb, depth, camera, meta, z, cut, exag, sea_f, reach=int(HB["floor_line"].get("reach_px", 6)))
     rgb = compose.key_background(np.dstack([rgb, rgba[..., 3]]), depth, background,
                                  shadow=float(paper.get("shadow", 0.0)) if paper is not None else 0.45)
     occupied = np.isfinite(depth)                              # the block on the page
@@ -322,9 +348,9 @@ def main() -> None:
             wl_vis = render.visible(wl, depth, kind, rel_tol=0.03, miss_ok=True)
             page.polyline(wl["px"], wl["py"], wl_vis, color=B.get("waterline_color", "#2f6fa3"), width=3.0, occluded_alpha=0.0)
             A = B.get("axis") or {}
-            ax_geo = render.depth_axis(meta, pad, base_z, top_z, exag, sea_f,
-                                       float(A.get("step_land_m", 100)), float(A.get("step_sea_m", 50)), azimuth_deg=az,
-                                       max_ticks=int(A.get("max_ticks", 8)))
+            ax_geo = render.depth_axis(meta, pad, base_draw, top_z, exag, sea_f,
+                                       float(A.get("step_land_m", 100)), depth_step or float(A.get("step_sea_m", 50)), azimuth_deg=az,
+                                       max_ticks=int(A.get("max_ticks", 8)), base_tick_m=base_tick)
             ln = project(ax_geo["line"])
             axis_col = A.get("color", page_style["text"])
             page.segment(ln["px"][0], ln["py"][0], ln["px"][1], ln["py"][1], color=axis_col, width=3)
@@ -339,7 +365,7 @@ def main() -> None:
                       size=26, color=page_style["text" if paper is not None else "muted"], ha="right", va="bottom", linespacing=1.15)
             if section:                                      # a scale along the foot of the cut (true along it only)
                 length = render.nice_length(float(S.get("scale_bar_frac", 0.25)) * sec["length_m"])
-                o, y_base = render.block_outline(meta, pad), float(render.world_y(base_z, exag, sea_f))
+                o, y_base = render.block_outline(meta, pad), float(render.world_y(base_draw, exag, sea_f))
                 bar = project([[x, y_base, o["z_south"]] for x in (o["x_east"] - length, o["x_east"], o["x_west"])])
                 y = float(bar["py"][:2].max()) + page.px(40)
                 band = [float(bar["px"][2]), float(bar["px"][0]), y, True]
@@ -405,9 +431,11 @@ def main() -> None:
             if sb:                                           # no square: the depth of the sea floor as a chart sounding (sloping figures) under
                 rec = float(st.bathymetry_m) if sb.get("value", "recorded") == "recorded" and np.isfinite(st.bathymetry_m) else -float(st.z_grid)
                 low = any(0 <= y_ - fy < page.px(90) for y_ in pr["py"][2:])   # the pin's foot, on the ground's side; beside it where a dot stands there
-                r_, c_ = int(np.clip(fy + page.px(34), 0, page.h - 1)), int(np.clip(fx, 0, page.w - 1))
+                foot = project(render.grid_to_world([st.x], [st.y], [base_draw], meta, exag, sea_f))["py"][0] - fy   # the ground under the foot, in pixels
+                drop = min(page.px(34), max(0.5 * float(foot), page.px(16)))   # in the middle of a thin ground
+                r_, c_ = int(np.clip(fy + drop, 0, page.h - 1)), int(np.clip(fx, 0, page.w - 1))
                 on_block = bool(occupied[r_, c_])            # under a thin block the figure stands on the page: dark there
-                page.soundings(fx - page.px(22) if low else fx, fy + page.px(34), [rec], size=float(sb.get("size", 30)),
+                page.soundings(fx - page.px(22) if low else fx, fy + drop, [rec], size=float(sb.get("size", 30)),
                                color=sb.get("color", "#ffffff") if on_block else page_style["text"],
                                halo=sb.get("halo", "#43301f") if on_block else "white", italic=True, align="right" if low else "center")
             else:
@@ -541,7 +569,7 @@ def main() -> None:
     lo_sea = math.floor(float(z.min()) / 25) * 25
     hi_land = max(25.0, math.ceil(top_z / 25) * 25)
     note = f"Vertical exaggeration x{exag:g} on land" + (f", x{exag * sea_f:g} below sea level" if sea_f != 1 else "") \
-        + f". Block base {base_z:g} m. Grid {meta['cell_m']:g} m, {meta['crs']}."
+        + f". Block base {base_draw:g} m. Grid {meta['cell_m']:g} m, {meta['crs']}."
     if section:
         at = {"end": "the end of the path"}.get(about[sec["pivot"]], about[sec["pivot"]])
         note = (f"The cut runs {sec['pivot_m']:.0f} m in front of {at} and {sec['room_m']:.0f} m in front of the land team's "

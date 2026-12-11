@@ -360,10 +360,20 @@ render:
                                         # (0.5 with a fade of 0.25 tells the classes apart at a glance, but a sandy sea turns olive: Aarhus 2)
     fade: 0.15                          # ... and how much of its own colourfulness the sea gives up there: a grey class (no habitat type) shows as a greyer sea
     legend_max_classes: 10              # the legend lists the largest classes of the block's sea (those over 1%), in the colours they have in the picture
-    band: {solid_px: 10, fade_px: 40, opacity: 0.9, soften: [0.6, 0.93]}   # the ground of the cut faces, just under the sea floor, in the colour of the floor's class: so many
-                                        # pixels (of a 3840 px frame) of the class colour (softened in HSV), then fading into the brown; remove for a plain wall
-    coastline: {color: "#20262e", width: 2.2, smooth_cells: 1.0, min_length_m: 300, lift_m: 1.0, rel_tol: 0.004}   # the coastline as a nautical chart draws it (IHO INT 1, C1: coastline, surveyed: a solid line): the land
-                                        # mask's edge against the sea proper (not round ponds cut off from it), smoothed over so many cells, without lines shorter than min_length_m, laid lift_m above the ground or the sea, hidden where ground stands before it (depth test within rel_tol); remove for none
+    ground: "#967453"                   # the brown of the cut faces, solid: every wall pixel takes this colour, the median of the lit wall of Bilbao 3's `_multiple`
+                                        # render (the renders of before the sun's azimuth was corrected have their walls in shadow, #442f20; a lit wall has the tracer's grain); remove for the render's own
+    underground: {share: 0.5, min_px: 30, tick_px: 26}   # how much ground a block shows under its sea: under the deepest floor this share of that depth, and no less than
+                                        # min_px on the page (pixels of a 3840 px frame: room for the band and the seabed sounding); what the render has below that is cut
+                                        # away (it has 25 to 75 m under any sea). Ticks then stand tick_px apart at least. Remove for the render's base
+    band: {fade_px: 30, blend_px: 24, opacity: 0.85, soften: [0.6, 0.93]}   # the ground of the cut faces, just under the sea floor, in the colour of the floor's class (softened in
+                                        # HSV): strongest at the floor's line, easing into the brown over fade_px (pixels of a 3840 px frame) and from one class into
+                                        # the next along the cut over blend_px; remove for a plain wall
+    floor_line: {reach_px: 6}           # the sea floor's line in the cut, smooth: the render's wall mask is whole pixels, so the line between ground and water ran in pixel
+                                        # steps (a stair on a flat floor under shallow water); each pixel on the line now takes ground and water by the share of it under the
+                                        # line, which is known exactly (the grid's edge, through the camera); a steep floor reaches reach_px up and down a column. Remove for the steps
+    coastline: {color: "#7a8188", width: 1.8, smooth_cells: 1.0, min_length_m: 300, lift_m: 1.0, rel_tol: 0.004}   # the coastline as a nautical chart draws it (IHO INT 1, C1: coastline,
+                                        # surveyed: a solid line), fine and grey: the land mask's edge against the sea proper (not round ponds cut off from it), smoothed over so many
+                                        # cells, without lines shorter than min_length_m, laid lift_m above the ground or the sea, hidden where ground stands before it (depth test within rel_tol); remove for none
   env_intensity: 1.7
   turbidity: 1.4
   seed: 11

@@ -528,21 +528,81 @@ scripts/05_get_lidar.py, 50_rem.py   the lidar window (--dry-run, --survey); the
     one colour everywhere and a swatch is its typical one). A class with no pixel on the surface is not
     listed. A page's credit line is the short `credit`, a panel's caption gets the `citation`.
   - The sea floor in the cut (`habitats.band`, `render.seabed_band`; the user: "add also the color at the
-    bottom : now it is only brown"): the ground of the cut faces takes, just under the sea floor, the colour
-    of the floor's class along the cut: 10 reference pixels of it (the product's colour softened 0.6 / 0.93,
-    as the land's classes are) at 90%, then fading into the brown over 40 (x `paper.zoom` on a panel). Raster,
-    per wall pixel (`cut`): the block's edge cell beside its point gives the class and the floor's height,
-    the point's depth under that floor (brought to pixels through the camera) its place in the band. Under
-    land and under sea without a class the wall stays brown. Read as a band along the floor's profile, not
-    the whole wall in colour; the reading, the fade and the sizes are the agent's. The seabed sounding
-    stands on the band (white on its dark halo: it reads on the yellow of sand, checked on Aarhus 2).
+    bottom : now it is only brown", then "the bottom seabed color less thick and smothly change to brown and
+    smothly change to the next habitat horizontally"): the ground of the cut faces takes, just under the sea
+    floor, the colour of the floor's class along the cut (the product's colour softened 0.6 / 0.93, as the
+    land's classes are): strongest at the floor's line (85%) and easing into the brown over 30 reference
+    pixels (a cosine; x `paper.zoom` on a panel), and easing from one class into the next along the cut (the
+    class colours and their presence are smoothed along each edge of the block, a Gaussian of 24 reference
+    pixels brought to cells, so the band also fades out towards land and towards sea without a class; a
+    class a few cells wide on the cut melts into its neighbours). It starts at the shore with nothing and is
+    whole a blend's width out (a smoothstep on twice the class's share less one; by the share alone a band
+    at half strength ended at the land's edge in a vertical line), and where the ground under the floor is
+    thinner than the fade it ends within 0.8 of that ground. Raster, per wall pixel (`render.cut_geometry`):
+    the edge it stands under and its place along it give the colour and the floor's height, the point's
+    depth under that floor (brought to pixels through the camera) its place in the band. Under land the wall
+    stays brown. Read as a band along the floor's profile, not the whole wall in colour; the reading and the sizes
+    are the agent's. The first band (10 px solid, then a linear fade over 40, a hard change from class to
+    class) was what the user called thick. The seabed sounding stands on the band.
+  - The ground's brown (`habitats.ground`, `render.ground_tone`; the user: "use in all the transects this
+    024-03_bilbao_block_final_section_multiple_habitats_site-reports brown for the underground", then "some
+    transects have a "sandy" texture, keep that for the underwater and on the undergraound keep solid"):
+    `#967453`, the median of the wall pixels of Bilbao 3's `_multiple` render (150, 116, 83), solid: every
+    wall pixel of the raw render takes it, before the water is drawn. The 115 section renders are from
+    before the sun's azimuth was corrected and have their walls in shadow, about `#442f20` (68, 47, 32);
+    the 22 `_multiple` renders are from after and have them sunlit, medians of (139, 106, 74) to
+    (155, 122, 88). The first version scaled every wall pixel so that the walls' median was the target and
+    kept the shading: that multiplied the faint striations of a wall in shadow by two and more (Sopot 2: a
+    hatched ground) and kept the tracer's grain on a lit one, which is what the user called sandy. "Keep
+    that for the underwater" was read as: nothing under the water is changed (the floor seen through the
+    water has the render's shading and grain as before, the band lies on the solid ground); the other
+    reading, the grain kept in the band, was not made. The reading is the agent's. In this version only: the
+    other panels keep the render's own walls.
+  - Less ground under a shallow sea (`habitats.underground`, `render.trim_base`; the user: "there are some
+    transects the have 25+ meters solid brown part even though sea is more shallow. reduce the size of
+    underground band if that happens"): a render's base lies 25 to 75 m under its deepest floor (the next
+    multiple of 50 m under floor - 25), so a sea of 9 m stood on 40 m of brown. A block is now drawn down
+    to its deepest floor and `share` (0.5) of that depth again, at least `min_px` (30 reference pixels, x
+    `paper.zoom`, brought to metres at the axis: room for the band and the seabed sounding), floored to
+    5 m; where that is above the render's base, every pixel whose ray meets the block under it becomes a
+    miss. Seen from above such a ray passes under a block that ends there, so this is what a render of the
+    shallower block would show: no new render. Only the block's foot goes, the pixels joined to the misses
+    round it (see Gotchas). The axis below sea level then steps by the first of 5, 10, 25, 50 ... m whose
+    labels stand `tick_px` (26) apart, and the base has a tick of its own when it lies that far under the
+    last (`depth_axis(base_tick_m=)`); the scale bar, the depth bar and the north arrow move up with the
+    base, the seabed sounding stands in the middle of a thin ground, a page's footnote gives the base as
+    drawn. 99 of the 115 panels and 16 of the 22 `_multiple` are drawn so, their base 5 to 55 m higher (a
+    median of 25): Klaipeda 1 (a sea of 3 m) down to -15 m instead of -50, Galway 2 (9 m) to -20, Aarhus 2
+    (13 m) to -25, Calabria 4 (27 m) to -45 instead of -100; Sopot 2 (30 m) only to -90 instead of -100,
+    because its front is 22 km long and 30 reference pixels are 57 m there. Share, the 30 pixels and the
+    5 m are the agent's figures. In this version only.
+  - The floor's line, smooth (`habitats.floor_line`, `render.smooth_floor_line`; the user: "the seabed is
+    not seemless in smoothenss in the bottop, it has steps, make it follow smooth lines of depth"). Read as:
+    the line of the sea floor in the cut, between the water and the ground with its band, ran in steps.
+    They were pixel steps: the wall mask of a render (`cut`, from the albedo AOV) is whole pixels, taken at
+    their centres, and the solid ground and the band are painted by it, so the line was a stair of render
+    pixels (two PNG pixels each): plain where a flat floor lies under a few pixels of water (Sopot 2, whose
+    22 km of floor were a row of terraces), a saw on Bergen 1's fjord walls. The line itself is known
+    exactly: `render.cut_geometry` gives every wall pixel's height under it (`below`; measured on three
+    renders, the top wall pixel of a column has 0 to 1 in 90 to 99% of the columns and is never above the
+    line: the mask takes a pixel whose centre lies under it). Each pixel near the line now
+    takes ground and water by the share of it under the line: half at the line, all or nothing half a pixel
+    from it, measured across the line (its slope on the page from the wall's own pixels; a steep floor
+    reaches up to `reach_px` 6 up and down a column). The ground's colour is that of the column's top wall
+    pixel, the water's that of the second pixel above it. Under the sea only; 3 000 to 4 000 pixels of a
+    render change (three counted). Raster at the render's size, so the PNG (x2, bicubic) and the PDF show a line as smooth
+    as an antialiased one is, not a vector. Not changed: the land's edge of the cut (as rendered), the
+    block's outline against the page (the base of a block drawn with less ground, its sides:
+    `key_background` keys whole pixels), and the classes on the sea's top face, which are the model's 100 m
+    cells and step too: the other thing "steps" could mean; said to the user. The reading is the agent's.
   - The legend's swatches are in two halves where the cut has the band: the band's colour (the class as the
     product's legend has it, softened) and the colour of the sea over the class, with a line under the
     title, "sea floor in the cut | the sea over it" (`legend["sea_classes_sub"]`; a colour that is a pair in
     `compose.draw_legend`).
   - The coastline (`habitats.coastline`, `render.coastline`; the user: "an elegant line or texture using
-    nautical maps standards to distinguish the shoreline"): as a chart draws it, IHO INT 1 section C, C1
-    "coastline, surveyed": a fine solid line. Here the edge of the land mask against the sea proper (the
+    nautical maps standards to distinguish the shoreline", then "make the coastline more subtle: more
+    grayish"): as a chart draws it, IHO INT 1 section C, C1 "coastline, surveyed": a fine solid line, grey
+    (`#7a8188`, 1.8 reference pixels; it was the texts' near-black at 2.2). Here the edge of the land mask against the sea proper (the
     largest body of sea cells; ponds and basins cut off from it are not outlined: Villefranche 1's marsh was
     a tangle of loops with them), smoothed over one cell (contourpy on the blurred mask, so it does not step),
     without lines under 300 m, laid 1 m above the ground or the sea and drawn as vectors where the render's
@@ -901,6 +961,27 @@ scripts/05_get_lidar.py, 50_rem.py   the lidar window (--dry-run, --survey); the
   envelope of 0, 32, 48 or 64 bytes by bits 1-3 of the flags, then WKB. The env has the `ogrinfo` and
   `ogr2ogr` binaries (with rasterio's GDAL); they were used to look, not by the code.
 - A Make variable with a comment: `F  ?=#  ...` is empty; with a space before the `#` it is that space.
+- The wall mask of a render (`cut`) is not only walls with their own depth (found 2026-12-10, when the blocks
+  under a shallow sea were cut off higher and white dots stood in them):
+  - A ray that slips over the top of a cut face comes back with the wall's albedo and the depth of a hit far
+    behind the wall, near the base: 1 to 17 such pixels in 61 of the 137 section renders, on the floor's line.
+    `render.mend_walls` gives such a pixel the depth of the wall pixel under it (the habitat version only:
+    there it was tinted as water seen from above and had no place in the band).
+  - A lone wall pixel is no pinhole: a render has 100 to 300 of them (the rim along the far edges shows as
+    broken lines). A few are rays that slipped through the block onto the inside of a wall, with a point
+    near the base. So `render.trim_base` takes away only the block's foot, the pixels joined to the misses
+    round it: by the height of the point alone Turku 1 lost two pixels in its sea and Lorient 1 one, each a
+    white cross on the page.
+  - The mask is taken at the pixels' centres (the albedo AOV is not antialiased; the colour is, a little):
+    anything painted by it has an edge of whole pixels. See The floor's line, smooth under Decisions.
+- `far_water` left a miss where a ray slipped through the floor by the far edge of the sea: shut in between
+  the far water and the floor, so `fill_pinholes`, which runs before it, did not see it (a white cross in the
+  dark sea of Calabria 4's `_multiple`, a white nick by the cliff at St Abbs 1's far edge). It now takes such
+  misses, up to four pixels, as far water. This is in every block figure composed from now on: of three
+  plain site-report panels composed again, St Abbs 1 and Calabria 4 `_multiple` differ from before at that
+  one spot (225 and 93 pixels of the PNG), Schinias not at all.
+- A pattern with backticks inside double quotes is run by the shell (`grep "...`--habitats`..."` said
+  "--habitats: command not found" and searched for less): single quotes.
 
 ## Verify
 
@@ -914,8 +995,9 @@ python scripts/30_render_3d.py --transect st_abbs_lsi_1 --view section   # "sect
 make paper T=st_abbs_lsi_1 V=section Q=final # the panel from its saved render: no "is missing" line (the locator's basemap), no WARNING; "for the caption: ... Locator map: Natural Earth 5.1.2 (public domain)"
 make sections Q=final J=4                    # the section view and its paper panel of every transect, four at a time: 115 "done", "failed:" empty, 16 min; logs in output/logs, no WARNING in them (TS="a b" for some)
 make seabed T=st_abbs_lsi_1                  # "370 polygons touch the grid box", "saved ... (370 polygons inside the box, 14 classes, 25 KiB)"; again: "skipped"
-make site-report T=st_abbs_lsi_1 V=section Q=final F=--habitats   # "reusing render_final_section.npz", "seabed habitats: circalittoral mud 27%, offshore circalittoral mud 23%, ...", no WARNING; ..._section_habitats_site-reports: the sea of the plain panel with tinted patches, the depth bar under the block
-make site-reports Q=final J=4 F=--habitats   # 115 "done", "failed:" empty, 8 min; without F the panels are pixel for pixel those of before (checked on three)
+make site-report T=st_abbs_lsi_1 V=section Q=final F=--habitats   # "reusing render_final_section.npz", "2 wall pixels with the depth of a hit behind the wall mended", "seabed habitats: circalittoral mud 27%, offshore circalittoral mud 23%, ...", no WARNING; ..._section_habitats_site-reports: the sea of the plain panel with tinted patches, the depth bar under the block
+make site-report T=aarhus_lsi_2 V=section Q=final F=--habitats    # "the sea is 13 m deep at most: the block is drawn down to -25 m, not to the render's -50 m (11 m of ground under the deepest floor; ...)"; the floor's line in the cut has no pixel steps at 1:1
+make site-reports Q=final J=4 F=--habitats   # 115 "done", "failed:" empty, 11 min; without F the panels are pixel for pixel those of before, but where a miss by the far water is now filled (see Gotchas)
 make all Q=preview                           # every transect, about 40 min; failures land in output/failed.txt
 make europe Q=final                          # "116 bars in 43 areas", "names on 16 areas", "474 spikes ... in 43 areas", no "no free spot" WARNING; 90 s (Q=print: 6 min, Q=web: 30 s)
 ```
@@ -926,9 +1008,16 @@ make europe Q=final                          # "116 bars in 43 areas", "names on
   `<id>_block_final_section_habitats_site-reports` (115) and the 22 with two stations
   `..._section_multiple_habitats_site-reports`, beside the panels of before, which are unchanged. The user
   saw the first version (the floor in full class colours), asked for the sea as before with a subtle
-  colouring, then for the colour at the bottom and a chart's coastline: that third state is on disk, not
-  yet seen. Open: how strong the tint (`habitats.strength`), the band's size, whether the coastline goes
-  onto the other figures, which classification (MSFD types now), the profile and the schematic.
+  colouring, then for the colour at the bottom and a chart's coastline, then for a subtler coastline, a
+  thinner band that blends, and one brown for the ground, then (having seen that fourth state) for less
+  ground under a shallow sea and a solid ground, then for a sea floor's line without steps: that sixth state
+  is on disk since the night of 2026-12-10, not yet seen (the fifth was never whole: the session crashed 8
+  panels into its batch). Open: how strong the tint (`habitats.strength`), whether the coastline, the
+  ground's brown, the lesser ground and the smooth line go onto the other figures, which classification
+  (MSFD types now), the profile and the schematic. Open in the last two requests: whether "keep that for the
+  underwater" meant the grain kept in the band; whether "steps" also meant the 100 m blocks of the classes
+  on the sea's top face (not changed); the block's outline against the page still steps by whole pixels
+  (the base of a block drawn with less ground: one step every few hundred pixels).
 - Review of the positions and the Tara depths (2026-12-05, see the log). Right: every point of a block is
   drawn at its coordinates in the exports (a station at its site position, a land position at the median of
   its events, both to 0 m), and the drawing puts it there: an independent projection of the 456 land
@@ -2101,3 +2190,72 @@ at 1:1; after the change of the coastline Villefranche 1, Thrace 4, Roscoff 2 an
 without the flag are still pixel for pixel those of before (St Abbs 1, Schinias). No WARNING in the logs but
 Villefranche 1's `_multiple` (no cut, as before).
 
+### 2026-12-10 — the habitat version: a grey coastline, a thinner band that blends, one brown for the ground
+
+Request: "make the coastline more subtle: more grayish. Also the bottom seabed color less thick and smothly
+change to brown and smothly change to the next habitat horizontally. use in all the transects this
+024-03_bilbao_block_final_section_multiple_habitats_site-reports brown for the underground."
+
+Readings, the agent's (see Seabed habitats under Decisions): "the underground" as the ground of the cut
+faces, and its brown in that figure as the median of the render's wall pixels; "all the transects" as all the
+habitat panels (the 115 and the 22), not the other figures.
+
+Done: `render.ground_tone` and `habitats.ground` `#967453`; `render.seabed_band` written again (a cosine fade,
+the classes smoothed along each edge; `habitats.band` is `fade_px` 30, `blend_px` 24, `opacity` 0.85);
+`habitats.coastline` grey and finer; README. A blend of 36 px was tried on four panels first (thin classes
+on the cut went under) and 24 kept.
+
+Runs, from the saved renders, no new render: `output/site_reports_habitats_2026-12-10e.log`,
+`output/site_reports_multiple_habitats_2026-12-10e.log`.
+
+Checked: all 137 written again (115 done, 22 `_multiple`; no WARNING but Villefranche 1's `_multiple`, no cut,
+as before); all looked at on contact sheets (the drawings, 396 px a figure): every wall is the one brown;
+St Abbs 1, Aarhus 2, Galway 2 and Bilbao 3 `_multiple` larger, two crops of St Abbs 1 at 1:1 (the seabed
+sounding, white on its dark halo, reads on the lighter ground). The panels without the flag are still pixel
+for pixel those of before (St Abbs 1).
+
+### 2026-12-10 — the habitat version: less ground under a shallow sea, a solid ground
+
+Request: "there are some transects the have 25+ meters solid brown part even though sea is more shallow. reduce
+the size of underground band if that happens. also some transects have a "sandy" texture, keep that for the
+underwater and on the undergraound keep solid."
+
+Readings, the agent's (see Seabed habitats under Decisions: Less ground under a shallow sea, The ground's
+brown): the brown part as the ground between the deepest floor and the block's base, cut off higher without a
+new render; the sandy texture as the striations and grain of the walls, which the scaling of the walls to one
+median had brought out; "keep that for the underwater" as "change nothing under the water".
+
+Done: `habitats.underground`, `render.trim_base`, `depth_axis(base_tick_m=)` and a 10 m step in its list,
+`render.ground_tone` solid, the band starting at the shore with nothing and ending within a thin ground, the
+seabed sounding in the middle of a thin ground, the base as drawn in the scale bar's place and the footnote
+(`30_render_3d.py`). Tried by that session on Aarhus 2, Klaipeda 1, Galway 2 and Naples 2.
+
+The session crashed (the machine restarted) 8 panels into the batch, before any of this was written down;
+the request was found again in the session's file (`~/.pi/agent/sessions/<the folder's path>/*.jsonl`, the
+`message` entries with the role `user`) and the batch run with the next request's.
+
+### 2026-12-10 — the habitat version: the sea floor's line without steps
+
+Request (after the crash, to the offer to run the batch again): "yes and also the seabed is not seemless in
+smoothenss in the bottop, it has steps, make it follow smooth lines of depth"
+
+Read as: in the cut, the line of the sea floor between the water and the ground ran in pixel steps (see The
+floor's line, smooth under Decisions). The reading is the agent's; the 100 m blocks of the classes on the sea's
+top face, which step too, were not changed, and this was said to the user.
+
+Done: `render.cut_geometry` (what `seabed_band` worked out for itself; the band is the same but for a level
+in a dozen pixels), `render.smooth_floor_line`, `habitats.floor_line`; README. Found on the way and fixed (see
+Gotchas): white dots in the blocks cut off higher (`render.mend_walls`, `trim_base` takes the foot only),
+and a miss shut in by the far water (`far_water`; in every block figure from now on).
+
+Runs, from the saved renders, no new render: `output/site_reports_habitats_2026-12-10f.log` (115 done, none
+failed, 11 min), `output/site_reports_multiple_habitats_2026-12-10f.log` (22 figures; Anavyssos nothing to do,
+Villefranche 1 no cut, as before); no other WARNING in the logs. 99 and 16 blocks are drawn with less ground;
+wall pixels were mended in 54 and 7 (112 and 26 pixels).
+
+Checked: the line before and after on crops of Sopot 2, Bergen 1 and St Abbs 1 at four times the render's
+size, and in the PNGs of Sopot 2, Bergen 1, Aarhus 2, Galway 2 and Thoriko at 1:1; no miss inside the block of
+Sopot 2, Turku 1, Lorient 1, Anavyssos and Calabria 4 `_multiple` (the five with the most odd pixels, or with
+a white dot before); all 115 and the 22 on contact sheets (660 px a figure). The plain site-report panels of
+St Abbs 1, Schinias and Calabria 4 `_multiple` were composed again for the comparison (see Gotchas) and are
+on disk so; the other plain panels are those of before.

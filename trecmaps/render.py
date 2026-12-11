@@ -356,12 +356,14 @@ def front_left_corner(meta: dict, pad: int, azimuth_deg: float, offset_cells: fl
 
 def depth_axis(meta: dict, pad: int, base_z: float, top_z: float, exaggeration: float, sea_factor: float,
                step_land_m: float, step_sea_m: float, azimuth_deg: float = 180.0, offset_cells: float = 2.0,
-               max_ticks: int = 8) -> dict:
+               max_ticks: int = 8, base_tick_m: float | None = None) -> dict:
     """A vertical axis just outside the block corner at the camera's front-left: its line (2, 3) and ticks
     [(world point, label)]. A step that would give more than `max_ticks` ticks on either side of sea
-    level is coarsened (Kotor's 1700 m at 100 m steps was a stack of labels)."""
+    level is coarsened (Kotor's 1700 m at 100 m steps was a stack of labels). `base_tick_m`: the base
+    gets a tick of its own when it lies at least so far under the last one (a base that is no multiple
+    of the step)."""
     def coarser(step: float, span: float) -> float:
-        return next((float(s) for s in (step, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000)
+        return next((float(s) for s in (step, 10, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000)
                      if s >= step and span / s <= max_ticks), step)
 
     step_land_m, step_sea_m = coarser(step_land_m, max(top_z, 0.0)), coarser(step_sea_m, max(-base_z, 0.0))
@@ -371,6 +373,8 @@ def depth_axis(meta: dict, pad: int, base_z: float, top_z: float, exaggeration: 
     while v >= base_z:
         values.append(v)
         v -= step_sea_m
+    if base_tick_m is not None and min(values) - base_z >= base_tick_m:
+        values.append(base_z)
     v = step_land_m
     while v <= top_z:
         values.append(v)
@@ -588,6 +592,8 @@ def far_water(depth: np.ndarray, camera: dict, z: np.ndarray, meta: dict, base_z
     meets the floor and the tracer reports a miss (or the rim behind the far wall): the sea surface stopped
     short of the block's edge, by the floor's depth over the tangent of the camera's elevation. For those
     pixels (`far`) the depth becomes that of a floor going on at the depth it has where the ray leaves.
+    A miss of a pixel or two that is then shut in between that water and the floor (a ray that slipped
+    through the floor by the far edge) is water too: left a miss, it was a small cross in the page's colour.
     Returns depth and mask."""
     h, w = depth.shape
     cell = float(meta["cell_m"])
@@ -611,7 +617,11 @@ def far_water(depth: np.ndarray, camera: dict, z: np.ndarray, meta: dict, base_z
     row = (origin[2] + dirs[..., 2] * t) / cell + meta["height"] / 2.0 - 0.5
     y_floor = world_y(np.minimum(ndimage.map_coordinates(z.astype(np.float32), [row, col], order=1, mode="nearest"), -0.5),
                       exaggeration, sea_factor)
-    far &= (y_out < 0.0) & (y_out > y_floor) & (y_out > float(world_y(base_z, exaggeration, sea_factor)))
+    through = far                                         # every ray through the block that the render did not stop
+    far = through & (y_out < 0.0) & (y_out > y_floor) & (y_out > float(world_y(base_z, exaggeration, sea_factor)))
+    lab, n = ndimage.label(through & ~far & ~hit & ndimage.binary_fill_holes(hit | far))
+    if n:
+        far |= np.isin(lab, 1 + np.flatnonzero(ndimage.sum_labels(lab > 0, lab, np.arange(1, n + 1)) <= 4))
     with np.errstate(divide="ignore", invalid="ignore"):
         out = np.where(far, (y_floor - origin[1]) / dirs[..., 1], depth)
     return out.astype(np.float32), far
@@ -706,33 +716,175 @@ def water_surface(rgb: np.ndarray, depth: np.ndarray, camera: dict, meta: dict, 
     return out
 
 
-def seabed_band(rgb: np.ndarray, depth: np.ndarray, camera: dict, meta: dict, z: np.ndarray, cut: np.ndarray, seabed: dict,
-                exaggeration: float, sea_factor: float, cfg: dict, scale: float = 1.0) -> np.ndarray:
-    """The ground of the cut faces takes, just under the sea floor, the colour of the floor's class: a band
-    along the floor's profile, `solid_px` of the class colour (`seabed["band"]`, {code: sRGB}) at `opacity`,
-    then fading into the ground over `fade_px` (pixels of a 3840 px frame, x `scale`). Per wall pixel
-    (`cut`): the block's edge cell beside its point gives the class and the floor's height, and the point's
-    depth under that floor, brought to pixels, its place in the band. Under land and under sea without a
-    class the wall stays as it is. Returns RGB uint8."""
+def ground_tone(rgb: np.ndarray, cut: np.ndarray | None, colour: str) -> np.ndarray:
+    """The ground of the cut faces (`cut`, the wall pixels of a raw render) in one solid colour: every wall
+    pixel takes `colour`. A wall in shadow and a sunlit one (the renders before and after the sun's azimuth
+    was corrected) so come out alike, and the grain the tracer leaves on a lit wall is gone. Returns RGB
+    uint8."""
+    if cut is None or not cut.any():
+        return rgb
+    out = rgb.copy()
+    out[cut] = np.rint(hex_to_rgb(colour) * 255.0).astype(np.uint8)
+    return out
+
+
+def mend_walls(depth: np.ndarray, cut: np.ndarray | None) -> tuple[np.ndarray, int]:
+    """A ray that slips over the top of a cut face comes back with the wall's albedo (so it is `cut`) and
+    the depth of a hit far behind the wall, near the block's base: a pixel or two in half of the renders.
+    Such a wall pixel, over 1% further away than the wall pixel under it, takes that pixel's depth and so
+    stands on the wall. (Left as it was, it is tinted as water seen from above, has no place on the floor's
+    line, and a block cut off at a higher base loses it: a white dot on the sea floor.) Returns depth and
+    the number of pixels mended."""
+    if cut is None:
+        return depth, 0
+    out, n = depth.copy(), 0
+    for _ in range(2):                                     # two such pixels can stand one over the other
+        dd = np.where(cut & np.isfinite(out), out, 0.0)
+        odd = np.zeros(cut.shape, bool)
+        odd[:-1] = (dd[1:] > 0) & (dd[:-1] > 1.01 * dd[1:])
+        out[:-1][odd[:-1]] = out[1:][odd[:-1]]
+        n += int(odd.sum())
+    return out, n
+
+
+def trim_base(depth: np.ndarray, cut: np.ndarray | None, camera: dict, y_base: float):
+    """The block cut off at a higher base: every pixel whose ray meets the block under world height `y_base`
+    becomes a miss. Seen from above such a ray would pass under a block that ends there, so this is what a
+    render of the shallower block shows (only walls lie under a base that is under the deepest floor).
+    Only the block's foot goes, the pixels joined to the misses round it: a ray that slipped through the
+    block and met the inside of a wall under the new base stays the pixel it was (taken away it was a white
+    dot in the sea). Returns depth, the wall mask and the number of pixels taken away."""
+    h, w = depth.shape
+    origin = np.asarray(camera["origin"], float)
+    with np.errstate(invalid="ignore"):
+        gone = np.isfinite(depth) & (origin[1] + pixel_rays(camera, w, h)[..., 1] * depth < y_base)
+    gone = ndimage.binary_propagation(gone & ndimage.binary_dilation(~np.isfinite(depth)), mask=gone)
+    return np.where(gone, np.nan, depth).astype(depth.dtype), (cut & ~gone if cut is not None else None), int(gone.sum())
+
+
+EDGES = (np.s_[-1, :], np.s_[0, :], np.s_[:, -1], np.s_[:, 0])   # a grid's south, north, east and west edge (its last row is the front of a cut)
+
+
+def cut_geometry(depth: np.ndarray, camera: dict, meta: dict, z: np.ndarray, cut: np.ndarray, exaggeration: float,
+                 sea_factor: float) -> dict | None:
+    """Where the pixels of the cut faces (`cut`) stand on the block. Per pixel: `edge`, the edge of the grid the
+    wall stands under (an index of `EDGES`; -1: no wall), `at`, its place along that edge in cells from the
+    first centre, `floor`, the world height of the ground's surface there (the edge's row or column of `z`,
+    which is the wall's top), `to_px`, the pixels to a unit of height, and `below`, how many pixels it lies
+    under that surface's line. `focal` (pixels per unit at unit distance) and `along` (the wall points'
+    median distance along the view) give the size of a cell on the page. None without wall pixels."""
     h, w = depth.shape
     origin, forward, _, _ = camera_basis(camera)
     dirs = pixel_rays(camera, w, h)
     dd = np.where(cut & np.isfinite(depth), depth, 0.0)
+    if not (dd > 0).any():
+        return None
     point = origin[None, None, :] + dirs * dd[..., None]
-    cell = float(meta["cell_m"])
-    colf, rowf = point[..., 0] / cell + meta["width"] / 2.0, point[..., 2] / cell + meta["height"] / 2.0
-    col = np.clip(np.floor(colf), 0, meta["width"] - 1).astype(np.intp)
-    row = np.clip(np.floor(rowf), 0, meta["height"] - 1).astype(np.intp)
-    codes = np.where(cut & seabed["sea"][row, col], seabed["codes"][row, col], 0)
-    floor = world_y(ndimage.map_coordinates(z.astype(np.float32), [np.clip(rowf - 0.5, 0, meta["height"] - 1),
-                                                                   np.clip(colf - 0.5, 0, meta["width"] - 1)], order=1), exaggeration, sea_factor)
-    focal = (h / 2.0) / math.tan(math.radians(float(camera["fov_y"])) / 2.0)        # pixels per unit at unit distance
+    cell, cols, rows = float(meta["cell_m"]), int(meta["width"]), int(meta["height"])
+    colf, rowf = point[..., 0] / cell + cols / 2.0, point[..., 2] / cell + rows / 2.0
+    focal = (h / 2.0) / math.tan(math.radians(float(camera["fov_y"])) / 2.0)
     along = np.maximum(dd * (dirs @ forward), 1.0)                                  # the point's distance along the view
-    below = (floor - point[..., 1]) * focal * math.sqrt(max(1.0 - forward[1] ** 2, 0.0)) / along   # pixels under the floor's line
-    solid, fade = float(cfg.get("solid_px", 12)) * scale, max(float(cfg.get("fade_px", 40)) * scale, 1e-6)
-    weight = float(cfg.get("opacity", 0.9)) * np.clip(1.0 - (below - solid) / fade, 0.0, 1.0) * ((codes > 0) & (below > -2.0 * scale))
-    colour = paint_classes(codes, seabed["band"], np.zeros(3, np.float32)) * 255.0
-    out = rgb.astype(np.float32) * (1.0 - weight[..., None]) + colour * weight[..., None]
+    over = np.stack([rowf - rows, -rowf, colf - cols, -colf])                       # how far past the south, north, east, west edge
+    edge = np.where(dd > 0, np.argmax(over, axis=0), -1)
+    at = np.where(edge < 2, colf, rowf).astype(np.float32) - 0.5
+    floor = np.zeros((h, w), np.float32)
+    for k, index in enumerate(EDGES):
+        here = edge == k
+        if here.any():
+            floor[here] = world_y(np.interp(at[here], np.arange(z[index].size), z[index].astype(np.float32)), exaggeration, sea_factor)
+    to_px = (focal * math.sqrt(max(1.0 - forward[1] ** 2, 0.0)) / along).astype(np.float32)
+    return {"edge": edge, "at": at, "floor": floor, "to_px": to_px, "below": ((floor - point[..., 1]) * to_px).astype(np.float32),
+            "focal": focal, "along": float(np.median(along[dd > 0]))}
+
+
+def seabed_band(rgb: np.ndarray, depth: np.ndarray, camera: dict, meta: dict, z: np.ndarray, cut: np.ndarray, seabed: dict,
+                exaggeration: float, sea_factor: float, cfg: dict, scale: float = 1.0, y_base: float | None = None) -> np.ndarray:
+    """The ground of the cut faces takes, just under the sea floor, the colour of the floor's class: a thin
+    band along the floor's profile that eases into the ground below it (over `fade_px`, pixels of a
+    3840 px frame, x `scale`; strongest, `opacity`, at the floor's line) and from one class into the next
+    along the cut (the class colours `seabed["band"]`, {code: sRGB}, and their presence are smoothed along
+    each edge of the block over `blend_px`). Per wall pixel (`cut_geometry`): the edge it stands under and
+    its place along it give the colour, and its depth under the floor's line its place in the band. Under
+    land the wall stays as it is; towards land and towards sea without a class the band fades out (it
+    starts at the shore with nothing and is whole a blend's width out). `y_base`: the block's base (world
+    height): where the ground under the floor is thinner than the fade, the band ends within 0.8 of it.
+    Returns RGB uint8."""
+    geo = cut_geometry(depth, camera, meta, z, cut, exaggeration, sea_factor)
+    if geo is None:
+        return rgb
+    h, w = depth.shape
+    edge, at, floor, to_px, below = geo["edge"], geo["at"], geo["floor"], geo["to_px"], geo["below"]
+    sigma = float(cfg.get("blend_px", 30)) * scale / (geo["focal"] * float(meta["cell_m"]) / geo["along"])   # the blend, in cells of a wall seen from the front
+    colour, presence = np.zeros((h, w, 3), np.float32), np.zeros((h, w), np.float32)
+    for k, index in enumerate(EDGES):
+        here = edge == k
+        if not here.any():
+            continue
+        codes, sea = seabed["codes"][index], seabed["sea"][index]
+        has = ((codes > 0) & sea).astype(np.float32)
+        mix = ndimage.gaussian_filter1d(paint_classes(codes, seabed["band"], np.zeros(3, np.float32)) * has[:, None], sigma, axis=0, mode="nearest")
+        share = ndimage.gaussian_filter1d(has, sigma, mode="nearest")
+        mix /= np.maximum(share, 1e-6)[:, None]
+        cells = np.arange(len(codes))
+        for c in range(3):
+            colour[..., c][here] = np.interp(at[here], cells, mix[:, c])
+        rise = np.clip(2.0 * share - 1.0, 0.0, 1.0)                                 # nothing at the shore or at the end of a class, all a blend's width in
+        presence[here] = np.interp(at[here], cells, rise * rise * (3.0 - 2.0 * rise))
+    fade = np.full((h, w), max(float(cfg.get("fade_px", 30)) * scale, 1e-6), np.float32)
+    if y_base is not None:
+        fade = np.minimum(fade, np.maximum(0.8 * (floor - y_base) * to_px, 1e-6))
+    ease = 0.5 * (1.0 + np.cos(np.pi * np.clip(below / fade, 0.0, 1.0)))
+    weight = float(cfg.get("opacity", 0.9)) * presence * ease * (edge >= 0) * (below > -2.0 * scale)
+    out = rgb.astype(np.float32) * (1.0 - weight[..., None]) + colour * 255.0 * weight[..., None]
+    return np.clip(np.rint(out), 0, 255).astype(np.uint8)
+
+
+def smooth_floor_line(rgb: np.ndarray, depth: np.ndarray, camera: dict, meta: dict, z: np.ndarray, cut: np.ndarray,
+                      exaggeration: float, sea_factor: float, reach: int = 6) -> np.ndarray:
+    """The sea floor's line in the cut faces, smooth. The wall mask of a render (`cut`) is whole pixels, so
+    the line between the ground of a cut and the water over it runs in pixel steps (plain on a flat floor
+    under shallow water, a saw on a steep one). The line itself is known exactly (`cut_geometry`: the
+    height of every wall pixel under it; the mask takes a pixel whose centre lies under it), so each pixel
+    near it takes ground and water by the share of it that lies under the line: half at the line, all or
+    nothing half a pixel from it, measured across the line (a steep floor so reaches further up and down a
+    column, `reach` pixels at most). The ground's colour is that of the wall's top pixel in the column,
+    the water's that of the second pixel above it (the first has a little of the render's own wall in
+    it). Under the sea only: the land's edge stays as rendered. Returns RGB uint8."""
+    geo = cut_geometry(depth, camera, meta, z, cut, exaggeration, sea_factor)
+    if geo is None:
+        return rgb
+    h, w = cut.shape
+    edge, wall, behind = geo["edge"], geo["edge"] >= 0, np.isfinite(depth) & ~cut      # behind: what is seen over a wall's top
+    s = np.where(wall, geo["below"], np.nan)
+    top = wall & (geo["floor"] < 0.0) & (np.abs(geo["below"] - 0.5) <= 1.0)             # the wall's top pixels under the sea
+    top[1:] &= behind[:-1]
+    top[0] = False
+    ys, xs = np.nonzero(top)
+    if not len(ys):
+        return rgb
+    lean = np.full((h, w), np.nan, np.float32)                                          # the line's slope on the page, where both neighbours are the same wall
+    lean[:, 1:-1] = np.where((edge[:, 2:] == edge[:, 1:-1]) & (edge[:, :-2] == edge[:, 1:-1]), 0.5 * (s[:, 2:] - s[:, :-2]), np.nan)
+    slope = np.full(len(ys), np.nan, np.float32)
+    for j in range(reach + 2):                                                          # ... which a steep line has some rows down the wall (the slope is the same down a column)
+        slope = np.where(np.isnan(slope), lean[np.minimum(ys + j, h - 1), xs], slope)
+    across = 1.0 / np.sqrt(1.0 + np.nan_to_num(slope) ** 2)                             # pixels down a column -> pixels across the line
+    src = rgb.astype(np.float32)
+    out = src.copy()
+    ground = src[ys, xs]
+    clear = behind[np.maximum(ys - 2, 0), xs] & (ys >= 2)
+    water = np.where(clear[:, None], src[np.maximum(ys - 2, 0), xs], src[ys - 1, xs])
+    for k in range(-reach, reach + 1):                                                  # k rows above the wall's top pixel (under it: k < 0)
+        yy = np.clip(ys - k, 0, h - 1)
+        if k <= 0:
+            share = np.clip(s[yy, xs] * across + 0.5, 0.0, 1.0)                         # NaN where the wall has ended
+            part = (yy == ys - k) & (share < 1.0)
+            under = src[yy, xs]
+        else:
+            share = np.clip((s[ys, xs] - k) * across + 0.5, 0.0, 1.0)
+            part = (yy == ys - k) & behind[yy, xs] & ((share > 0.0) | (k == 1))
+            under = ground
+        over = water if k <= 1 else src[yy, xs]
+        out[yy[part], xs[part]] = share[part, None] * under[part] + (1.0 - share[part, None]) * over[part]
     return np.clip(np.rint(out), 0, 255).astype(np.uint8)
 
 
