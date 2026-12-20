@@ -4,11 +4,20 @@
 paths:
   samples_xlsx: data/TREC_sample_data_export-all-MetaBGT.xlsx                  # soil / sediment samples of every LSI site
   marine_xlsx: data/TREC_site_data_export_all-sites_marine_matagenome.xlsx     # seawater samples: Tara stations and LSI shoreline water
+  events_csv: data/TREC_event_data_export-events.csv                           # every event (one row each): the soil, sediment, shoreline water and offshore events of the maps; rows without a site ID are not read
   raw_dir: data/raw                                          # downloads (scripts/0*_get_*.py only)
   derived_dir: data/derived                                  # grids, profiles, render caches
   output_dir: output                                         # figures
   basemap: data/raw/naturalearth/ne_50m_admin_0_countries.geojson   # Natural Earth countries, for a paper panel's locator map (make basemap fetches it)
   euseamap: ~/Downloads/EUSeaMap_2025/EUSeaMap_2025.gpkg      # EUSeaMap 2025 as downloaded and unpacked (4.3 GB: kept out of Dropbox); scripts/06_get_seabed_habitats.py cuts it per transect
+
+events:                                 # which events of paths.events_csv the maps draw
+  land:                                 # event type -> the zone of its transect numbers 1, 2, ... (a land position is a zone at a shore distance)
+    sediment: [shoreline]
+    soil: [coastal, transition, inland, terrestrial]
+  shoreline_water: shoreline            # the land team's water samples at the shoreline
+  min_samples: 1                        # an event with fewer associated samples is not read (Helsingor 3: a soil event without samples, 226 m from its position's other two)
+  offshore_prefix: offshore             # a Tara station's events: offshore-rosette, -net, -other, -underway, -plankton (cable_out, sounder)
 
 sources:
   basemap:

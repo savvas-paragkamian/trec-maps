@@ -6,6 +6,11 @@ The xlsx exports carry a title in row 1 and the header in row 2. The attribute c
 columns ("Site ID", "Site alias", "Site latitude (DD)", ...), so the site table is derived
 from them. Each export is cached as a pickle under data/derived/_cache (parsing the marine
 export takes 11 s, reading the pickle 0.1 s).
+
+Since 2026-12-18 the events themselves (soil, sediment, shoreline water, offshore) are read from the event
+export (`paths.events_csv`: one row per event, header in row 1, the same attribute lists as "Specific
+attributes"), and only its rows with a site ID. It has no site columns and no sample fields, so the site
+table, a soil position's recorded elevation and the shoreline water's depth range still come from the xlsx.
 """
 from __future__ import annotations
 
@@ -38,6 +43,24 @@ def read_export(params: dict, key: str) -> pd.DataFrame:
             df["Site ID"] = df["Site ID"].astype(str).str.strip()
         cache.parent.mkdir(parents=True, exist_ok=True)
         df.to_pickle(cache)
+    _MEMO[str(path)] = df
+    return df
+
+
+def read_events(params: dict) -> pd.DataFrame:
+    """The event export (`paths.events_csv`), only the events that have a site ID and `events.min_samples` samples; `kind` is the event type."""
+    path = params["paths"]["events_csv"]
+    if str(path) in _MEMO:
+        return _MEMO[str(path)]
+    if not path.exists():
+        raise SystemExit(f"missing {path} (see data/README.md)")
+    df = pd.read_csv(path, dtype={"Site ID": str, "Event ID": str}, low_memory=False)
+    df.columns = [str(c).strip() for c in df.columns]
+    df["Site ID"] = df["Site ID"].str.strip()
+    df = df[df["Site ID"].notna() & (df["Site ID"] != "")].copy()
+    df["kind"] = df["Event type"].astype(str).str.strip()
+    few = pd.to_numeric(df["Associated samples"], errors="coerce").fillna(0) < float(params["events"].get("min_samples", 0))
+    df = df[~few].copy()                                     # an event without a sample marks no sampling place
     _MEMO[str(path)] = df
     return df
 
@@ -104,47 +127,58 @@ def load_sites(params: dict) -> pd.DataFrame:
 def load_land_positions(params: dict, site_id: str) -> pd.DataFrame:
     """Distinct sampling positions of a land transect, sorted by distance from the shoreline.
 
-    Columns: context, zone (first word of the context), shore_distance_m, lat, lon,
-    n_samples, medium, elevation_m. Event coordinates are used when present, else the site's. A missing
+    From the soil and sediment events of the event export. Columns: context (the zone: `events.land` by
+    event type and transect number), zone, shore_distance_m, lat, lon, n_samples (the events' associated
+    samples), medium (the event type), elevation_m. Event coordinates are used when present, else the site's. A missing
     shore distance is replaced by the zone's nominal one (`profile.nominal_shore_distance_m`).
     `elevation_m` is the median of the samples' own `Elevation (m)` (whole metres as recorded; NaN
     where a position has none).
     """
-    df = read_export(params, "samples_xlsx")
-    rows = df[df["Site ID"] == site_id].copy()
+    zones = params["events"]["land"]                         # event type -> the zone of each transect number
+    ev = read_events(params)
+    rows = ev[(ev["Site ID"] == site_id) & ev["kind"].isin(list(zones))].copy()
     if rows.empty:
-        raise SystemExit(f"no soil/sediment samples for site {site_id} in {params['paths']['samples_xlsx'].name}")
-    attrs = rows["Event specific attributes"].map(parse_attributes)
+        raise SystemExit(f"no soil/sediment events for site {site_id} in {params['paths']['events_csv'].name}")
+    attrs = rows["Specific attributes"].map(parse_attributes)
     rows["shore_distance_m"] = attrs.map(lambda a: to_float(a.get("shore_distance")))
-    rows["context"] = rows["Local environmental context"].astype(str).str.strip()
+    number = _numeric(rows, "Transect number").fillna(1).astype(int)
+    rows["context"] = [zones[k][min(max(n, 1), len(zones[k])) - 1] for k, n in zip(rows["kind"], number)]
     nominal = params["profile"].get("nominal_shore_distance_m") or {}
-    by_zone = rows["context"].map(lambda c: to_float(nominal.get(c.split()[0] if c else "", math.nan))).astype(float)
+    by_zone = rows["context"].map(lambda c: to_float(nominal.get(c, math.nan))).astype(float)
     rows["shore_distance_m"] = rows["shore_distance_m"].fillna(by_zone)
-    rows["lat"] = _numeric(rows, "Event latitude start (DD)").fillna(_numeric(rows, "Site latitude (DD)"))
-    rows["lon"] = _numeric(rows, "Event longitude start (DD)").fillna(_numeric(rows, "Site longitude (DD)"))
-    medium_col = "Environmental medium" if "Environmental medium" in rows.columns else "Sample type"
-    rows["elevation_m"] = _numeric(rows, "Elevation (m)") if "Elevation (m)" in rows.columns else math.nan
+    site = load_sites(params).loc[site_id] if site_id in load_sites(params).index else None
+    rows["lat"] = _numeric(rows, "Latitude start (DD)").fillna(math.nan if site is None else float(site.lat))
+    rows["lon"] = _numeric(rows, "Longitude start (DD)").fillna(math.nan if site is None else float(site.lon))
+    rows["n"] = _numeric(rows, "Associated samples").fillna(0)
+    samples = read_export(params, "samples_xlsx")            # the samples' own elevation, by event
+    rows["elevation"] = rows["Event ID"].map(
+        lambda e, by=samples.assign(h=_numeric(samples, "Elevation (m)")).groupby("Event ID")["h"].apply(list): by.get(e, []))
     grouped = (rows.groupby(["context", "shore_distance_m"], dropna=False)
-               .agg(lat=("lat", "median"), lon=("lon", "median"), n_samples=("lat", "size"),
-                    medium=(medium_col, lambda s: ", ".join(sorted(set(map(str, s))))),
-                    elevation_m=("elevation_m", "median"))
+               .agg(lat=("lat", "median"), lon=("lon", "median"), n_samples=("n", "sum"),
+                    medium=("kind", lambda s: ", ".join(sorted(set(map(str, s))))),
+                    elevation_m=("elevation", lambda s: pd.Series([h for hs in s for h in hs], dtype=float).median()))
                .reset_index())
+    grouped["n_samples"] = grouped["n_samples"].astype(int)
     grouped["zone"] = grouped["context"].str.split().str[0]
     grouped = grouped.sort_values("shore_distance_m", na_position="last").reset_index(drop=True)
     return grouped
 
 
 def load_marine_stations(params: dict, site_ids: list[str]) -> pd.DataFrame:
-    """Tara stations in the given order: position, bathymetry, sampled depths (cable_out), sounder depths."""
+    """Tara stations in the given order: position (the site's), bathymetry, and from the station's offshore events
+    of the event export the sampled depths (cable_out), the sounder depths and the number of samples."""
     sites = load_sites(params)
     df = read_export(params, "marine_xlsx")
+    ev = read_events(params)
+    ev = ev[ev["kind"].str.startswith(str(params["events"]["offshore_prefix"]))]
     records = []
     for sid in site_ids:
         if sid not in sites.index:
             raise SystemExit(f"site {sid} is in neither export (paths.marine_xlsx, paths.samples_xlsx)")
         site = sites.loc[sid]
         rows = df[df["Site ID"] == sid]
-        events = rows["Event specific attributes"].map(parse_attributes) if "Event specific attributes" in rows.columns else []
+        mine = ev[ev["Site ID"] == sid]
+        events = mine["Specific attributes"].map(parse_attributes)
         casts, sounder = set(), []
         for a in events:
             cable = to_float(a.get("cable_out"))
@@ -166,7 +200,7 @@ def load_marine_stations(params: dict, site_ids: list[str]) -> pd.DataFrame:
             "cast_depths_m": sorted(casts),
             "sounder_min_m": min(sounder) if sounder else math.nan,
             "sounder_max_m": max(sounder) if sounder else math.nan,
-            "n_samples": int(len(rows)),
+            "n_samples": int(_numeric(mine, "Associated samples").sum()),
         })
     columns = ["site_id", "alias", "station_name", "lat", "lon", "bathymetry_m", "cast_depths_m",
                "sounder_min_m", "sounder_max_m", "n_samples"]
@@ -262,16 +296,18 @@ def load_path(params: dict, tcfg: dict) -> tuple[list[dict], pd.DataFrame, pd.Da
 
 
 def load_shoreline_water(params: dict, site_id: str) -> dict | None:
-    """The land site's own shoreline water samples (marine export, Sample type 'shoreline'): count, depth range, position."""
-    df = read_export(params, "marine_xlsx")
-    rows = df[(df["Site ID"] == site_id)]
-    if "Sample type" in rows.columns:
-        rows = rows[rows["Sample type"].astype(str).str.strip().str.lower() == "shoreline"]
+    """The land site's own shoreline water (the `events.shoreline_water` events of the event export): samples, position;
+    the depth range is the samples' in the marine export (0-3 m without one)."""
+    ev = read_events(params)
+    rows = ev[(ev["Site ID"] == site_id) & (ev["kind"] == params["events"]["shoreline_water"])]
     if rows.empty:
         return None
-    dmin = _numeric(rows, "Depth range min (m)").median()
-    dmax = _numeric(rows, "Depth range max (m)").median()
-    lat = _numeric(rows, "Event latitude start (DD)").fillna(_numeric(rows, "Site latitude (DD)")).median()
-    lon = _numeric(rows, "Event longitude start (DD)").fillna(_numeric(rows, "Site longitude (DD)")).median()
-    return {"n_samples": int(len(rows)), "depth_min_m": 0.0 if math.isnan(dmin) else float(dmin),
+    df = read_export(params, "marine_xlsx")
+    old = df[df["Event ID"].isin(set(rows["Event ID"]))]
+    dmin = _numeric(old, "Depth range min (m)").median()
+    dmax = _numeric(old, "Depth range max (m)").median()
+    site = load_sites(params).loc[site_id]
+    lat = _numeric(rows, "Latitude start (DD)").fillna(float(site.lat)).median()
+    lon = _numeric(rows, "Longitude start (DD)").fillna(float(site.lon)).median()
+    return {"n_samples": int(_numeric(rows, "Associated samples").sum()), "depth_min_m": 0.0 if math.isnan(dmin) else float(dmin),
             "depth_max_m": 3.0 if math.isnan(dmax) else float(dmax), "lat": float(lat), "lon": float(lon)}

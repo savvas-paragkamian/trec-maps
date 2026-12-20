@@ -49,7 +49,11 @@ forge3d renders on the local GPU (Metal on Apple silicon); the 2D profile does n
 
 ## Data
 
-Put the two TREC data-portal exports in `data/` (they are not committed, see `data/README.md`):
+Put the TREC data-portal exports in `data/` (they are not committed, see `data/README.md`). The events
+drawn on the maps (soil, sediment, shoreline water, offshore) are read from the event export
+`TREC_event_data_export-events.csv` (`paths.events_csv`, `events` in `config/params.yml`; only events with a
+site ID and at least one sample); `python scripts/20_profile_2d.py --transect <t> --tables-only` writes a
+transect's tables from it without drawing the profile. The site table comes from the two sample exports:
 `TREC_sample_data_export-all-MetaBGT.xlsx` (the soil and sediment samples of every LSI site)
 and `TREC_site_data_export_all-sites_marine_matagenome.xlsx` (the seawater samples: Tara
 stations and the LSI shoreline water). Sites, positions, shore distances, sampling depths and

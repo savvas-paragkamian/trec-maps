@@ -9,6 +9,11 @@ the consortium's consent; the downloads are rebuilt by the scripts).
   the site table (positions, elevation, bathymetry, station names, related sites) is derived
   from their `Site ...` columns. Older exports (`TREC_sample_data_export.xlsx`,
   `TREC_sample_data_athens_marine_metagenome.xlsx`) are no longer read.
+- `TREC_event_data_export-events.csv` (`paths.events_csv`): the event export of the portal, one row per event,
+  header in row 1. The maps read its soil, sediment, shoreline and offshore-* events (place, shore distance,
+  `cable_out`, sounder, associated samples), only rows with a `Site ID` and at least one associated sample
+  (`events` in `config/params.yml`). It has no site columns: site names, positions, types, bathymetry, the
+  samples' elevation and the shoreline water's depth range are still read from the two xlsx exports.
 - `Archaea_SingleM_abundance - Trec_Sample_info.tsv` (a sheet export, one row per sample: site name,
   biome, position along the transect, archaeal MAG count, 16S and SingleM shares): the table of the
   Europe maps (`config/europe.yml`, `scripts/40_europe_maps.py`). Its columns from the 22nd on are a

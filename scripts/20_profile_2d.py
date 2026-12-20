@@ -7,7 +7,9 @@ from trecmaps import profile as P, sites, terrain
 
 
 def main() -> None:
-    args = parser(__doc__).parse_args()
+    ap = parser(__doc__)
+    ap.add_argument("--tables-only", action="store_true", help="write path.json and the tables, draw no figure (new events, the same figures)")
+    args = ap.parse_args()
     params, tcfg = setup(args)
     log = lambda m: C.log("profile", m)
     derived, out, stem = C.transect_dirs(params, tcfg)
@@ -28,6 +30,8 @@ def main() -> None:
     prof.to_csv(derived / "profile.csv", index=False)
     land_samples.to_csv(derived / "land_samples.csv", index=False)
     placed.to_csv(derived / "stations.csv", index=False)
+    if args.tables_only:
+        return log(f"wrote the tables in {derived.name}/ (no figure)")
     png = out / f"{stem}_profile.png"
     P.plot_profile(prof, land_samples, placed, params, tcfg, png, png.with_suffix(".pdf"))
     log(f"wrote {png} and .pdf")

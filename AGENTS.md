@@ -77,6 +77,14 @@ scripts/05_get_lidar.py, 50_rem.py   the lidar window (--dry-run, --survey); the
   would cross the HCMR cape and the cape west of it, hence two waypoints south of them; the
   path is a V (TE_176 lies east of the shoreline, TE_177 10 km west). `s` is the distance along
   that path, 0 at the shoreline, negative inland; land samples sit at `s = -shore_distance`.
+- **Events from the event export** (2026-12-18, see the log): `sites.read_events` reads
+  `data/TREC_event_data_export-events.csv` (`paths.events_csv`; rows with a site ID and `events.min_samples` 1
+  associated sample). `load_land_positions` takes the soil and sediment events (zone = `events.land` by event
+  type and transect number; `context` is now that one word), `load_shoreline_water` the `shoreline` events,
+  `load_marine_stations` the `offshore-*` events (`cable_out`, sounder). `n_samples` is the events'
+  `Associated samples` (all samples, not the MetaBGT subset: St Abbs 1's sediment 32, it was 9). Still from the
+  xlsx: the site table (the csv has no site columns), a position's `elevation_m` and the shoreline water's depth
+  range (by Event ID). Placement rules are unchanged: a station still stands at its site position.
 - **Sampling depths** of the Tara stations are drawn from `cable_out` in the event attributes (the agent's
   choice of 2026-11-02, never put to the user). The review of 2026-12-05 found that `cable_out` is not the
   depth of the samples but the cable paid out by the rosette and by the nets; the samples' own fields say
@@ -2409,3 +2417,30 @@ Checked: St Abbs 1 at full size before the batch; after it every fifth of the 11
 on two sheets (the labels and the top of the block): the four labels have their capitals. 137 figures
 written, none older than the batch.
 
+### 2026-12-18 — the events from the event export
+
+Request: "use the new data file events csv for the maps. use the soil, sediment and shoreline water and offshore.
+to update the current 3d maps. Use only the ones that have site-id. make minor edits to rerender the maps"
+
+Readings, the agent's: the new file as the source of the events the blocks draw, under the placement rules of
+before (see Events from the event export under Decisions); not: the stations moved to where their events are
+(the review of 2026-12-05, issue #1), which moves paths, cuts and grids and is no minor edit. Put to the user.
+
+The file: 5 541 events, 5 163 with a site ID (378 without are not read); every event of the two xlsx exports is
+in it (2 005 marine, 1 346 land) with the same coordinates and attributes, bar the place of three offshore
+events (two of TE_017, one of TE_027; not used for placing) and three soil weights. New: 26 offshore-plankton and
+16 other offshore events at Tara stations (four of them without samples), one soil event without samples (Helsingor 3, 226 m from its position's
+other two: hence `min_samples`), and 122 site IDs that are in neither xlsx (plankton, SMS, Paleocore: not drawn).
+
+Done: `paths.events_csv` and `events` in `params.yml`, `sites.read_events` and the three loaders,
+`20_profile_2d.py --tables-only`, README, `data/README.md`. The tables of all 115 transects written again
+(`output/logs/tables_events_<t>.log`). Compared with the tables of before: every land position, shallow-water
+place, station place, cast depth and path is the same; only the sample counts differ (456 positions, the
+stations) and the recorded depth of two stations without a `bathymetry` attribute, now the median sounder value
+over events instead of over sample rows (TE_004 6.05 m from 4.7, TE_007 18.2 from 16.4).
+
+Composed again from the saved renders: the paper panels, plain and with habitats, of Baie de Veys 1, Roscoff 2
+and Roscoff 3 (their seabed sounding). Not composed again: everything else. Checked that it would come out the
+same: St Abbs 1's habitat site report and paper panel, composed with the new code, are pixel for pixel the
+files of before. The section pages (and the old front / side pages) print sample counts and would change in
+those; not redone.
