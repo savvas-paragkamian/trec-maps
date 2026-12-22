@@ -688,12 +688,12 @@ scripts/05_get_lidar.py, 50_rem.py   the lidar window (--dry-run, --survey); the
     square in their place (`seabed_square: false`: the pin's dashed line ends on the floor), the dots of the
     sampling depths at 12 reference pixels instead of 22 (`cast_dot_px`; the ring at the surface is 18), the
     label "Offshore water", a word to a line (`station_label: name`, `station_name`; with the capital the
-    user gave it), still no site name, station key, soil table or locator. Since the afternoon of
+    user gave it; until 2026-12-21, see the end of this entry), still no site name, station key, soil table or locator. Since the afternoon of
     2026-12-11 the land team's labels have that capital too, on a site report: "Soil", "Sediment",
     "Shoreline water" (`site_report.labels`; the user, told that "Offshore water" alone had one: "do the same
     with labels to habitat site reports"; read as: capitals for the other labels. The reading is the
-    agent's). The paper panel's labels stay lower-case. A station's id is nowhere on a site-report panel now; with two stations (`_multiple`) both pins
-    say "Offshore water". Readings, the agent's: "the depth notation" as every depth figure, the sea floor's
+    agent's). The paper panel's labels stay lower-case. From 2026-12-11 to 2026-12-21 a station's id was nowhere on a site-report panel; with two stations (`_multiple`) both pins
+    said "Offshore water". Readings, the agent's: "the depth notation" as every depth figure, the sea floor's
     with the sampling depths'; "the second sampling dot" as the filled dot under the ring, every one of a
     pin's.
   - Sizes (PNG at twice the page's pixels, so 600 dpi for the old 300): the paper panel is a median of
@@ -703,9 +703,15 @@ scripts/05_get_lidar.py, 50_rem.py   the lidar window (--dry-run, --survey); the
     blocks of the habitat version save.
   - Not done: paper panels of the `_multiple` cuts, of the front and side views (the settings hold for
     them; none was composed).
+  - The station's id over the pin again (2026-12-21, the user: "change the offshore water label to TE_id"): on a
+    site report the label over a pin is the station's id (`TE_067`), as on the paper panel and as on the site
+    reports until 2026-12-11. `station_label: name` and `station_name: Offshore water` are gone from
+    `render.site_report`, which so takes `paper.station_label: id`; with two stations (`_multiple`) each pin
+    has its own id. The land team's labels keep their capital ("Soil", "Sediment", "Shoreline water": they
+    got it to go with "Offshore water"; the request did not name them). No code changed.
 - **Site-report panel** (`--site-report`, `..._site-reports`; 2026-12-07, see the log; since 2026-12-11 most
-  of what follows is `render.paper`'s and the site reports have no figures and no id, see The paper panel
-  after the site reports): the paper panel with
+  of what follows is `render.paper`'s and the site reports have no figures (and had no id from 2026-12-11 to
+  2026-12-21), see The paper panel after the site reports): the paper panel with
   `render.site_report` merged over `render.paper`, from the same saved render. Labels "soil", "sediment",
   "shoreline water" (`labels`) and the station's id over its pin (`station_label: id`; the key's heading is the
   id alone, so "Tara" is nowhere on the panel); the key has no sample signs (`key_samples: false`): site name,
@@ -836,7 +842,7 @@ scripts/05_get_lidar.py, 50_rem.py   the lidar window (--dry-run, --survey); the
     depth lines" as all that was red of a station; "shallow sediment" as the shoreline sediment; the pages
     recoloured with the panels; the brown itself.
   - Not changed: the 2D profile and the schematic (`colors.station` red, `colors.sediment` `#c98b3a`), the
-    front and side blocks of 2026-11-20 (red until they are composed again).
+    front and side blocks of 2026-11-20 (red until they were composed again, on 2026-12-21).
 - **The land team's steps in the block** (2026-12-05, the user on the St Abbs panel: "where is shore line and
   shallow water ?"). Until then the block had one kind of triangle for the four land positions under one label,
   "soil transect" (its leader ended on the sediment position at St Abbs), and the water the land team sampled
@@ -875,7 +881,7 @@ scripts/05_get_lidar.py, 50_rem.py   the lidar window (--dry-run, --survey); the
   side view, and it would have been half of the section block's sea. Those pixels now take the depth of a
   floor going on at the depth it has where the ray leaves, and the median colour of the floor seen through the
   water. This changes the front and side views too when they are rendered or recomposed (the top face becomes
-  the whole parallelogram); the figures of 2026-11-20 were not redone.
+  the whole parallelogram); the figures of 2026-11-20 were redone so on 2026-12-21.
 
 - **Lidar REM** (2026-12-06, PLAN_lidar_rem.md; pilot Bilbao 1, the user's choice). REM = lidar terrain minus a
   water surface: the sea classes of Coastal Zones at the datum's zero, an inland body at the 10th percentile of the
@@ -1062,6 +1068,14 @@ scripts/05_get_lidar.py, 50_rem.py   the lidar window (--dry-run, --survey); the
   minute's count: "11 min" was written for a batch of 9.6.
 - A pattern with backticks inside double quotes is run by the shell (`grep "...`--habitats`..."` said
   "--habitats: command not found" and searched for less): single quotes.
+- The texts of a figure are in its PDF and `pdftotext <figure>.pdf -` (poppler, `/opt/homebrew/bin` on the Mac;
+  not in the conda environment) reads them back: on 2026-12-21 the label over every pin of the 274 site
+  reports was checked so, against `stations.csv` less the stations the log calls "outside the block".
+- The pages of a view (front, side, section) have no `make` target that only composes: `make sections` and
+  `make all` trace again. Every page from its saved render: `xargs -P 4 -n 1 sh -c '$PY
+  scripts/30_render_3d.py --transect $0 --quality final --view front --recompose > output/logs/..._$0.log
+  2>&1 && echo "done $0"'` over the names of `scripts/_common.py`, with `PY` the environment's python by
+  its path (5 min a view). `make ... PY=<that path>` runs the panel targets without `conda run`.
 
 ## Verify
 
@@ -1079,12 +1093,36 @@ make seabed T=st_abbs_lsi_1                  # "370 polygons touch the grid box"
 make site-report T=st_abbs_lsi_1 V=section Q=final F=--habitats   # "reusing render_final_section.npz", "2 wall pixels with the depth of a hit behind the wall mended", "seabed habitats: circalittoral mud 27%, offshore circalittoral mud 23%, ...", no WARNING; ..._section_habitats_site-reports: the sea of the plain panel with tinted patches, the depth bar under the block
 make site-report T=aarhus_lsi_2 V=section Q=final F=--habitats    # "the sea is 13 m deep at most: the block is drawn down to -25 m, not to the render's -50 m (11 m of ground under the deepest floor; ...)"; the floor's line in the cut has no pixel steps at 1:1
 make site-reports Q=final J=4 F=--habitats   # 115 "done", "failed:" empty, 10 min; without F the panels are pixel for pixel those of before, but where a miss by the far water is now filled (see Gotchas)
+pdftotext output/018-01_st_abbs/018-01_st_abbs_block_final_section_habitats_site-reports.pdf - | head -6   # Soil, Sediment, Shoreline, water, TE_067: the labels over the block
 make all Q=preview                           # every transect, about 40 min; failures land in output/failed.txt
 make europe Q=final                          # "116 bars in 43 areas", "names on 16 areas", "474 spikes ... in 43 areas", no "no free spot" WARNING; 90 s (Q=print: 6 min, Q=web: 30 s)
 ```
 
-## Status and next steps (2026-12-06)
+## Status and next steps (2026-12-21)
 
+- Every figure made again (2026-12-21, see the log): all figures of the 115 transects are of that day, from
+  the tables of the event export (2026-12-18) and the saved renders: profile, schematic, the front, side and
+  section pages, the paper panels (plain and with the habitats), the site reports (plain and with the
+  habitats) and the 22 `_multiple` site reports both ways; 1 079 figures, PNG + PDF. On the site reports the
+  label over a pin is the station's id. The user has not seen them. Open, all said to the user:
+  - No GPU render was made (the label and the event data change nothing in a traced image), so the light is
+    as it was rendered: the 345 blocks (front and side of 2026-11-20, section of 2026-12-06) have the
+    mirrored sun of before the fix of 2026-12-06 (the cut walls of the section views in shade, dark brown on
+    the plain panels), the 22 `_multiple` renders the corrected one. `make sections Q=final J=4` (16 min,
+    then the panels again) and `make all Q=final` trace again: lit walls and a flatter-lit land on every
+    figure (St Abbs 1's `_sunfix` page shows it). Not done: "rerender everything" was read as the batch
+    offered on 2026-12-18 ("recomposing every panel"), and a new light changes the look of every figure.
+  - The front and side pages got what a recompose brings since 2026-11-20 (the sea up to the far faces, the
+    three kinds of triangle at the ground's height, healed pinholes, the station's orange) and the events'
+    sample counts. Their labels still stand on the block. They were looked at on contact sheets of 384 px a
+    figure: no page is broken, no log has a WARNING; the labels were not read at that size.
+  - Not made again: the `_worldcover` and `_callouts` figures, the comparison figures (`_slack150`,
+    `_moved500`, `_sunfix`, `_rem`), `output/top3/`, the Europe maps, the REM. The user's folders
+    `2026-12-0x-trec-3d-maps/` in the repository root hold their copies of the site reports of before
+    ("Offshore water"); the agent does not touch them.
+  - The Tara stations still stand at their site positions (the question put on 2026-12-18 was not taken up).
+  - The land team's labels on a site report keep their capital beside the ids ("Soil", "TE_067").
+  - Nothing of 2026-12-21 is committed: `config/params.yml`, `README.md`, `AGENTS.md`.
 - Paper panels and site reports (2026-12-11, see The paper panel after the site reports under Decisions and
   the log): every transect has the paper panel anew, plain (`<id>_block_final_section_paper`, which
   replaces the panel of 2026-12-06) and with the habitats (`..._section_habitats_paper`), and its site
@@ -1092,17 +1130,16 @@ make europe Q=final                          # "116 bars in 43 areas", "names on
   committed the state of the night before as "best version so far of site reports" (85d5d00) and has not
   seen this one. Open, all said to the user:
   - Whether the paper panel was meant with the habitats, plain, or both (both are on disk).
-  - The label over a pin on the paper panel is the station's id; "Offshore water" was given for the site
-    reports (`paper.station_label`).
+  - (Settled 2026-12-21: the label over a pin is the station's id on the paper panel and on the site report.)
   - The soil positions' altitude is the samples' recorded `Elevation (m)`: it is under zero at six panels
     (Sylt 2's coastal position -5 m, Helsingor 1's inland -3, Lorient 3 and Split 1 -2, Aarhus 1 and Ancona
     1 -1) and differs from the drawn ground by over 10 m at 23 positions; seven panels have positions
     without one and show the grid's height (0 m at several). `soil_table.value: grid` gives the drawn
     ground for all. St Andrews 1's three soil positions are all recorded 40 m from the shore.
   - The site reports with the habitats have "Soil", "Sediment", "Shoreline water" beside "Offshore water"
-    since the afternoon (the reading of "do the same with labels", see Decisions). The plain site reports
-    were not composed again and still say "soil", "sediment", "shoreline water" (`make site-reports Q=final
-    J=4` gives them the capitals: the setting is one for both); the paper panels are lower-case by design.
+    since the afternoon (the reading of "do the same with labels", see Decisions). Since 2026-12-21 the
+    plain site reports have the capitals too (composed again) and both have the station's id in place of
+    "Offshore water"; the paper panels are lower-case by design.
   - `output/top3/` still holds copies of four paper panels of 2026-12-06 (the old layout) and of the pages.
   - No paper panel of the `_multiple` cuts, none of the front and side views.
 - Seabed habitats (2026-12-10, see Decisions and the log): every transect has
@@ -1181,7 +1218,8 @@ make europe Q=final                          # "116 bars in 43 areas", "names on
   - The shallow water has one coordinate per site, on a land cell of the grid at 26 (a median of 12 m from
     the sea); the block moves its marker onto open water (by design). A land position is the median of its
     events, which lie a median of 21 m from it (over 30 m at 25).
-  - The front and side blocks of 2026-11-20 have the old triangle heights (and the 2D figures the old places).
+  - The front and side blocks have the triangles on the ground since they were composed again on 2026-12-21;
+    the 2D figures still have the old places.
 - Section view of every transect (2026-12-05 and 2026-12-06, see the log; rendered three times): all 115 have
   `<id>_block_final_section` and `_section_paper` (PNG + PDF) in `output/<id>/`, from the third
   `make sections Q=final J=4` (`output/batch_sections_final_2026-12-06.log`: 115 done, none failed, no
@@ -1257,16 +1295,16 @@ make europe Q=final                          # "116 bars in 43 areas", "names on
       colour.
   - Not decided: a nearshore block for the long cuts; `through` for the two-station transects; whether
     the 2 km offshore end is the right pivot for the station-less ones.
-  - Whether the front and side views get their labels off the block too (`page.callouts`), and whether all
-    230 old blocks are redone with the sea up to their far faces.
+  - Whether the front and side views get their labels off the block too (`page.callouts`). (The 230 front and
+    side blocks were composed again on 2026-12-21, so they have the sea up to their far faces.)
   - Stale comparison figures, to delete when the user agrees: `018-01_st_abbs_block_final_section_slack150[_paper]`
     (the whole cut moved 150 m) and `016-01_bergen_block_final_section_moved500[_paper]` (the whole cut moved
     500 m instead of turned about the station: close to the cut of the second batch), both
     also in `output/top3/`; `output/recompose_sections_final_2026-12-05b.log` (a recompose stopped at 60 of
     115 when the cut changed).
-  - The front and side figures of 2026-11-20 (230 blocks) still have their pinhole crosses (see Gotchas;
-    `--recompose` heals them), four dark triangles at the old heights and no shallow water; the three
-    `_callouts` pages in `output/top3/` have the three kinds at the new heights (2026-12-05).
+  - The front and side figures (230 blocks) were composed again on 2026-12-21 from their renders of
+    2026-11-20: pinholes healed, the three kinds of triangle at the ground's height, the shallow water, the
+    station's orange; the three `_callouts` pages in `output/top3/` are of 2026-12-05.
   - Seen, left: St Abbs' shoreline sediment and shallow water triangles overlap (recorded 21 m apart, at the
     foot of the cliff; the sediment stood on the cliff top until the height fix of the review, the red line
     ends at the coastal position, 16 m from the shore); where the land transect is short against the
@@ -1307,7 +1345,8 @@ make europe Q=final                          # "116 bars in 43 areas", "names on
   again with it (identical); the other transects keep their 1.44.0 figures.
 - Nothing of 2026-11-30 is committed (7 files changed, 4 new). `render.render_plate` gained an optional
   `camera` argument; the Anavyssos final render is still identical.
-- The transect maps are as they were on 2026-11-20:
+- The transect maps as they were reviewed on 2026-11-20 (the figures themselves were all made again on
+  2026-12-21, see the first entry of this section):
 
 - Every transect has final figures from the 2026-11-20 runs: ID-first names, Coastal Zones in the
   profile, the schematic and both block views. All 115 transects have the layer (none fell back
@@ -2443,4 +2482,49 @@ Composed again from the saved renders: the paper panels, plain and with habitats
 and Roscoff 3 (their seabed sounding). Not composed again: everything else. Checked that it would come out the
 same: St Abbs 1's habitat site report and paper panel, composed with the new code, are pixel for pixel the
 files of before. The section pages (and the old front / side pages) print sample counts and would change in
-those; not redone.
+those; not redone. (The schematic prints them too, "n = ..."; all were made again on 2026-12-21.)
+
+### 2026-12-21 — the station's id on the site reports again; every figure made again
+
+Request: "read the repository and following the previous changes: change the offshore water label to TE_id.
+rerender everything"
+
+Readings, the agent's:
+- "The offshore water label" as the label over a station's pin on the site reports, "TE_id" as the station's
+  id (`TE_067`), as the site reports had it until 2026-12-11 and the paper panel has it. The capitals of
+  "Soil", "Sediment", "Shoreline water" stay.
+- "Rerender everything" as the answer to the report of 2026-12-18, which had left all but six panels as they
+  were and offered "recomposing every panel": every figure of the transect workflow made again from the
+  events' tables and the saved renders. Not: the blocks traced again on the GPU. Neither change touches a
+  traced image, and a new render would bring the corrected sun (2026-12-06) to all 345 blocks, another look
+  for every figure. Said to the user, with the commands.
+- "Everything" as the figures `make maps`, `make sections`, `make papers` and the site-report targets write,
+  the front and side pages of 2026-11-20 and the 2D figures included; not the variants and comparison
+  figures (see Status).
+
+Done: `station_label` and `station_name` removed from `render.site_report` in `params.yml` (the comment says
+what they were); README. No code changed.
+
+Runs, four at a time, no GPU render (every log says "reusing render_..."), 53 min in all
+(`/tmp/trec_rerender_all.sh`, not kept): `output/redraw_profile_2026-12-21.log` and
+`output/redraw_schematic_2026-12-21.log` (115 each, a minute each), `output/site_reports_habitats_2026-12-21.log`
+(115 done, 9 min), `output/site_reports_multiple_habitats_2026-12-21.log` (22 figures), `output/site_reports_2026-12-21.log`
+(115, 7 min), `output/site_reports_multiple_2026-12-21.log` (22), `output/papers_habitats_2026-12-21.log` (115, 10 min),
+`output/papers_2026-12-21.log` (115, 7 min), `output/recompose_sections_2026-12-21.log`,
+`output/recompose_front_2026-12-21.log`, `output/recompose_side_2026-12-21.log` (115 each, 5 min each; per-transect
+logs `output/logs/{section,front,side}_final_recompose_<t>.log`). None failed. WARNINGs: the 38 profiles
+with points on land along the marine leg (as on 2026-11-20) and Villefranche 1's `_multiple` (no cut, as
+before); none in the logs of the pages, the paper panels and the site reports.
+
+Checked:
+- The label, in the PDFs' texts (`pdftotext`): the 115 site reports with the habitats and the 115 plain ones
+  have 99 pins, each with its station's id (17 panels have no station), the 22 `_multiple` both ways 44 pins;
+  "Offshore" is in none of the 274; the ids on a panel are the stations the block draws.
+- By eye: all 115 site reports with the habitats and the 22 `_multiple` on contact sheets (480 and 640 px a
+  figure), every sixth plain one and every second plain `_multiple`; the four tightest label rows larger (Bergen 1, Anavyssos, Roscoff 2 and
+  Kristineberg 3 `_multiple`): an id stands clear of the land team's labels. All 230 front and side pages
+  on sheets of 384 px a figure (see Status).
+- What changed and what did not: the paper panels of Thrace 5 and 6 are pixel for pixel those of before;
+  the section pages of Thrace 6 and Anavyssos differ in their lines of sample counts only (0.04 and 0.05%
+  of the pixels); St Abbs 1's profile is the same picture, its schematic differs in the "n = " figures.
+- All 1 079 PNGs and their PDFs are newer than the start of the batch.

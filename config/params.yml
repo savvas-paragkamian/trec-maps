@@ -362,9 +362,9 @@ render:
     extra_rows_frac: 0.5                # canvas added under the frame for that legend, as a fraction of its height
     crop_px: 30                         # the page is cut to the drawing plus this margin (reference pixels of a 3840 px frame)
   site_report:                          # `--site-report`: a more compact panel for the site reports (`..._site-reports`); merged over `paper`
-    station_label: name                 # the label over a pin is `station_name`, not the station's id ...
-    station_name: Offshore water        # ... which here names the sample, like the land team's labels,
-    labels: {soil: Soil, sediment: Sediment, shore_water: "Shoreline\nwater"}   # which have its capital here (lower-case on the paper panel)
+                                        # the label over a pin is the station's id, as on the paper panel (`paper.station_label: id`). From 2026-12-11 to
+                                        # 2026-12-21 it was "Offshore water" (`station_label: name`, `station_name: Offshore water`)
+    labels: {soil: Soil, sediment: Sediment, shore_water: "Shoreline\nwater"}   # the land team's labels with a capital here (lower-case on the paper panel)
     key_site: false                     # the site's name and country are not on the panel (the report names the site)
     key_station: false                  # no key of the station's pin either: the legend is the classes alone
     soil_table: null                    # no table of the soil positions
