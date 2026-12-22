@@ -14,7 +14,8 @@ metagenomes); the sibling repository `trec-coastal-microbiome` (R, targets) hold
 analysis pipeline and the per-transect 2D maps.
 
 Since 2026-11-30 the repository also holds a second, separate workflow: Europe overview maps of a
-per-sample archaea table (MAG counts, 16S share), see "Europe maps" under Decisions.
+per-sample archaea table (MAG counts, 16S share), see "Europe maps" under Decisions. Since 2026-12-23 there is
+also a demo of an interactive 3D block of a transect on a web page (Bilbao 1, with lidar), see "Interactive 3D block" there.
 
 ## Hard rules
 
@@ -31,7 +32,8 @@ per-sample archaea table (MAG counts, 16S share), see "Europe maps" under Decisi
   (updated from 1.44.0 on 2026-11-30 at the user's request; the Anavyssos final render is identical).
 - **No `Co-Authored-By: Claude` lines** in commits or PRs. The user commits and merges.
 - Keep it small ("less is more"): eight modules, eight scripts, two YAML files for the transects,
-  plus one module, two scripts and one YAML file for the Europe maps, and the same for the lidar REM. Nothing hard-coded in
+  plus one module, two scripts and one YAML file for the Europe maps, and the same for the lidar REM; one module, one
+  script, one YAML file and four page files (`web/`) for the interactive 3D block. Nothing hard-coded in
   `trecmaps/` that belongs in `config/params.yml` (or `config/europe.yml`).
 - The Europe maps stay apart from the transect workflow (the user: "make this separate from the rest
   of the workflow"): their own config, scripts and output folder, not part of `make maps` / `make all`.
@@ -43,6 +45,12 @@ per-sample archaea table (MAG counts, 16S share), see "Europe maps" under Decisi
   `make lidar | rem`): it reads the transect's exports, its Coastal Zones file and (for the GLO-30 column) its grid,
   and changes none of them. Its downloads go outside the repository, to `paths.lidar_dir` of `rem.yml`
   (`../../datasets/spatial_data/trec_lidar_dtm/<source>/`, the user's choice of 2026-12-06).
+- The interactive 3D block stays apart as well (`config/web.yml`, `trecmaps/web.py`, `scripts/60_web_3d.py`, `web/`,
+  `make web | web-serve`): it reads a transect's grid and tables, the lidar of `rem.yml`, the seabed extract and
+  `render`, `rem`, `terrain`, `profile`, and changes none of them. Its site (`output/web`) holds no coordinates (a
+  sample is a column and a row of the block), but it shows where the samples were taken: it is never committed, and
+  putting it online (GitHub Pages, any host) is a publication of TREC data. The pages themselves (`web/`, in git)
+  hold no data.
 - Do not name a data source that was not verified; the citations in `params.yml` are the ones to use.
 
 ## Layout
@@ -68,6 +76,10 @@ data/raw/seabed_habitats/euseamap_2025_<t>.geojson.gz   the seabed habitat extra
 config/rem.yml, trecmaps/rem.py      the lidar REM: sources, box, water, plate; REM box, source, water levels, IDW surface, table, colours
 scripts/05_get_lidar.py, 50_rem.py   the lidar window (--dry-run, --survey); the REM, its table and the top-down plate (--prepare-only, --recompose)
 ../../datasets/spatial_data/trec_lidar_dtm/<source>/   the lidar windows; data/derived/<t>/rem.*, output/<id>/<id>_rem_*, output/rem/rem_samples.csv
+config/web.yml, trecmaps/web.py      the interactive 3D block: mesh size, scales, light, colours; the section cut, the classes per cell, the baked light, the binary block, the samples as places of the block, a local server
+scripts/60_web_3d.py                 the block's files and the pages for a transect (--lidar-dir, --set, --serve)
+web/block.html, block.css, block.mjs, notes.html   the pages: the block (three.js from a CDN, version pinned in block.html) and the notes with the figure
+output/web/                          the pages, sites/<id>.json, sites/index.json, blocks/<id>.bin, figures/<id>.jpg; output/web_maplibre/: the MapLibre page of 2026-12-22 (its sources and its site)
 ```
 
 ## Decisions
@@ -898,6 +910,94 @@ scripts/05_get_lidar.py, 50_rem.py   the lidar window (--dry-run, --survey); the
   are the agent's, for the user to choose. Table: one row per land sample at its event coordinates, no
   coordinates in it.
 
+- **Interactive 3D block** (2026-12-23, a demo on Bilbao 1; the user, shown the MapLibre page of the day before:
+  "make the web like this https://buschbrian.github.io/projects/scent-strata/
+  https://buschbrian.github.io/notes/grand-staircase-scent-strata/").
+  - The model, read on 2026-12-23 (HTML, `strata.css`, `strata.mjs`, and looked at in Firefox): Brian Busch's "Scent
+    Strata". The project page is one editorial page (a paper ground, one ink, hairlines, small capitals, text
+    buttons) round a three.js block of the Grand Staircase: a solid with cut sides, an orthographic camera that
+    orbits it, view buttons (overview, overhead, cut face), a vertical scale, labels on leader lines, a north
+    arrow; a slider (and "Play climb") that colours one band of elevations and greys the rest; a second slider
+    that cuts into the block from its front, with a profile of the exposed edge; beside it the chosen class and a
+    chart of every class's elevation range and share. The notes page is an article: the poster, map details,
+    how it was made, sources.
+  - Readings, the agent's, said to the user: "the web" as the interactive page of the day before, which is so
+    replaced, not kept beside the new one (its sources and its built site are in `output/web_maplibre/`: the user
+    committed three of its source files that night, 72f9960 "web browser demo ready", but its page
+    `web/site.html` was never in git); "like this" as the same kind of page and the same ways of reading a block, in
+    the same look, with TREC's content: the block of the section figures, the land cover classes and seabed
+    habitats in the place of the plant communities, the samples in the place of the place names; the second
+    link as a notes page per transect with the site-report figure. The pages name their model (field notes,
+    the files' headers, README).
+  - The block is the section view's (`web.section` cuts as `30_render_3d.py --view section` does: the same
+    `terrain.section_grid`, through, pivot and kept points; a dozen lines said twice, the render script was not
+    touched), from the lidar block where a transect has lidar (`rem.lidar_grid`, 2 m cells), else from its grid,
+    with the seabed habitats burnt on as `--habitats` does. Rows are turned so that row 0 is the front.
+    Bilbao 1: 1997 x 899 cells of 2 m, front 3.99 km, 1.80 km deep, looking towards 188 degrees, heights -15.8
+    to 276.6 m.
+  - What the script writes (`output/web`, under 2 MB, 10 s, no GPU): `blocks/<id>.bin`, gzipped: the mesh's heights
+    (int16 decimetres; every n-th cell so that the mesh has at most `block.max_vertices` 500 000: Bilbao 1 every
+    second, 998 x 449), then the class and the light of every cell (uint8 each); `sites/<id>.json`: the block's
+    measures, the classes (label, colour, land or sea, source), the samples as places of the block (`c`, `r`,
+    `z`; no coordinates) with their texts, the water's colours by depth, the texts of the field notes and of the
+    notes page; `figures/<id>.jpg`, the habitat site-report figure at 2400 px; the four pages.
+    - Classes: on land `render.land_layer` (Coastal Zones with the shore fill, the blocks' softened colours), at sea
+      the EUSeaMap habitat in the band's softened colours (`habitats.band.soften`), "not mapped" a sand colour.
+    - Light: baked per cell at the opening scale (`web.relief_shade`): the sky a cell sees (the highest horizon in
+      eight directions at 1 to 32 cells, as Scent Strata does per vertex) times a sun from the viewer's left; the
+      page multiplies the class colour by it, so the lidar's 2 m detail shows on a mesh of 4 m.
+    - Scales (`web.scales`): the slider's step is the first of 0.5 to 50 m that gives 40 bands at most (10 m), a
+      band is two steps high, the lines on the sides stand five steps apart (50 m); the block opens at the
+      largest of 1, 2, 4, 8 times that keeps it under a fifth of its front (x2); its base lies half the deepest
+      floor's depth under that floor and no less than 2% of the front on the page (-60 m).
+  - The page (`web/block.mjs`, three.js 0.188.0 by an import map; written for this, after the model's ways):
+    - Ground: one mesh, the class from a texture through a palette, times the baked light; an unlit material
+      with its fragment chunk replaced (`onBeforeCompile`). Sides: rebuilt at every cut: ground from the base
+      to the surface with a line every 50 m and a dark line at sea level, the water of the cut between the sea
+      floor and sea level in the water's colour by depth, and along the top of the front face a band in the
+      class of the cut's surface (under the sea: the habitat of the floor, as the figures' seabed band).
+    - Sea: the ground's own geometry drawn a second time, flattened to sea level in the vertex shader, coloured
+      by the depth under it (the blocks' `render.water` stops) with a tenth of the habitat's colour, the clearer
+      the shallower; over a chosen class or band it takes the class's colour. The first version tinted the floor
+      itself: Bilbao's sea was sand-yellow and a deep sea would have been a canyon painted blue. "Water" turns
+      the surface and the water of the cut off: the floor in its habitat colours.
+    - Samples: an SVG over the canvas, projected each frame: triangles in the figures' colours, a station's ring
+      at the surface, its dashed line to the floor, its dots at the `cable_out` depths; labels above the block's
+      upper outline, pushed apart where they would touch, hidden when their place is cut away. A list in the
+      aside gives each sample's texts; choosing one enlarges its mark and selects the class under it.
+    - The band, the climb, the cut, the profile (the sea with a scale of its own, so 16 m of water are not a
+      line under 277 m of hill; ticks say so), the chart (the middle 80% and the mean of each class's mesh samples,
+      shares of the block or the band, seabed habitats in italics, a line at sea level), isolating a class,
+      contours, vertical scale, four views ("Land transect" moves the orbit's centre to the land positions and
+      zooms in: the model has no panning; here right-drag pans), keyboard turning, a reduced-motion climb.
+    - `notes.html`: the figure with its exaggeration (read from the site report's log line "for the caption"),
+      map details, how to read the figure (the README's description), what the block adds, what to keep in mind.
+  - Checked in headless Firefox (Marionette, see Gotchas) on Bilbao 1 at 1600 x 1000: the four views, a band, the
+    climb for five seconds, a cut of 560 m (labels of cut-away places gone), a class isolated, the water off with
+    contours, scale 4, a click on the block (it selected the class there), the profile's reading ("1.88 km ·
+    14.8 m deep · Infralittoral sand"), a sample chosen; the page at 430 px wide; the notes page; the list
+    without an id; no error or warning on the console. Blocks without lidar were built into a temporary folder
+    and looked at: Anavyssos (13 km, two stations, x4) and Bergen 1 (the fjord, 355 m deep at x1: the water of
+    the cut and the pin's dot in it read as in the section figure).
+  - Seen, left: the habitat tint shows the model's 100 m blocks on a deep sea (Bergen 1); the land labels fan out
+    from one spot in the overview (the positions are 20 to 140 m apart on a front of 4 km); the marks and the
+    pin are drawn over everything, also where ground stands before them; the shallow water stands at its
+    recorded place, on the beach of the lidar block; the baked light is that of the opening scale at every
+    scale; the block has no axis (levels are the lines on its sides and the profile's ticks); fonts are the
+    system's unless Inter is installed (the model ships Inter); the chart of Bilbao 1 has 23 rows.
+  - Not done: the report's vegetation and point-cloud tiers, an overview map, hosting, three.js kept with the
+    site (it needs the network), the `_multiple` cuts, any other transect in `output/web`.
+  - The MapLibre page of 2026-12-22 (replaced; `output/web_maplibre/source` and `/site`): the first reading of
+    "a demo", after the user's research report "Open LiDAR and Interactive Web 3D for the 115 TREC Coastal
+    Sites_ What to Use and How.md" (repository root, untracked): terrain as Terrarium PNG tiles in PMTiles
+    (lidar and GLO-30, to switch between), colour layers, the samples as GeoJSON with coordinates, MapLibre GL
+    JS 6.23.1. It worked and was checked (tiles against the grids, the page in Firefox). Found then and still
+    true: the report's viewer skeleton loads `maplibre-gl@6.23.0/dist/maplibre-gl.js`, which does not exist
+    (MapLibre 6 ships ES modules only); its "Use EMODnet's MSL product (not LAT) when merging with land DTMs"
+    applies to every grid of this repository, which joins EMODnet's depths below LAT to land heights as they
+    are: README's "the Saronic tidal range is about 0.1 m, so the offset is ignored" does not hold on the
+    Atlantic coast. Not changed; the pages and the README say it.
+
 ## Gotchas
 
 - **forge3d's sun azimuth** (measured 2026-12-06 on a box on a flat plate, top-down and with the blocks' camera):
@@ -1076,6 +1176,32 @@ scripts/05_get_lidar.py, 50_rem.py   the lidar window (--dry-run, --survey); the
   scripts/30_render_3d.py --transect $0 --quality final --view front --recompose > output/logs/..._$0.log
   2>&1 && echo "done $0"'` over the names of `scripts/_common.py`, with `PY` the environment's python by
   its path (5 min a view). `make ... PY=<that path>` runs the panel targets without `conda run`.
+- This Linux machine has two copies of the repository (found 2026-12-22): the Dropbox folder, with the current
+  data (the event export, every grid and render), and the clone `/mnt/data/projects/trec-maps`, where the
+  lidar work of 2026-12-06 was run and whose `data/` has no event export. `paths.lidar_dir` of `rem.yml`
+  (`../../datasets/spatial_data/trec_lidar_dtm`) exists only relative to the clone (`/mnt/data/datasets/...`); from
+  the Dropbox folder `30_render_3d.py --lidar` and `50_rem.py` find no lidar, and `60_web_3d.py` takes
+  `--lidar-dir /mnt/data/datasets/spatial_data/trec_lidar_dtm`.
+- A web page that reads files with `fetch` shows nothing when opened as a file; `make web-serve` (`web.serve`,
+  Python's own handler on 127.0.0.1). The MapLibre page of 2026-12-22 also needed HTTP range requests for
+  PMTiles, which `python -m http.server` does not answer (it sends the whole file), and MapLibre GL JS 6 ships ES
+  modules only (`dist/maplibre-gl.mjs`, no `dist/maplibre-gl.js`).
+- three.js in a shader: `half` and `sample` are reserved words of GLSL ES 3 (a uniform is `reach`, not `half`);
+  a material's own chunk is replaced in `onBeforeCompile` (`#include <map_fragment>`), a `ShaderMaterial` ends
+  with `#include <colorspace_fragment>`; a palette or a ramp given as an RGBA `DataTexture` with
+  `SRGBColorSpace` is decoded on sampling; a second mesh may share a geometry (and its draw range) and flatten
+  it in its vertex shader, which is how the sea surface follows a cut.
+- Looking at a web page from the shell: `firefox --headless --screenshot` leaves a WebGL canvas white (also with
+  `preserveDrawingBuffer`), and takes the picture at the load event. What works: Firefox with `--headless
+  --marionette` on a profile of its own and a client of forty lines over the socket (length-prefixed JSON;
+  `WebDriver:NewSession`, `Navigate`, `ExecuteScript`, which waits for a promise, `TakeScreenshot` with `full`):
+  wait for `window.trecBlock`, then the screenshot shows the canvas (hardware WebGL2 on this machine). With the
+  pref `devtools.console.stdout.content` the page's console goes to Firefox's stdout. The client is not in the
+  repository.
+- `pkill -f <pattern>` in a command line also kills the shell that runs it (its own command line holds the
+  pattern): a test server was stopped that way together with the rest of the command. Kill by the process id.
+- `pip download` and `pip install` hung on this machine until run with
+  `PYTHON_KEYRING_BACKEND=keyring.backends.null.Keyring PIP_NO_INPUT=1` (probably a keyring prompt; not looked into).
 
 ## Verify
 
@@ -1096,10 +1222,23 @@ make site-reports Q=final J=4 F=--habitats   # 115 "done", "failed:" empty, 10 m
 pdftotext output/018-01_st_abbs/018-01_st_abbs_block_final_section_habitats_site-reports.pdf - | head -6   # Soil, Sediment, Shoreline, water, TE_067: the labels over the block
 make all Q=preview                           # every transect, about 40 min; failures land in output/failed.txt
 make europe Q=final                          # "116 bars in 43 areas", "names on 16 areas", "474 spikes ... in 43 areas", no "no free spot" WARNING; 90 s (Q=print: 6 min, Q=web: 30 s)
+make web T=bilbao_lsi_1 F="--lidar-dir /mnt/data/datasets/spatial_data/trec_lidar_dtm"   # "block through shoreline and TE_086: front 3.99 km, 1.80 km deep, 1997 x 899 cells of 2 m, seen looking towards 188 deg; heights -15.8 to 276.6 m, base -60 m, x2, steps of 10 m", "mesh 998 x 449 (every 2. cell), 1.2 MiB; 23 classes", "6 samples in the block"; 10 s
+make web-serve                               # "http://localhost:8000/block.html?id=024-01_bilbao"; the page: the block with four labels, "448,102 samples · About 717 ha · Full block before cutting", 23 rows in the chart
 ```
 
-## Status and next steps (2026-12-21)
+## Status and next steps (2026-12-23)
 
+- Interactive 3D block (2026-12-23, a demo after "Scent Strata"; see Decisions and the log): `output/web` holds the
+  block and the notes page of Bilbao 1 with its lidar, and a screenshot (`024-01_bilbao_screenshot.png`);
+  `make web-serve` shows them. The user has not seen it. Open: whether the look and the content are what was
+  meant (the ink and the paper are near the model's, the fonts are the system's); the classes on the sea (EUSeaMap
+  habitats) and whether a sample should be more than a mark and a row; whether and where such pages may go
+  online; the datum of the sea floor (LAT) against the land's, for the page and for every grid; the other
+  transects. The user committed the MapLibre version's `config/web.yml`, `trecmaps/web.py` and
+  `scripts/60_web_3d.py` (72f9960, 2026-12-23 00:05); the new versions of those three, `web/`, `Makefile`,
+  `README.md` and `AGENTS.md` are not committed. `environment.yml` is as committed (the MapLibre page's
+  `pmtiles` was taken out of it and of this machine's environment again; the committed MapLibre script needs
+  it).
 - Every figure made again (2026-12-21, see the log): all figures of the 115 transects are of that day, from
   the tables of the event export (2026-12-18) and the saved renders: profile, schematic, the front, side and
   section pages, the paper panels (plain and with the habitats), the site reports (plain and with the
@@ -1122,8 +1261,8 @@ make europe Q=final                          # "116 bars in 43 areas", "names on
     ("Offshore water"); the agent does not touch them.
   - The Tara stations still stand at their site positions (the question put on 2026-12-18 was not taken up).
   - The land team's labels on a site report keep their capital beside the ids ("Soil", "TE_067").
-  - The user committed the state of 2026-12-21 on 2026-12-22 (1e88e7e). Not committed: the README's
-    description of the habitat site reports and this file's entry of 2026-12-22.
+  - The user committed the state of 2026-12-21 on 2026-12-22 (1e88e7e) and the README's description of the
+    habitat site reports with this file's entry for it (180c586).
 - Paper panels and site reports (2026-12-11, see The paper panel after the site reports under Decisions and
   the log): every transect has the paper panel anew, plain (`<id>_block_final_section_paper`, which
   replaces the panel of 2026-12-06) and with the habitats (`..._section_habitats_paper`), and its site
@@ -2553,3 +2692,46 @@ and a table of it per figure could go into the deposit (offered, not made); the 
 
 Seen on the Linux machine, not looked into: 14 of the 137 habitat site-report PNGs are dated 2026-12-11 (their
 PDFs 2026-12-21), all of transects without a station, whose picture nothing has changed since.
+
+### 2026-12-22 — an interactive 3D page, a demo on Bilbao 1 with its lidar (replaced the next day)
+
+Request: "read the new md about the deep research and make a demo of one transect that there are available lidar
+data."
+
+The md: "Open LiDAR and Interactive Web 3D for the 115 TREC Coastal Sites_ What to Use and How.md" in the
+repository root (the user's research report, untracked; not changed). Readings, the agent's: see Interactive 3D
+page under Decisions.
+
+Done: `config/web.yml`, `trecmaps/web.py`, `scripts/60_web_3d.py`, `web/site.html`, `make web | web-serve`,
+`pmtiles==3.8.2` in `environment.yml` (installed in this machine's environment with pip), README (a section and
+two source lines). `output/web`: the page of Bilbao 1 (two terrains, two colour layers, six points) and a
+screenshot. No figure, grid or table of the transects changed; no download was made (the lidar window of
+2026-12-06 was read from `/mnt/data/datasets/spatial_data/trec_lidar_dtm`).
+
+Checked: see Decisions (the tiles against the grids, the page in headless Firefox). A page without lidar was
+built for Anavyssos into a temporary folder and looked at once; it is not in `output/web`.
+
+On the way: the report's viewer skeleton does not load (MapLibre 6 has no `dist/maplibre-gl.js`); the first test
+server was killed by its own `pkill -f` (both under Gotchas).
+
+
+### 2026-12-23 — the web page after "Scent Strata": a block to turn, cut and read by elevation
+
+Request: "make the web like this https://buschbrian.github.io/projects/scent-strata/
+https://buschbrian.github.io/notes/grand-staircase-scent-strata/"
+
+Readings, the agent's: see Interactive 3D block under Decisions. The model's pages, stylesheet and script were read
+and looked at first; the page here was written for the TREC block, it is not a copy of the model's files.
+
+Done: `config/web.yml`, `trecmaps/web.py` and `scripts/60_web_3d.py` written again (the section block as one binary
+file and a record per site, no tiles); `web/block.html`, `block.css`, `block.mjs`, `notes.html` in the place of
+`web/site.html`; `make web | web-serve` as before; README (the section written again, three.js among the
+sources). `output/web`: the block and the notes page of Bilbao 1. The MapLibre page of the day before was
+moved, with its four source files, to `output/web_maplibre/`; `pmtiles` is out of `environment.yml` and
+uninstalled. No figure, grid or table of the transects changed; no download.
+
+Checked: see Decisions (the page in headless Firefox, desktop and 430 px; Anavyssos and Bergen 1 built into a
+temporary folder and looked at).
+
+On the way: the sea, first a tint on the floor, became a surface of its own; the notes page's figure was 23%
+wide because its id was the id of the block page's swatch (one stylesheet for both pages).

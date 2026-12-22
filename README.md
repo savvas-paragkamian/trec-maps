@@ -241,6 +241,59 @@ Two sites have more positions than the six layers: Helsingor 2's fourth soil pos
 inland) is pooled with soil 3, Tallinn 1's second sediment position with the sediment. The names
 `Civitavechia` and `North Scotland` in the table are Tara stations without an LSI site (seawater 0 only).
 
+## Interactive 3D block of a transect (a demo)
+
+A workflow of its own, apart from the figures (`config/web.yml`, `trecmaps/web.py`, `scripts/60_web_3d.py`, the
+pages in `web/`): a static web page on which the block of a transect's section view is a solid that can be
+turned, cut and read by elevation, and a notes page with the transect's figure. The pages follow Brian Busch's
+[Scent Strata](https://buschbrian.github.io/projects/scent-strata/) and its
+[notes](https://buschbrian.github.io/notes/grand-staircase-scent-strata/). Made for one transect so far,
+Bilbao 1, which has open lidar (the Basque Government's 1 m terrain model).
+
+```bash
+python scripts/05_get_lidar.py --transect bilbao_lsi_1 --grid   # the lidar over the transect's grid box (config/rem.yml; once)
+make web T=bilbao_lsi_1          # the block's files and the pages in output/web (10 s, under 2 MB; no GPU)
+make web-serve                   # http://localhost:8000/block.html?id=024-01_bilbao   (Ctrl-C stops it)
+```
+
+- **The block** is the one of the section figures: cut along the line from the land transect to the nearest
+  Tara station (`render.section` in `params.yml`), its front face that section. Land is coloured by its Coastal
+  Zones 2018 class, the sea floor by its seabed habitat (EUSeaMap 2025) under a sea surface that darkens with
+  depth, and the cut faces show the ground and the water of the cut. Triangles mark the land team's positions;
+  a station is a ring at the sea surface with a line down to the floor and dots at its sampling depths.
+- **Turning and views:** drag to turn, scroll to zoom, right-drag to move; buttons for an overview, an overhead
+  view, the cut face side-on and the land transect close up; a vertical scale of 1, 2, 4 or 8 times.
+- **The elevation band:** a slider, or the climb played from the deepest sea floor to the highest ground, colours
+  one band of heights and greys the rest; the page says which classes share the band.
+- **The cut:** a second slider moves the front face back through the block. The profile under it follows the
+  exposed face; tracing it, or selecting a patch or the face, gives the class there.
+- **The chart:** every land cover class and seabed habitat of the block has a bar for the heights or depths it
+  occupies (the middle 80% of its samples, a dot at their mean) and its share of the block or of the band; a
+  class can be isolated. A list of the samples gives each one's distance from the shore, its number of samples
+  and the height of the block at its place.
+- **The notes page** (`notes.html?id=...`) shows the transect's site-report figure with its vertical
+  exaggeration, how to read it, what the interactive block adds, and the sources.
+- **Files:** `output/web/block.html`, `block.css`, `block.mjs`, `notes.html` (the pages, copied from `web/`),
+  `sites/<id>.json` (a site's classes, samples, scales and texts), `blocks/<id>.bin` (the block: heights of
+  the mesh, class and light of every cell, gzipped), `figures/<id>.jpg`. The block is drawn with
+  [three.js](https://threejs.org), which comes from a CDN at the version pinned in `web/block.html`, so
+  looking at the page needs the network.
+- **Without lidar** the block is cut from the transect's grid (GLO-30 and EMODnet, 10 m cells), so `make web`
+  works for any transect that has its grid and tables; without the seabed extract (`make seabed T=...`) the
+  sea floor has one colour. Where the lidar windows lie elsewhere than `paths.lidar_dir` of `config/rem.yml`:
+  `make web T=... F="--lidar-dir <folder>"`.
+
+To know before using it further:
+
+- The site's files hold no coordinates: a sample is a place on the block (a column and a row of its cells).
+  The block still shows where the samples were taken; putting the site online is a publication of TREC data
+  and needs the consortium's consent.
+- A page opened as a file cannot read the block's files: use `make web-serve`.
+- One factor exaggerates heights and depths alike (the figures use twice the land's factor at sea).
+- Land heights and sea-floor depths are joined as in the figures' grid. Their zeros differ (the lidar's geoid on
+  land, the lowest astronomical tide for EMODnet) by about half the range of the largest tides, which is not
+  small on the Atlantic coast.
+
 ## How the grid is built
 
 The path (inland end, shoreline, waypoints, stations) is boxed with margins in the path's
@@ -268,5 +321,7 @@ row (`render.camera.max_bottom_frac`).
 - Copernicus Land Monitoring Service, *Coastal Zones Land Cover/Land Use 2018 (vector)*, European Environment Agency. https://doi.org/10.2909/205e2db2-4e35-4b1b-bf84-271c4a82248c. Class colours are the product's legend, as the EEA map service of the layer draws it.
 - EMODnet Seabed Habitats (2025). *EUSeaMap 2025 Broad-Scale Predictive Habitat Map for Europe*. Licensed under CC-BY 4.0 from the European Marine Observation and Data Network (EMODnet) Seabed Habitats initiative (https://emodnet.ec.europa.eu/en/seabed-habitats), funded by the European Commission. Metadata: https://gis.ices.dk/geonetwork/srv/eng/catalog.search#/metadata/cec07b5e-3a9c-4492-b115-126a17c08697. Class colours are the product's legend, the style of its WMS layer `eusm2025_msfd_full` (the `--habitats` blocks).
 - Natural Earth 5.1.2, 1:50m countries (public domain), https://www.naturalearthdata.com, read as GeoJSON from https://github.com/nvkelso/natural-earth-vector at the tag `v5.1.2` (the Europe maps).
+- Gobierno Vasco / geoEuskadi, *MDT LiDAR 1 m* (WCS_KARTOGRAFIA), CC BY 4.0 (the lidar of Bilbao 1: `config/rem.yml`).
+- three.js 0.188.0 (MIT), the library of the interactive block. The pages follow Brian Busch's Scent Strata (https://buschbrian.github.io/projects/scent-strata/).
 - Sample and site metadata: TREC data portal (EMBL). Publication of TREC data needs the consortium's consent.
 - Rendering: forge3d (https://github.com/milos-agathon/forge3d).

@@ -12,6 +12,7 @@ help:
 	@echo "make env | check | list | dem | bathy | landcover | coastal | grid | profile | schematic | render | final | paper | papers | site-report | site-reports | site-reports-multiple | seabed | seabed-all | pilot | maps | all | sections   (T=$(T) Q=$(Q) V=$(V): front, side or section; sections J=$(J): renders at a time)"
 	@echo "make basemap | europe   (the Europe maps of config/europe.yml, apart from the transects; Q=preview, final, print or web)"
 	@echo "make lidar | rem        (lidar terrain and relative elevation model of config/rem.yml, apart from the transects; T=, Q=preview or final)"
+	@echo "make web | web-serve    (the interactive 3D block of a transect in output/web, config/web.yml, apart from the transects; T=)"
 env:
 	CONDA_CHANNEL_PRIORITY=strict conda env create -f environment.yml
 env-update:
@@ -89,4 +90,8 @@ lidar:                                                     # the lidar terrain w
 	$(PY) scripts/05_get_lidar.py --transect $(T)
 rem: lidar                                                 # its relative elevation model: the samples' table and the top-down plate
 	$(PY) scripts/50_rem.py --transect $(T) --quality $(Q)
-.PHONY: help env env-update check dem bathy landcover coastal grid profile schematic render final paper papers site-report site-reports site-reports-multiple seabed seabed-all pilot list maps all sections basemap europe lidar rem
+web:                                                       # the interactive 3D block of a transect and its notes page in output/web (config/web.yml; apart from make maps / all); F="--lidar-dir <dir>" where the lidar windows are elsewhere
+	$(PY) scripts/60_web_3d.py --transect $(T) $(F)
+web-serve:                                                 # ... served on http://localhost:8000/block.html (a page opened as a file cannot read the block's files)
+	$(PY) scripts/60_web_3d.py --serve
+.PHONY: help env env-update check dem bathy landcover coastal grid profile schematic render final paper papers site-report site-reports site-reports-multiple seabed seabed-all pilot list maps all sections basemap europe lidar rem web web-serve
