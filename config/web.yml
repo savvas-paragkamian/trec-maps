@@ -1,0 +1,42 @@
+# The interactive 3D page of a transect: a workflow of its own, apart from the figures of params.yml
+# (scripts/60_web_3d.py, trecmaps/web.py, web/site.html). A static site: MapLibre GL JS reads the terrain and the
+# colours as tiles from PMTiles files (one file each, read by HTTP range requests) and the samples as GeoJSON.
+#   python scripts/60_web_3d.py --transect bilbao_lsi_1     the tiles, the samples and the page (make web T=...)
+#   python scripts/60_web_3d.py --serve                     http://localhost:8000/site.html?id=024-01_bilbao
+# The lidar, where a transect has it, comes from config/rem.yml (scripts/05_get_lidar.py --grid).
+# The site holds the samples' coordinates: it stays in output/ (never committed, not to be published without the
+# consortium's consent).
+
+paths:
+  web_dir: output/web                 # site.html, sites/<id>.json, terrain/, drape/, points/ (relative to the repository)
+  page: web/site.html                 # the viewer, copied into web_dir as it is (the library versions are pinned in it)
+
+tiles:
+  min_zoom: 10                        # tiles of 256 px; the map's zoom is one less than the tiles' (z16 tiles at zoom 15)
+  outside_m: 0.0                      # the height of terrain pixels outside the grid box: the page around the block is sea level
+
+terrain:                              # one PMTiles file per terrain; heights as Terrarium PNG (R * 256 + G + B / 256 - 32768:
+                                      # 4 mm steps; the 0.1 m steps of the Mapbox encoding show as terraces in the hillshade of a flat shore)
+  lidar:                              # the transect's grid at the lidar block's cell (rem.yml, block.cell_m): lidar on land,
+    label: "lidar, 2 m cells"         # the sea floor of the grid under the water
+    max_zoom: 16                      # 1.7 m a pixel at 43 degrees north
+  glo30:                              # the transect's grid as the figures use it: GLO-30 on land, EMODnet at sea, 10 m cells
+    label: "Copernicus GLO-30, 30 m"
+    max_zoom: 14                      # 7 m a pixel
+
+drape:                                # the colours laid on the terrain, PNG tiles; made on the finest grid the transect has
+  max_zoom: 16
+  legend_min_share: 0.01              # land classes under this share of the land are not in the legend ...
+  legend_max_classes: 12              # ... which has at most this many
+  sea_ramp_steps: 24                  # colours of the legend's depth bar
+
+view:                                 # where the page opens
+  pitch: 66
+  zoom: 15.2
+  exaggeration: 2                     # heights and depths alike (MapLibre has one factor); the slider goes to max_exaggeration
+  max_exaggeration: 5
+  background: "#f3f1ec"               # the page round the block
+  block_pitch: 50                     # the "whole block" view
+
+serve:
+  port: 8000
