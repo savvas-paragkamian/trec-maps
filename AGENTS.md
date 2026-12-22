@@ -1122,7 +1122,8 @@ make europe Q=final                          # "116 bars in 43 areas", "names on
     ("Offshore water"); the agent does not touch them.
   - The Tara stations still stand at their site positions (the question put on 2026-12-18 was not taken up).
   - The land team's labels on a site report keep their capital beside the ids ("Soil", "TE_067").
-  - Nothing of 2026-12-21 is committed: `config/params.yml`, `README.md`, `AGENTS.md`.
+  - The user committed the state of 2026-12-21 on 2026-12-22 (1e88e7e). Not committed: the README's
+    description of the habitat site reports and this file's entry of 2026-12-22.
 - Paper panels and site reports (2026-12-11, see The paper panel after the site reports under Decisions and
   the log): every transect has the paper panel anew, plain (`<id>_block_final_section_paper`, which
   replaces the panel of 2026-12-06) and with the habitats (`..._section_habitats_paper`), and its site
@@ -2528,3 +2529,27 @@ Checked:
   the section pages of Thrace 6 and Anavyssos differ in their lines of sample counts only (0.04 and 0.05%
   of the pixels); St Abbs 1's profile is the same picture, its schematic differs in the "n = " figures.
 - All 1 079 PNGs and their PDFs are newer than the start of the batch.
+
+### 2026-12-22 — a description of the habitat site reports, for the README and a Zenodo deposit
+
+Request: "write a short description for the site reports maps with the habitas and add it to readme of repo. and i
+will be using it for a zenodo description"
+
+Done: the README section "Site-report maps with seabed habitats: a description", between the outputs table and
+Setup: what the set is, how to read a figure, what to know (exaggeration, the modelled nearshore floor, the
+habitat model's cells, where station and shallow-water marker stand, no coordinates), the files, the sources
+(the citations of `params.yml`). Written to stand alone and without markdown but one list, so it pastes into a
+deposit's description. No code, config or figure changed.
+
+Its figures were counted, not taken from this file: 115 transects, 114 land sites, 20 countries
+(`sites.load_sites`), 98 transects with a station, 17 without; x3 / x6 in 80 of the 115, x1 / x2 at least
+(the "for the caption" lines of `output/logs/section_final_site-reports_habitats_<t>.log`); 115 + 22 figures,
+PNG + PDF, a median PNG of 6 599 x 2 557 px.
+
+Said to the user: the text says "sampling depths" for the pin's dots, the panels' word, while the review of
+2026-12-05 reads `cable_out` as the cable paid out (undecided, see Status); the exaggeration is not on a figure,
+and a table of it per figure could go into the deposit (offered, not made); the counts are those of
+`output/`, to change if the deposit holds less.
+
+Seen on the Linux machine, not looked into: 14 of the 137 habitat site-report PNGs are dated 2026-12-11 (their
+PDFs 2026-12-21), all of transects without a station, whose picture nothing has changed since.

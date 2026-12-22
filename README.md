@@ -32,6 +32,55 @@ for `thrace_lsi_1` and `output/041-03_athens/` for `anavyssos` (the ID carries t
 | `output/<id>/<id>_block_<quality>[_side\|_section][_multiple]_habitats[_paper\|_site-reports].png`, `.pdf` | `--habitats`: a version of any block figure in which the sea, drawn as in every block (floor, water by depth, waves), takes a little of the colour of the seabed habitat under it (EUSeaMap 2025 of EMODnet Seabed Habitats, the MSFD benthic broad habitat types; the product's legend colours). The class is that of the floor under each point of the surface; the sea keeps its lightness and shifts its hue (`render.habitats.strength`, `fade`), so the classes show as patches of tinted water. The water column of a cut and sea the product does not cover (`not mapped`) are as in the other blocks. The ground of the cut faces is one solid light brown in every block (`render.habitats.ground`) and takes, just under the sea floor, the colour of the floor's class along the cut: a thin band that eases into the brown below it and from one class into the next along the cut (`render.habitats.band`). Under a shallow sea the block is drawn with less ground than its render has: down to the deepest floor and half that depth again, at least 30 reference pixels (`render.habitats.underground`; the axis, the scale bar and the depth bar move up with the base). The line of the sea floor in the cut, between the water and the ground, is smooth (`render.habitats.floor_line`: each pixel on it takes ground and water by its share under the line, where the render's wall mask gave whole pixels, a stair). The coastline is drawn as on a nautical chart, a fine solid grey line along the land's edge against the sea proper (IHO INT 1, C1; `render.habitats.coastline`). The classes over 1% of the block's sea stand in the legend beside the land's (`Seabed habitat`), each as a swatch in two halves: the band's colour and the colour the sea over the class has in the picture. Composed from the view's saved render (no new render); needs the transect's extract (`make seabed T=...`, `make seabed-all`). `make site-reports Q=final J=4 F=--habitats` and `make site-reports-multiple ... F=--habitats` for every transect |
 | `output/<id>/<id>_block_<quality>[_side]_worldcover.png`, `.pdf` | the blocks of the batches before 2026-11-20, with ESA WorldCover on land. To make one again: `python scripts/30_render_3d.py --transect <t> --quality final --set albedo.land_mode=landcover --tag _worldcover` (add `--recompose` to reuse the saved render) |
 
+## Site-report maps with seabed habitats: a description
+
+The figures of `make site-reports Q=final J=4 F=--habitats` (and `make site-reports-multiple ... F=--habitats`),
+described for a reader outside this repository. The text below stands alone, so it can be pasted as the
+description of a deposit of the figures.
+
+3D land-sea section maps of the sampling transects of the TREC expedition (EMBL, Traversing European
+Coastlines), with seabed habitats. There is one figure for each of the 115 land-sea transects: the 114 land-sea
+interface (LSI) sites in 20 European countries, and a nearshore zoom of Athens LSI 3. A figure is a 3D block of
+the coast, cut along a line from the land transect to the nearest Tara Europa station (at the 17 sites without
+a station nearby, to a point about 2 km offshore) and seen side-on. It shows the land sampling, the sea surface
+and the water column down to the sea floor in one picture.
+
+How to read a figure:
+
+- Land: the terrain, coloured by its land cover / land use class (Copernicus Coastal Zones 2018).
+- Sea: the water is coloured by the depth of the sea floor (the bar under the block) and tinted by the seabed
+  habitat under it (EUSeaMap 2025, MSFD benthic broad habitat types). The same classes colour a band along the
+  sea floor in the cut face. Each swatch of the legend shows both colours: the band, and the sea over the class.
+- Samples: triangles mark the land team's soil positions (dark), shoreline sediment (brown) and shoreline water
+  (blue). A Tara Europa station is a pin labelled with its id (TE_067): a ring at the sea surface, a dashed line
+  down to the sea floor and, where recorded, dots at its sampling depths.
+- The axis at the front corner is in metres above and below sea level, the scale bar runs along the cut, the
+  north arrow lies on the plane of the sea, and the grey line is the coastline.
+
+Heights are exaggerated, below sea level twice as much as on land: x3 / x6 in 80 of the 115 figures, less in
+those with high relief or deep water (down to x1 / x2). The factors are not printed on the figures. The land is
+Copernicus DEM GLO-30 (30 m) and the sea floor EMODnet Bathymetry (about 115 m), merged on a 10 m grid (5 m for
+the zoom); between the
+shoreline and the first bathymetry cells the floor is interpolated, not measured. The seabed habitats are a
+predictive model on cells of about 100 m, and sea that it does not cover keeps the plain sea colour ("not
+mapped" in the legend). A station stands at its site position, and the shoreline water marker stands on the open
+water nearest its recorded place. The figures carry no coordinates.
+
+Files: one PNG (about 6 600 x 2 600 px) and one PDF (labels, markers and legend as vectors) per transect, named
+by the site's ID, for example 018-01_st_abbs_block_final_section_habitats_site-reports.png. 22 transects with
+two stations have a second figure (..._section_multiple_habitats_site-reports), cut to the farther station with
+both stations in the block. The figures were made with the scripts of the trec-maps repository (Python; path
+traced with forge3d 1.52.0).
+
+Sources: Copernicus DEM GLO-30 (ESA; produced by Airbus/DLR). EMODnet Bathymetry Consortium (2024), EMODnet
+Digital Bathymetry (DTM 2024), doi:10.12770/cf51df64-56f9-4a99-b1aa-36b8d7b743a1. Copernicus Land Monitoring
+Service, Coastal Zones Land Cover/Land Use 2018 (vector), European Environment Agency,
+doi:10.2909/205e2db2-4e35-4b1b-bf84-271c4a82248c. EUSeaMap 2025 Broad-Scale Predictive Habitat Map for Europe,
+licensed under CC-BY 4.0 from the European Marine Observation and Data Network (EMODnet) Seabed Habitats
+initiative (https://emodnet.ec.europa.eu/en/seabed-habitats), funded by the European Commission. ESA WorldCover
+2021 v200 (Zanaga et al. 2022, doi:10.5281/zenodo.7254221), used for the land mask. Sampling positions and
+depths: TREC data portal (EMBL).
+
 ## Setup
 
 A conda environment from free community channels only (`conda-forge`, `bioconda`,
