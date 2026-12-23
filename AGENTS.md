@@ -1013,6 +1013,34 @@ output/web/                          the pages, sites/<id>.json, sites/index.jso
       land); a sea over "no habitat type" is grey (Texel 2); long cuts are thin strips with the land transect a
       speck (Sopot 2, Oostende 2, Texel 1, as in the figures); Sylt 2's TE_017 stands on land (issue #1); the
       contact sheets were taken at a window of 1280 x 714, so tall stages are cut at the fold on them.
+  - TREC's green and typeface (2026-12-23, the user: "good! for the web html use the green color of trec and their
+    closest typography font"). Looked up, not guessed: the TREC media kit beside the repository
+    (`../trec_media_kit/`: the visual tag as SVG, its manual, the media kit and banner PDFs, the PowerPoint
+    template) and TREC's page on embl.org (EMBL's Visual Framework stylesheet).
+    - Typeface: IBM Plex Sans. It is their own, not a near one: `pdffonts` gives IBMPlexSans-Text, -Medium and
+      -SemiBold for the tag's manual and the media kit, and the web stylesheet's stack is `"IBM Plex Sans",
+      Helvetica, Arial, sans-serif`. It is open (SIL OFL 1.1); the pages take Regular, Italic, Medium and SemiBold
+      from IBM's package `@ibm/plex-sans@2.0.0` on unpkg by four `@font-face` rules at the head of `block.css`
+      (a local copy first; `font-display: swap`). The model's variable weights (550, 610, 650 ...) became 400,
+      500 and 600, its tight tracking for Inter was loosened (-0.02em on the title), the profile's canvas takes
+      the page's family and is drawn again when the fonts are ready.
+    - Greens: the tag has two, `#009f4d` (its upper half; the PowerPoint theme's accent 1; the media kit's
+      headlines) and `#007b53` (its lower half and outlines; the theme's dark 2). On the pages: `--trec`
+      `#009f4d` for the titles (h1; 3.2:1 on the paper, enough for large type only), `--deep` `#007b53` for
+      buttons, chosen views, small headings, the slider, the north arrow (4.8:1 as text, white on it 5.3:1),
+      `--ink` `#0a5032` (EMBL's "green darkest") for the running text (8.7:1), `--soft` `#54585a` (EMBL's dark
+      grey), hairlines `#d0d0ce`, a chosen row a paler `#d0debb` (the tag's lightest green), the elevation band
+      EMBL's dark orange `#b65417`, the focus ring the tag's orange `#f49e17`. The paper stays the figures'
+      (`#f7f4ee`); the block's own colours (classes, water, ground, the samples' marks) are untouched.
+      `block.mjs` reads the profile's colours from the stylesheet (`css("--deep")`), so the head of `block.css`
+      is the one place.
+    - Readings, the agent's: "the green" as the tag's two greens with the darkest green for text (one green for
+      everything was 4.8:1 for 12 px text or 3.2:1); "the web html" as all three pages. Not added: the TREC
+      visual tag itself or the EMBL logo (the manual asks for the tag with the EMBL logo and names a contact
+      for its use). The pages still follow Scent Strata's layout.
+    - Checked in headless Firefox: the four faces load (`document.fonts`), the computed colours are the three
+      greens, no console error; the block page (1600 px and 430 px, a band, a sample chosen, the field notes),
+      the list and the notes page looked at.
   - The MapLibre page of 2026-12-22 (replaced; `output/web_maplibre/source` and `/site`): the first reading of
     "a demo", after the user's research report "Open LiDAR and Interactive Web 3D for the 115 TREC Coastal
     Sites_ What to Use and How.md" (repository root, untracked): terrain as Terrarium PNG tiles in PMTiles
@@ -1263,16 +1291,17 @@ make web-serve                               # "http://localhost:8000/block.html
   and the notes page of all 115 transects (Bilbao 1 with its lidar), the list, and a screenshot
   (`024-01_bilbao_screenshot.png`); `output/web_sheets/` the six contact sheets; `make web-serve` shows the site.
   The user saw the Bilbao 1 block and asked for all; has not seen the batch. Open:
-  - **`web/` is not in git.** The user's commit f1f1c27 ("full interactive maps demo ready") has the script,
-    the module, the config, Makefile, README and this file, but not the four pages (`web/block.html`,
-    `block.css`, `block.mjs`, `notes.html`: untracked files are not taken by `git commit -a`). A clone cannot
-    build the site until `git add web` is committed. Said to the user.
+  - **`web/` is still not in git** (2026-12-23, after the user's third commit of that day, 4e3ed50 "3d maps
+    interactive on the web ready"): the script, the module, the config, Makefile, README and this file are
+    committed, the four pages (`web/block.html`, `block.css`, `block.mjs`, `notes.html`) are untracked files,
+    which `git commit -a` does not take. A clone cannot build the site until `git add web` is committed.
+    Said to the user twice.
   - The opening scale (x8 on 72 flat coasts, see Decisions): `block.exaggerations`, `block.max_height_frac`.
   - Whether the look and the content are what was meant (the ink and the paper are near the model's, the fonts
     are the system's); the classes on the sea; whether and where such pages may go online; the datum of the
     sea floor (LAT) against the land's, for the page and for every grid; lidar for more transects.
-  - Not committed: the changes of this batch (`trecmaps/web.py`, `scripts/60_web_3d.py`, `web/`, `Makefile`,
-    `README.md`, `AGENTS.md`).
+  - The pages have TREC's greens and IBM Plex Sans since 2026-12-23 (see Decisions); not seen by the user yet.
+  - Not committed: `web/` (never), and of the last request `README.md` and `AGENTS.md`.
 - Every figure made again (2026-12-21, see the log): all figures of the 115 transects are of that day, from
   the tables of the event export (2026-12-18) and the saved renders: profile, schematic, the front, side and
   section pages, the paper panels (plain and with the habitats), the site reports (plain and with the
@@ -2787,3 +2816,17 @@ list's part file (Gotchas), the last after two wordings changed.
 Checked: see All transects under Interactive 3D block (every page opened in Firefox, six contact sheets).
 
 Found: the user's commit f1f1c27 does not hold `web/` (see Status).
+
+### 2026-12-23 — TREC's green and typeface on the web pages
+
+Request: "good! for the web html use the green color of trec and their closest typography font"
+
+Done (see TREC's green and typeface under Interactive 3D block): `web/block.css` (four `@font-face` rules for
+IBM Plex Sans from IBM's package on unpkg, the palette at its head, the weights), `web/block.mjs` (the
+profile's colours and font from the stylesheet, a redraw when the fonts are ready); README. The pages were
+copied into `output/web` with `60_web_3d.py --index`; no block was built again (the change is in the pages).
+
+Sources read: `../trec_media_kit/` (the visual tag's SVG and manual, the media kit, the PowerPoint template) and
+the stylesheet of TREC's page on embl.org. Nothing of the media kit was copied into the repository or the site.
+
+Found again: `web/` is untracked after the user's commit 4e3ed50 (see Status).

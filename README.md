@@ -274,6 +274,10 @@ make web-serve                   # http://localhost:8000/block.html (the list) o
   and the height of the block at its place.
 - **The notes page** (`notes.html?id=...`) shows the transect's site-report figure with its vertical
   exaggeration, how to read it, what the interactive block adds, and the sources.
+- **Type and colour** are TREC's: IBM Plex Sans, the typeface of EMBL's and TREC's materials, and the two greens
+  of the TREC visual tag (`#009f4d` for the titles, `#007b53` for buttons and chosen things) with EMBL's
+  darkest green for the text; all set at the head of `web/block.css`. The font comes from IBM's package on
+  the same CDN as three.js (Helvetica or Arial stand in without it).
 - **The list** (`block.html` without an id) names every transect with its country, station, the length of its
   cut and its terrain, and filters them by a word.
 - **Vertical scale:** a block opens at the largest of 1, 2, 4 and 8 times that keeps it under a fifth of its
@@ -330,5 +334,6 @@ row (`render.camera.max_bottom_frac`).
 - Natural Earth 5.1.2, 1:50m countries (public domain), https://www.naturalearthdata.com, read as GeoJSON from https://github.com/nvkelso/natural-earth-vector at the tag `v5.1.2` (the Europe maps).
 - Gobierno Vasco / geoEuskadi, *MDT LiDAR 1 m* (WCS_KARTOGRAFIA), CC BY 4.0 (the lidar of Bilbao 1: `config/rem.yml`).
 - three.js 0.188.0 (MIT), the library of the interactive block. The pages follow Brian Busch's Scent Strata (https://buschbrian.github.io/projects/scent-strata/).
+- IBM Plex Sans 2.0.0 (IBM, SIL Open Font License 1.1), the typeface of the web pages; their greens are those of the TREC visual tag (EMBL's TREC media kit).
 - Sample and site metadata: TREC data portal (EMBL). Publication of TREC data needs the consortium's consent.
 - Rendering: forge3d (https://github.com/milos-agathon/forge3d).
