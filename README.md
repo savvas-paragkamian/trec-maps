@@ -241,19 +241,20 @@ Two sites have more positions than the six layers: Helsingor 2's fourth soil pos
 inland) is pooled with soil 3, Tallinn 1's second sediment position with the sediment. The names
 `Civitavechia` and `North Scotland` in the table are Tara stations without an LSI site (seawater 0 only).
 
-## Interactive 3D block of a transect (a demo)
+## Interactive 3D blocks of the transects
 
 A workflow of its own, apart from the figures (`config/web.yml`, `trecmaps/web.py`, `scripts/60_web_3d.py`, the
 pages in `web/`): a static web page on which the block of a transect's section view is a solid that can be
 turned, cut and read by elevation, and a notes page with the transect's figure. The pages follow Brian Busch's
 [Scent Strata](https://buschbrian.github.io/projects/scent-strata/) and its
-[notes](https://buschbrian.github.io/notes/grand-staircase-scent-strata/). Made for one transect so far,
-Bilbao 1, which has open lidar (the Basque Government's 1 m terrain model).
+[notes](https://buschbrian.github.io/notes/grand-staircase-scent-strata/). Made for all 115 transects; Bilbao 1
+has open lidar (the Basque Government's 1 m terrain model), the others are cut from their GLO-30 grid.
 
 ```bash
 python scripts/05_get_lidar.py --transect bilbao_lsi_1 --grid   # the lidar over the transect's grid box (config/rem.yml; once)
-make web T=bilbao_lsi_1          # the block's files and the pages in output/web (10 s, under 2 MB; no GPU)
-make web-serve                   # http://localhost:8000/block.html?id=024-01_bilbao   (Ctrl-C stops it)
+make web T=bilbao_lsi_1          # one block's files and the pages in output/web (3 to 10 s; no GPU)
+make web-all J=6                 # every transect, six at a time (1 min, 39 MB), then the list of the sites; logs in output/logs/web_<t>.log
+make web-serve                   # http://localhost:8000/block.html (the list) or ...?id=024-01_bilbao   (Ctrl-C stops it)
 ```
 
 - **The block** is the one of the section figures: cut along the line from the land transect to the nearest
@@ -273,15 +274,21 @@ make web-serve                   # http://localhost:8000/block.html?id=024-01_bi
   and the height of the block at its place.
 - **The notes page** (`notes.html?id=...`) shows the transect's site-report figure with its vertical
   exaggeration, how to read it, what the interactive block adds, and the sources.
+- **The list** (`block.html` without an id) names every transect with its country, station, the length of its
+  cut and its terrain, and filters them by a word.
+- **Vertical scale:** a block opens at the largest of 1, 2, 4 and 8 times that keeps it under a fifth of its
+  front's length: 8 times for 72 of the 115, 4 for 27, 2 for 9, 1 for 7 (high relief or deep water).
 - **Files:** `output/web/block.html`, `block.css`, `block.mjs`, `notes.html` (the pages, copied from `web/`),
-  `sites/<id>.json` (a site's classes, samples, scales and texts), `blocks/<id>.bin` (the block: heights of
-  the mesh, class and light of every cell, gzipped), `figures/<id>.jpg`. The block is drawn with
+  `sites/<id>.json` (a site's classes, samples, scales and texts), `sites/index.json` (the list),
+  `blocks/<id>.bin` (the block: heights of the mesh, class and light of every cell, gzipped),
+  `figures/<id>.jpg`. The block is drawn with
   [three.js](https://threejs.org), which comes from a CDN at the version pinned in `web/block.html`, so
   looking at the page needs the network.
-- **Without lidar** the block is cut from the transect's grid (GLO-30 and EMODnet, 10 m cells), so `make web`
-  works for any transect that has its grid and tables; without the seabed extract (`make seabed T=...`) the
-  sea floor has one colour. Where the lidar windows lie elsewhere than `paths.lidar_dir` of `config/rem.yml`:
-  `make web T=... F="--lidar-dir <folder>"`.
+- **Without lidar** the block is cut from the transect's grid (GLO-30 and EMODnet, 10 m cells); without the
+  seabed extract (`make seabed T=...`) the sea floor has one colour. Where the lidar windows lie elsewhere than
+  `paths.lidar_dir` of `config/rem.yml`: `make web T=... F="--lidar-dir <folder>"` (also for `web-all`).
+- **What a block leaves out:** of two stations only the one the cut runs to is in the block (23 transects), as
+  in the section figures; the shallow water's place lies outside the block at Cadiz 1, Lorient 3 and Pisa 3.
 
 To know before using it further:
 

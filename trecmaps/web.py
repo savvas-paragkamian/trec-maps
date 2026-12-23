@@ -241,6 +241,34 @@ def samples(g: dict, index: np.ndarray, land: pd.DataFrame, shallow_xy, shallow:
     return out
 
 
+def write_index(root: Path) -> int:
+    """sites/index.json, the list the page shows without a site: id, title, country and stations of every site there is.
+    Jobs that run side by side each write it from what they find, so a batch writes it once more at its end."""
+    import json
+    import os
+    from .config import read_json
+    sites_ = []
+    for p in sorted((Path(root) / "sites").glob("*.json")):
+        if p.stem == "index":
+            continue
+        s = read_json(p)
+        sites_.append({"id": p.stem, "title": s.get("title", p.stem), "place": s.get("place", ""),
+                       "stations": [q["label"] for q in s.get("samples", []) if q["kind"] == "station"],
+                       "length_km": round(s["block"]["length_m"] / 1000, 1), "terrain": s.get("terrain", "")})
+    part = Path(root) / "sites" / f"index.json.{os.getpid()}.part"   # a name of its own: jobs side by side each write the list
+    part.write_text(json.dumps(sites_, separators=(",", ":")), encoding="utf-8")
+    os.replace(part, Path(root) / "sites" / "index.json")
+    return len(sites_)
+
+
+def copy_pages(pages: Path, root: Path) -> None:
+    """The pages of `web/` into the site, as they are."""
+    import shutil
+    for page in sorted(Path(pages).iterdir()):
+        if page.is_file():
+            shutil.copyfile(page, Path(root) / page.name)
+
+
 # ----------------------------------------------------------------------------- looking at it
 
 def serve(root: Path, port: int) -> None:

@@ -5,7 +5,6 @@ With the lidar of config/rem.yml over the transect's grid (scripts/05_get_lidar.
 cells; without it the grid's. `--serve` serves the site on localhost (opening the page as a file shows nothing).
 """
 import re
-import shutil
 from pathlib import Path
 
 import numpy as np
@@ -21,12 +20,17 @@ def main() -> None:
     ap.add_argument("--web", default=None, help="alternative web.yml")
     ap.add_argument("--lidar-dir", default=None, help="where the lidar windows are, instead of paths.lidar_dir of rem.yml")
     ap.add_argument("--serve", action="store_true", help="serve output/web on http://localhost:<serve.port> and stop there")
+    ap.add_argument("--index", action="store_true", help="write the list of the sites in output/web and copy the pages again, and stop there (after a batch)")
     ap.add_argument("--set", nargs="*", default=[], metavar="KEY=VALUE", help="override web.yml, e.g. block.max_vertices=250000")
     args = ap.parse_args()
     cfg = C.apply_overrides(web.load_cfg(args.web), args.set)
     log = lambda m: C.log("web", m)
     root = Path(cfg["paths"]["web_dir"])
     port = int(cfg["serve"]["port"])
+    if args.index:
+        web.copy_pages(cfg["paths"]["pages"], root)
+        log(f"sites/index.json: {web.write_index(root)} sites; the pages copied again")
+        return
     if args.serve:
         pages = sorted(p.stem for p in (root / "sites").glob("*.json") if p.stem != "index")
         if not pages:
@@ -52,6 +56,7 @@ def main() -> None:
     sources = [f"Land: {S['dem']['citation']}", f"Sea floor: {S['bathymetry']['citation']}"]
     credit = ["Copernicus DEM GLO-30", "EMODnet Bathymetry", "Copernicus Coastal Zones 2018"]
     terrain_note = "Copernicus DEM GLO-30 on land (30 m), EMODnet Bathymetry at sea (about 115 m)"
+    terrain_kind = "GLO-30"
     rem_cfg = rem.load_cfg()
     if args.lidar_dir:
         rem_cfg["paths"]["lidar_dir"] = Path(args.lidar_dir).expanduser().resolve()
@@ -63,6 +68,7 @@ def main() -> None:
         sources[0] = f"Land: {src['citation']}; heights {src['datum']}"
         credit[0] = src["citation"].split(",")[0] + " lidar"
         terrain_note = f"{src['citation'].split(', CC')[0]} on land, at cells of {grid['meta']['cell_m']:g} m; EMODnet Bathymetry at sea (about 115 m)"
+        terrain_kind = f"lidar, {grid['meta']['cell_m']:g} m"
     else:
         log(f"no lidar over the grid of {t}" + (f" ({lidar_file} is missing: scripts/05_get_lidar.py --transect {t} --grid)"
                                                if lidar_file else " (no source of config/rem.yml covers it)") + ": the grid's GLO-30")
@@ -147,9 +153,10 @@ def main() -> None:
         "The page follows Brian Busch's Scent Strata (buschbrian.github.io/projects/scent-strata/).",
     ]
     record = {"id": stem, "title": tcfg.get("title", t), "place": str(site.country), "subtitle": tcfg.get("subtitle", ""),
+              "terrain": terrain_kind,
               "lede": f"A section of the coast {where}, from the sea floor to the highest ground", "block": block, "classes": classes, "samples": points,
               "water": web.water_ramp(params["render"]["water"], max(-V["z_min"], 1.0), int(K["water_steps"])),
-              "colours": {"ground": K["ground"], "waterline": params["render"]["block"]["waterline_color"]},
+              "colours": {"ground": K["ground"], "waterline": params["render"]["block"]["waterline_color"], "sand": K["unmapped"]},
               "credit": credit,
               "sources": sources + ["Samples: TREC data portal (EMBL)"], "field_notes": field_notes}
 
@@ -172,7 +179,7 @@ def main() -> None:
     made = params["paths"]["output_dir"] / "logs" / f"section_final_site-reports_habitats_{t}.log"   # its exaggeration is not on the figure
     found = re.search(r"vertical exaggeration x([\d.]+) on land, x([\d.]+) below sea level", made.read_text()) if made.exists() else None
     if found:
-        caption += f" Heights are exaggerated {found[1]} times on land and {found[2]} times below sea level."
+        caption += f" Vertical exaggeration: x{found[1]} on land, x{found[2]} below sea level."
     n_land, n_sea = (sum(c["group"] == k for c in classes) for k in ("land", "sea"))
     record["notes"] = {
         "lede": f"A block of the coast at {record['title']}, cut along a line {where}. The land is coloured by its land cover, the sea "
@@ -215,12 +222,8 @@ def main() -> None:
                          ["Terrain", terrain_note],
                          ["Made with", "Python (trec-maps), forge3d (the figure), three.js (the interactive block)"]]
     C.write_json(record, root / "sites" / f"{stem}.json")
-    index_file = [{"id": p.stem, "title": C.read_json(p).get("title", p.stem), "place": C.read_json(p).get("place", "")}
-                  for p in sorted((root / "sites").glob("*.json")) if p.stem != "index"]
-    C.write_json(index_file, root / "sites" / "index.json")
-    for page in sorted(Path(cfg["paths"]["pages"]).iterdir()):
-        if page.is_file():
-            shutil.copyfile(page, root / page.name)
+    web.write_index(root)
+    web.copy_pages(cfg["paths"]["pages"], root)
     log(f"{len(points)} samples in the block ({', '.join(p['name'] for p in points)}); wrote sites/{stem}.json and the pages")
     log(f"to look at it: python scripts/60_web_3d.py --serve, then http://localhost:{port}/block.html?id={stem}")
 

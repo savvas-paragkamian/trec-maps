@@ -12,7 +12,7 @@ help:
 	@echo "make env | check | list | dem | bathy | landcover | coastal | grid | profile | schematic | render | final | paper | papers | site-report | site-reports | site-reports-multiple | seabed | seabed-all | pilot | maps | all | sections   (T=$(T) Q=$(Q) V=$(V): front, side or section; sections J=$(J): renders at a time)"
 	@echo "make basemap | europe   (the Europe maps of config/europe.yml, apart from the transects; Q=preview, final, print or web)"
 	@echo "make lidar | rem        (lidar terrain and relative elevation model of config/rem.yml, apart from the transects; T=, Q=preview or final)"
-	@echo "make web | web-serve    (the interactive 3D block of a transect in output/web, config/web.yml, apart from the transects; T=)"
+	@echo "make web | web-all | web-serve    (the interactive 3D block of a transect in output/web, config/web.yml, apart from the transects; T=, J=)"
 env:
 	CONDA_CHANNEL_PRIORITY=strict conda env create -f environment.yml
 env-update:
@@ -92,6 +92,10 @@ rem: lidar                                                 # its relative elevat
 	$(PY) scripts/50_rem.py --transect $(T) --quality $(Q)
 web:                                                       # the interactive 3D block of a transect and its notes page in output/web (config/web.yml; apart from make maps / all); F="--lidar-dir <dir>" where the lidar windows are elsewhere
 	$(PY) scripts/60_web_3d.py --transect $(T) $(F)
+web-all:                                                   # ... of every transect (or TS="a b"), J at a time (no GPU); logs in output/logs, then the list of the sites once more
+	@mkdir -p output/logs
+	@printf '%s\n' $(TS) | xargs -P $(J) -n 1 sh -c '$(PY) scripts/60_web_3d.py --transect $$0 $(F) > output/logs/web_$$0.log 2>&1 && echo "done $$0" || echo "FAILED $$0"'
+	$(PY) scripts/60_web_3d.py --index
 web-serve:                                                 # ... served on http://localhost:8000/block.html (a page opened as a file cannot read the block's files)
 	$(PY) scripts/60_web_3d.py --serve
-.PHONY: help env env-update check dem bathy landcover coastal grid profile schematic render final paper papers site-report site-reports site-reports-multiple seabed seabed-all pilot list maps all sections basemap europe lidar rem web web-serve
+.PHONY: help env env-update check dem bathy landcover coastal grid profile schematic render final paper papers site-report site-reports site-reports-multiple seabed seabed-all pilot list maps all sections basemap europe lidar rem web web-all web-serve

@@ -15,7 +15,7 @@ analysis pipeline and the per-transect 2D maps.
 
 Since 2026-11-30 the repository also holds a second, separate workflow: Europe overview maps of a
 per-sample archaea table (MAG counts, 16S share), see "Europe maps" under Decisions. Since 2026-12-23 there is
-also a demo of an interactive 3D block of a transect on a web page (Bilbao 1, with lidar), see "Interactive 3D block" there.
+also an interactive 3D block of every transect on a web page (Bilbao 1 with lidar), see "Interactive 3D block" there.
 
 ## Hard rules
 
@@ -79,7 +79,7 @@ scripts/05_get_lidar.py, 50_rem.py   the lidar window (--dry-run, --survey); the
 config/web.yml, trecmaps/web.py      the interactive 3D block: mesh size, scales, light, colours; the section cut, the classes per cell, the baked light, the binary block, the samples as places of the block, a local server
 scripts/60_web_3d.py                 the block's files and the pages for a transect (--lidar-dir, --set, --serve)
 web/block.html, block.css, block.mjs, notes.html   the pages: the block (three.js from a CDN, version pinned in block.html) and the notes with the figure
-output/web/                          the pages, sites/<id>.json, sites/index.json, blocks/<id>.bin, figures/<id>.jpg; output/web_maplibre/: the MapLibre page of 2026-12-22 (its sources and its site)
+output/web/                          the pages, sites/<id>.json, sites/index.json, blocks/<id>.bin, figures/<id>.jpg; output/web_maplibre/: the MapLibre page of 2026-12-22 (its sources and its site); output/web_sheets/: the review's contact sheets
 ```
 
 ## Decisions
@@ -910,7 +910,8 @@ output/web/                          the pages, sites/<id>.json, sites/index.jso
   are the agent's, for the user to choose. Table: one row per land sample at its event coordinates, no
   coordinates in it.
 
-- **Interactive 3D block** (2026-12-23, a demo on Bilbao 1; the user, shown the MapLibre page of the day before:
+- **Interactive 3D block** (2026-12-23, first on Bilbao 1, then for all 115, see All transects at the end of this
+  entry; the user, shown the MapLibre page of the day before:
   "make the web like this https://buschbrian.github.io/projects/scent-strata/
   https://buschbrian.github.io/notes/grand-staircase-scent-strata/").
   - The model, read on 2026-12-23 (HTML, `strata.css`, `strata.mjs`, and looked at in Firefox): Brian Busch's "Scent
@@ -986,7 +987,32 @@ output/web/                          the pages, sites/<id>.json, sites/index.jso
     scale; the block has no axis (levels are the lines on its sides and the profile's ticks); fonts are the
     system's unless Inter is installed (the model ships Inter); the chart of Bilbao 1 has 23 rows.
   - Not done: the report's vegetation and point-cloud tiers, an overview map, hosting, three.js kept with the
-    site (it needs the network), the `_multiple` cuts, any other transect in `output/web`.
+    site (it needs the network), the `_multiple` cuts, lidar for any transect but Bilbao 1.
+  - All transects (2026-12-23, the user: "i committed. now make for all transects the same,"): `make web-all J=6`
+    (56 s, 39 MB: blocks 15, figures 22, records 2). 115 blocks, 114 from the GLO-30 grid (10 m cells; the
+    nearshore zoom 5 m) and Bilbao 1 from lidar; fronts of 1.32 to 22.37 km (median 4.11); 98 with a station in
+    the block; a second station outside it at 23 (as in the section figures; not shown, logged); the shallow
+    water's place outside at Cadiz 1, Lorient 3 and Pisa 3; 4 to 6 land-team points a block; 7 to 37 classes.
+    They open at x8 (72 blocks), x4 (27), x2 (9), x1 (7: Bergen 1 and 2, Calabria 1, Kotor 1, Psatha, Salamina,
+    Split 3); slider steps of 0.5 m (6 blocks) to 20 m (6).
+    - Changed for it: the list page (`block.html` without an id: id, title, country, station, the cut's length,
+      the terrain, a filter; `sites/index.json` by `web.write_index`, written once more at the batch's end by
+      `--index`, which also copies the pages); the block fits its canvas also when it is as deep as it is long
+      (Helsingor 2's was cut off: the model's fit counts the length only); the sea reads as sea from its edge on
+      (the surface's veil is 0.58 at the shore, and the floor under the water keeps half of its class's colour:
+      Sylt 2's flats were a yellow sea, Helsingor 2's shore a red one; with the water off or a class or band
+      chosen the floor has its full colours); a class too small for any mesh sample is named, not charted; a
+      flat block's ranges are given to the decimetre.
+    - Checked: every page opened in headless Firefox (116 s for the 115): each has its block, no error or warning
+      on the console; labels shown: four on 92 pages, three on 19, two on 2 (Rostock 1 and Southampton 2 have no
+      sediment position), five on 2. All 115 looked at on six contact sheets (`output/web_sheets/`, the title and
+      the stage at 470 px a page); Texel 2 (x8, 0.5 m steps: a band, a cut), Sylt 2, Helsingor 2, Sopot 2
+      (22 km), Kotor 1, the nearshore zoom, Bergen 1 and Anavyssos larger; the list with its filter; Bergen 1's
+      notes page; a site that does not exist.
+    - Seen, left: x8 on a flat coast shows GLO-30's bumps (trees, buildings) as hills (the figures stop at x3 on
+      land); a sea over "no habitat type" is grey (Texel 2); long cuts are thin strips with the land transect a
+      speck (Sopot 2, Oostende 2, Texel 1, as in the figures); Sylt 2's TE_017 stands on land (issue #1); the
+      contact sheets were taken at a window of 1280 x 714, so tall stages are cut at the fold on them.
   - The MapLibre page of 2026-12-22 (replaced; `output/web_maplibre/source` and `/site`): the first reading of
     "a demo", after the user's research report "Open LiDAR and Interactive Web 3D for the 115 TREC Coastal
     Sites_ What to Use and How.md" (repository root, untracked): terrain as Terrarium PNG tiles in PMTiles
@@ -1198,6 +1224,10 @@ output/web/                          the pages, sites/<id>.json, sites/index.jso
   wait for `window.trecBlock`, then the screenshot shows the canvas (hardware WebGL2 on this machine). With the
   pref `devtools.console.stdout.content` the page's console goes to Firefox's stdout. The client is not in the
   repository.
+- Jobs side by side that all write one file: `make web-all` first had every job write `sites/index.json` through
+  `index.json.part`; one job renamed the part away under another, which failed (Galway 2: its block was written,
+  the job counted as FAILED). A part file named by the process id and `os.replace`; the batch writes the list
+  once more at its end.
 - `pkill -f <pattern>` in a command line also kills the shell that runs it (its own command line holds the
   pattern): a test server was stopped that way together with the rest of the command. Kill by the process id.
 - `pip download` and `pip install` hung on this machine until run with
@@ -1223,22 +1253,26 @@ pdftotext output/018-01_st_abbs/018-01_st_abbs_block_final_section_habitats_site
 make all Q=preview                           # every transect, about 40 min; failures land in output/failed.txt
 make europe Q=final                          # "116 bars in 43 areas", "names on 16 areas", "474 spikes ... in 43 areas", no "no free spot" WARNING; 90 s (Q=print: 6 min, Q=web: 30 s)
 make web T=bilbao_lsi_1 F="--lidar-dir /mnt/data/datasets/spatial_data/trec_lidar_dtm"   # "block through shoreline and TE_086: front 3.99 km, 1.80 km deep, 1997 x 899 cells of 2 m, seen looking towards 188 deg; heights -15.8 to 276.6 m, base -60 m, x2, steps of 10 m", "mesh 998 x 449 (every 2. cell), 1.2 MiB; 23 classes", "6 samples in the block"; 10 s
-make web-serve                               # "http://localhost:8000/block.html?id=024-01_bilbao"; the page: the block with four labels, "448,102 samples · About 717 ha · Full block before cutting", 23 rows in the chart
+make web-all J=6 F="--lidar-dir /mnt/data/datasets/spatial_data/trec_lidar_dtm"   # 115 "done", no "FAILED", "sites/index.json: 115 sites; the pages copied again"; 1 min; no Traceback or WARNING in output/logs/web_<t>.log
+make web-serve                               # "http://localhost:8000/block.html?id=..." for every site; block.html: "115 of 115 land-sea transects"; ?id=024-01_bilbao: the block with four labels, "448,102 samples · About 717 ha · Full block before cutting", 23 rows in the chart
 ```
 
 ## Status and next steps (2026-12-23)
 
-- Interactive 3D block (2026-12-23, a demo after "Scent Strata"; see Decisions and the log): `output/web` holds the
-  block and the notes page of Bilbao 1 with its lidar, and a screenshot (`024-01_bilbao_screenshot.png`);
-  `make web-serve` shows them. The user has not seen it. Open: whether the look and the content are what was
-  meant (the ink and the paper are near the model's, the fonts are the system's); the classes on the sea (EUSeaMap
-  habitats) and whether a sample should be more than a mark and a row; whether and where such pages may go
-  online; the datum of the sea floor (LAT) against the land's, for the page and for every grid; the other
-  transects. The user committed the MapLibre version's `config/web.yml`, `trecmaps/web.py` and
-  `scripts/60_web_3d.py` (72f9960, 2026-12-23 00:05); the new versions of those three, `web/`, `Makefile`,
-  `README.md` and `AGENTS.md` are not committed. `environment.yml` is as committed (the MapLibre page's
-  `pmtiles` was taken out of it and of this machine's environment again; the committed MapLibre script needs
-  it).
+- Interactive 3D blocks (2026-12-23, after "Scent Strata"; see Decisions and the log): `output/web` holds the block
+  and the notes page of all 115 transects (Bilbao 1 with its lidar), the list, and a screenshot
+  (`024-01_bilbao_screenshot.png`); `output/web_sheets/` the six contact sheets; `make web-serve` shows the site.
+  The user saw the Bilbao 1 block and asked for all; has not seen the batch. Open:
+  - **`web/` is not in git.** The user's commit f1f1c27 ("full interactive maps demo ready") has the script,
+    the module, the config, Makefile, README and this file, but not the four pages (`web/block.html`,
+    `block.css`, `block.mjs`, `notes.html`: untracked files are not taken by `git commit -a`). A clone cannot
+    build the site until `git add web` is committed. Said to the user.
+  - The opening scale (x8 on 72 flat coasts, see Decisions): `block.exaggerations`, `block.max_height_frac`.
+  - Whether the look and the content are what was meant (the ink and the paper are near the model's, the fonts
+    are the system's); the classes on the sea; whether and where such pages may go online; the datum of the
+    sea floor (LAT) against the land's, for the page and for every grid; lidar for more transects.
+  - Not committed: the changes of this batch (`trecmaps/web.py`, `scripts/60_web_3d.py`, `web/`, `Makefile`,
+    `README.md`, `AGENTS.md`).
 - Every figure made again (2026-12-21, see the log): all figures of the 115 transects are of that day, from
   the tables of the event export (2026-12-18) and the saved renders: profile, schematic, the front, side and
   section pages, the paper panels (plain and with the habitats), the site reports (plain and with the
@@ -2735,3 +2769,21 @@ temporary folder and looked at).
 
 On the way: the sea, first a tint on the floor, became a surface of its own; the notes page's figure was 23%
 wide because its id was the id of the block page's swatch (one stylesheet for both pages).
+
+### 2026-12-23 — the interactive block for all transects
+
+Request: "i committed. now make for all transects the same,"
+
+Read as: the page of Bilbao 1, block and notes, for every transect, with the list to reach them. The reading
+is the agent's.
+
+Done: `make web-all` (`Makefile`), `--index`, `web.write_index`, `web.copy_pages`; the list page with its
+filter; the fit, the sea's veil and the floor's half colour, small classes, decimetres on flat blocks
+(`web/block.mjs`, `block.css`); README. Seven transects of different kinds were built and looked at first
+(Texel 2, Schinias, Sopot 2, Helsingor 2, the nearshore zoom, Kotor 1, Sylt 2), which brought the changes to
+the fit and the sea; then the batch, three times (56 to 63 s): the first lost Galway 2's job to the race on the
+list's part file (Gotchas), the last after two wordings changed.
+
+Checked: see All transects under Interactive 3D block (every page opened in Firefox, six contact sheets).
+
+Found: the user's commit f1f1c27 does not hold `web/` (see Status).
