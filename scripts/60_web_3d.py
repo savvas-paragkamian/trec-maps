@@ -1,8 +1,9 @@
 #!/usr/bin/env python
 """The interactive 3D block of a transect (config/web.yml; apart from the figures), in output/web: the block of the
 section view as one binary file and the site's record, read by web/block.html (three.js) and web/notes.html.
-With the lidar of config/rem.yml over the transect's grid (scripts/05_get_lidar.py --grid) the block has the lidar's
-cells; without it the grid's. `--serve` serves the site on localhost (opening the page as a file shows nothing).
+With the lidar of config/rem.yml over the transect's grid (scripts/05_get_lidar.py --grid) the block's cells are split
+and its land is the lidar's; without it the grid's. `--serve` serves the site on localhost (opening the page as a file
+shows nothing).
 """
 import re
 from pathlib import Path
@@ -51,7 +52,7 @@ def main() -> None:
         raise SystemExit(f"no grid or tables for {t}: run scripts/10_build_grid.py and scripts/20_profile_2d.py first")
     S, B, K = params["sources"], cfg["block"], cfg["colours"]
 
-    # --- the transect's grid, with the lidar on land where there is one over it, and the seabed habitats
+    # --- the transect's grid and the seabed habitats
     grid = terrain.load_grid(derived)
     sources = [f"Land: {S['dem']['citation']}", f"Sea floor: {S['bathymetry']['citation']}"]
     credit = ["Copernicus DEM GLO-30", "EMODnet Bathymetry", "Copernicus Coastal Zones 2018"]
@@ -60,18 +61,7 @@ def main() -> None:
     rem_cfg = rem.load_cfg()
     if args.lidar_dir:
         rem_cfg["paths"]["lidar_dir"] = Path(args.lidar_dir).expanduser().resolve()
-    source, src = rem.source_for(rem_cfg, rem.land_points(params, tcfg)[1])
-    lidar_file = rem.lidar_grid_path(rem_cfg, source, t) if source else None
-    if lidar_file is not None and lidar_file.exists():
-        grid = rem.lidar_grid(params, tcfg, rem_cfg, grid, log=log)
-        grid.pop("source")
-        sources[0] = f"Land: {src['citation']}; heights {src['datum']}"
-        credit[0] = src["citation"].split(",")[0] + " lidar"
-        terrain_note = f"{src['citation'].split(', CC')[0]} on land, at cells of {grid['meta']['cell_m']:g} m; EMODnet Bathymetry at sea (about 115 m)"
-        terrain_kind = f"lidar, {grid['meta']['cell_m']:g} m"
-    else:
-        log(f"no lidar over the grid of {t}" + (f" ({lidar_file} is missing: scripts/05_get_lidar.py --transect {t} --grid)"
-                                               if lidar_file else " (no source of config/rem.yml covers it)") + ": the grid's GLO-30")
+    lidar = rem.lidar_file(params, tcfg, rem_cfg)            # the lidar window over the grid, where the transect has one
     habitats = terrain.seabed_habitats_path(params, t)
     if habitats.exists():
         H = S["seabed_habitats"]
@@ -93,6 +83,17 @@ def main() -> None:
     if shallow:
         shallow_xy = Transformer.from_crs("EPSG:4326", grid["meta"]["crs"], always_xy=True).transform(shallow["lon"], shallow["lat"])
     g, through = web.section(grid, land, stations, (prof.x.iloc[-1], prof.y.iloc[-1]), shallow_xy, params["render"].get("section") or {})
+    if lidar:                                                # the cut's cells split, the land's heights and coastline from the lidar
+        g = rem.lidar_grid(params, tcfg, rem_cfg, g, log=log)
+        info = g.pop("lidar")
+        sources[0] = f"Land: {info['citation']}; heights: {info['datum']}"
+        credit[0] = info["citation"].split(",")[0]
+        terrain_note = f"{info['citation']} on land, at cells of {g['meta']['cell_m']:.3g} m; EMODnet Bathymetry at sea (about 115 m)"
+        terrain_kind = f"lidar, {g['meta']['cell_m']:.3g} m"
+    else:
+        source = rem.transect_source(params, tcfg, rem_cfg)[0]
+        log(f"no lidar window over the grid of {t}" + (f" (scripts/05_get_lidar.py --transect {t} --grid fetches one where {source} has lidar)" if source
+                                                      else " (no source of config/rem.yml covers it)") + ": the grid's GLO-30")
     g = web.front_first(g)
     meta, sec = g["meta"], g["meta"]["section"]
     cell = float(meta["cell_m"])
@@ -108,7 +109,7 @@ def main() -> None:
     half = meta["width"] // 2
     land_left = bool(g["land"][:, :half].mean() >= g["land"][:, half:].mean())
     log(f"block through {through[0]} and {through[1]}: front {sec['length_m'] / 1000:.2f} km, {sec['depth_m'] / 1000:.2f} km deep, "
-        f"{meta['width']} x {meta['height']} cells of {cell:g} m, seen looking towards {sec['view_bearing_deg']:.0f} deg; heights "
+        f"{meta['width']} x {meta['height']} cells of {cell:.3g} m, seen looking towards {sec['view_bearing_deg']:.0f} deg; heights "
         f"{V['z_min']:.1f} to {V['z_max']:.1f} m, base {V['base_m']:g} m, x{V['exaggeration']}, steps of {V['step_m']:g} m")
     log(f"blocks/{stem}.bin: mesh {dims['w']} x {dims['h']} (every {stride}. cell), {len(data) / 2 ** 20:.1f} MiB; "
         f"{len(classes)} classes: " + ", ".join(f"{c['label']} {c['cells'] / index.size:.0%}" for c in classes[:5]) + " ...")
@@ -135,7 +136,7 @@ def main() -> None:
         f"Drag to turn the block, scroll to zoom, drag with the right button to move it. It opens at {V['exaggeration']}× vertical "
         "scale. Choose 1× for true proportions.",
         f"Drag the elevation slider or play the climb, from the deepest sea floor to the highest ground. The coloured band is "
-        f"{2 * V['step_m']:g} m high; the rest of the block turns grey. Shares count the mesh's samples, one every {cell * stride:g} m "
+        f"{2 * V['step_m']:g} m high; the rest of the block turns grey. Shares count the mesh's samples, one every {cell * stride:.3g} m "
         f"(about {each}), on the full block, also behind a cut.",
         "Move the lower slider to cut into the block from the front. The profile under it follows the exposed face. Trace it, or "
         "select a patch or the face, to see the class there.",
@@ -175,8 +176,11 @@ def main() -> None:
                                    "the sea by depth and seabed habitat, the samples marked at their places."}
     else:
         log(f"{fig.name} is missing: the notes page has no figure")
-    caption = "The figure of the site reports: the same cut, path traced with forge3d from the 30 m terrain model."
-    made = params["paths"]["output_dir"] / "logs" / f"section_final_site-reports_habitats_{t}.log"   # its exaggeration is not on the figure
+    made = params["paths"]["output_dir"] / "logs" / f"section_final_site-reports_habitats_lidar_{t}.log"   # the figure's log: its exaggeration is not on it
+    same = bool(lidar) and made.exists()                     # the figure was drawn from the lidar too (30_render_3d.py --lidar)
+    if not same:
+        made = made.with_name(f"section_final_site-reports_habitats_{t}.log")
+    caption = "The figure of the site reports: the same cut, path traced with forge3d from " + ("the same terrain." if same else "the 30 m terrain model.")
     found = re.search(r"vertical exaggeration x([\d.]+) on land, x([\d.]+) below sea level", made.read_text()) if made.exists() else None
     if found:
         caption += f" Vertical exaggeration: x{found[1]} on land, x{found[2]} below sea level."
@@ -214,8 +218,8 @@ def main() -> None:
             {"title": "What to keep in mind", "text": [
                 "Land heights and sea-floor depths are joined as their sources give them. Their zeros are not the same (a geoid on land, "
                 "the lowest astronomical tide at sea), which matters on a coast with large tides.",
-                "The figure and the block need not agree in every detail: the figure is drawn from the 30 m terrain model, the block "
-                "from the finest terrain the transect has."]}]}
+                "The figure and the block need not agree in every detail: " + ("both are drawn from the same terrain, at their own cells." if same else
+                "the figure is drawn from the 30 m terrain model, the block from the finest terrain the transect has.")]}]}
     record["details"] = [["Site", f"{record['title']} ({tcfg['land_site']}), {site.country}"],
                          ["Tara station", ", ".join(in_block) or "none in the block"],
                          ["Block", f"{sec['length_m'] / 1000:.1f} km along the cut, {sec['depth_m'] / 1000:.1f} km deep, seen looking towards {block['looking']}"],

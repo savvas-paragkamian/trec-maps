@@ -64,7 +64,13 @@ def grid_box(G: dict, points: list[dict]) -> tuple[dict, tuple]:
 
 
 def grid_transform(bbox: dict):
-    return from_origin(bbox["minx"], bbox["maxy"], bbox["cell_m"], bbox["cell_m"])
+    """The affine transform of a grid: north-up from its corner, or, for a grid that says where its columns and rows
+    run on the map (`axes`: the section view's cut grid), turned with them."""
+    ax, cell = bbox.get("axes"), bbox["cell_m"]
+    if ax:
+        from rasterio.transform import Affine
+        return Affine(ax["col"][0] * cell, ax["row"][0] * cell, ax["origin"][0], ax["col"][1] * cell, ax["row"][1] * cell, ax["origin"][1])
+    return from_origin(bbox["minx"], bbox["maxy"], cell, cell)
 
 
 def bbox_lonlat(bbox: dict, pad_deg: float = 0.003) -> tuple[float, float, float, float]:
@@ -493,7 +499,12 @@ def load_grid(derived: Path) -> dict:
 
 
 def xy_to_rowcol(x, y, meta: dict) -> tuple[np.ndarray, np.ndarray]:
-    """Continuous (row, col) array indices; the centre of cell (i, j) is (i, j)."""
+    """Continuous (row, col) array indices; the centre of cell (i, j) is (i, j). Also for a grid with `axes`."""
+    ax = meta.get("axes")
+    if ax:
+        dx, dy = np.asarray(x, float) - ax["origin"][0], np.asarray(y, float) - ax["origin"][1]
+        return ((dx * ax["row"][0] + dy * ax["row"][1]) / meta["cell_m"] - 0.5,
+                (dx * ax["col"][0] + dy * ax["col"][1]) / meta["cell_m"] - 0.5)
     col = (np.asarray(x, float) - meta["minx"]) / meta["cell_m"] - 0.5
     row = (meta["maxy"] - np.asarray(y, float)) / meta["cell_m"] - 0.5
     return row, col

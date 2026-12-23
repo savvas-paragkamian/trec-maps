@@ -1,17 +1,19 @@
 # Run inside the conda environment:  conda activate trec-maps
 T  ?= anavyssos
-F  ?=#                                                     # more flags for the paper and site-report targets: F=--habitats (the sea floor by seabed habitat)
+F  ?=#                                                     # more flags for the paper and site-report targets: F=--habitats (the sea floor by seabed habitat), F="--habitats --lidar" (and the land from the lidar, where a transect has it)
 Q  ?= preview
 V  ?= front
 J  ?= 1
 TS ?= $(shell $(PY) scripts/_common.py | cut -d' ' -f1)
 PY ?= python
+empty :=
+FTAG = $(subst $(empty) $(empty),,$(subst --,_,$(F)))#     F as part of a log's name: "--habitats --lidar" -> _habitats_lidar
 export PYTHONDONTWRITEBYTECODE = 1   # no __pycache__ churn inside Dropbox
 
 help:
 	@echo "make env | check | list | dem | bathy | landcover | coastal | grid | profile | schematic | render | final | paper | papers | site-report | site-reports | site-reports-multiple | seabed | seabed-all | pilot | maps | all | sections   (T=$(T) Q=$(Q) V=$(V): front, side or section; sections J=$(J): renders at a time)"
 	@echo "make basemap | europe   (the Europe maps of config/europe.yml, apart from the transects; Q=preview, final, print or web)"
-	@echo "make lidar | rem        (lidar terrain and relative elevation model of config/rem.yml, apart from the transects; T=, Q=preview or final)"
+	@echo "make lidar | lidar-grid | lidar-all | rem | site-reports-lidar   (lidar terrain of config/rem.yml, apart from the transects: the windows, the relative elevation model, the site reports from lidar; T=, J=, Q=)"
 	@echo "make web | web-all | web-serve    (the interactive 3D block of a transect in output/web, config/web.yml, apart from the transects; T=, J=)"
 env:
 	CONDA_CHANNEL_PRIORITY=strict conda env create -f environment.yml
@@ -43,7 +45,7 @@ papers:                                                    # ... of the section 
 	@mkdir -p output/logs; : > output/failed_papers.txt
 	@printf '%s\n' $(TS) | xargs -P $(J) -n 1 sh -c '\
 	  $(PY) scripts/30_render_3d.py --transect $$0 --quality $(Q) --view section --recompose --paper $(F) \
-	  > output/logs/section_$(Q)_paper$(subst --,_,$(F))_$$0.log 2>&1 && echo "done $$0" || { echo "FAILED $$0"; echo $$0 >> output/failed_papers.txt; }'
+	  > output/logs/section_$(Q)_paper$(FTAG)_$$0.log 2>&1 && echo "done $$0" || { echo "FAILED $$0"; echo $$0 >> output/failed_papers.txt; }'
 	@echo "failed: $$(cat output/failed_papers.txt | tr '\n' ' ')"
 site-report:                                               # the compact panel for the site reports, from the saved render
 	$(PY) scripts/30_render_3d.py --transect $(T) --quality $(Q) --view $(V) --recompose --site-report $(F)
@@ -51,13 +53,13 @@ site-reports:                                              # ... of the section 
 	@mkdir -p output/logs; : > output/failed_site_reports.txt
 	@printf '%s\n' $(TS) | xargs -P $(J) -n 1 sh -c '\
 	  $(PY) scripts/30_render_3d.py --transect $$0 --quality $(Q) --view section --recompose --site-report $(F) \
-	  > output/logs/section_$(Q)_site-reports$(subst --,_,$(F))_$$0.log 2>&1 && echo "done $$0" || { echo "FAILED $$0"; echo $$0 >> output/failed_site_reports.txt; }'
+	  > output/logs/section_$(Q)_site-reports$(FTAG)_$$0.log 2>&1 && echo "done $$0" || { echo "FAILED $$0"; echo $$0 >> output/failed_site_reports.txt; }'
 	@echo "failed: $$(cat output/failed_site_reports.txt | tr '\n' ' ')"
 site-reports-multiple:                                     # ... of the transects with two stations: the cut runs to the far station, both in the block (`_multiple`; rendered where there is no saved render)
 	@mkdir -p output/logs; : > output/failed_site_reports.txt
 	@$(PY) scripts/_common.py | awk '$$4 ~ /^[0-9]+-[0-9]+$$/ {print $$1}' | xargs -P $(J) -n 1 sh -c '\
 	  $(PY) scripts/30_render_3d.py --transect $$0 --quality $(Q) --view section --multiple --recompose --site-report $(F) \
-	  > output/logs/section_$(Q)_multiple_site-reports$(subst --,_,$(F))_$$0.log 2>&1 && echo "done $$0" || { echo "FAILED $$0"; echo $$0 >> output/failed_site_reports.txt; }'
+	  > output/logs/section_$(Q)_multiple_site-reports$(FTAG)_$$0.log 2>&1 && echo "done $$0" || { echo "FAILED $$0"; echo $$0 >> output/failed_site_reports.txt; }'
 	@echo "failed: $$(cat output/failed_site_reports.txt | tr '\n' ' ')"
 seabed:                                                    # the EUSeaMap 2025 habitat polygons over a transect's grid, cut from the product as downloaded (paths.euseamap; no network)
 	$(PY) scripts/06_get_seabed_habitats.py --transect $(T)
@@ -86,8 +88,15 @@ basemap:                                                   # Natural Earth count
 	$(PY) scripts/04_get_basemap.py
 europe: basemap                                            # the archaea table on Europe: stacked bars per site, spike maps, layer spike maps
 	$(PY) scripts/40_europe_maps.py --quality $(Q)
-lidar:                                                     # the lidar terrain window over a transect (config/rem.yml; apart from make maps / all)
+lidar:                                                     # the lidar terrain window over a transect's land positions, for the REM (config/rem.yml; apart from make maps / all)
 	$(PY) scripts/05_get_lidar.py --transect $(T)
+lidar-grid:                                                # ... over its grid, for a block from lidar (30_render_3d.py --lidar, make web)
+	$(PY) scripts/05_get_lidar.py --transect $(T) --grid
+lidar-all:                                                 # ... of every transect (or TS="a b"), J at a time; a transect whose place has no lidar terrain gets no file. Logs in output/logs/lidar_<t>.log
+	@mkdir -p output/logs
+	@printf '%s\n' $(TS) | xargs -P $(J) -n 1 sh -c '$(PY) scripts/05_get_lidar.py --transect $$0 --grid > output/logs/lidar_$$0.log 2>&1 && echo "done $$0" || echo "FAILED $$0"'
+site-reports-lidar:                                        # the site-report panels of the transects that have a lidar window, their land from it (--lidar; F=--habitats as ever); rendered where there is no saved lidar render, so keep J low
+	@$(MAKE) --no-print-directory site-reports Q=$(Q) J=$(J) F="$(F) --lidar" TS="$$($(PY) scripts/05_get_lidar.py --survey | awk '$$4 != "-" {printf "%s ", $$1}')"
 rem: lidar                                                 # its relative elevation model: the samples' table and the top-down plate
 	$(PY) scripts/50_rem.py --transect $(T) --quality $(Q)
 web:                                                       # the interactive 3D block of a transect and its notes page in output/web (config/web.yml; apart from make maps / all); F="--lidar-dir <dir>" where the lidar windows are elsewhere
@@ -98,4 +107,4 @@ web-all:                                                   # ... of every transe
 	$(PY) scripts/60_web_3d.py --index
 web-serve:                                                 # ... served on http://localhost:8000/block.html (a page opened as a file cannot read the block's files)
 	$(PY) scripts/60_web_3d.py --serve
-.PHONY: help env env-update check dem bathy landcover coastal grid profile schematic render final paper papers site-report site-reports site-reports-multiple seabed seabed-all pilot list maps all sections basemap europe lidar rem web web-all web-serve
+.PHONY: help env env-update check dem bathy landcover coastal grid profile schematic render final paper papers site-report site-reports site-reports-multiple seabed seabed-all pilot list maps all sections basemap europe lidar lidar-grid lidar-all site-reports-lidar rem web web-all web-serve

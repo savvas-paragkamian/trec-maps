@@ -32,12 +32,15 @@ def main() -> None:
 
     # --- the REM
     land, points = rem.land_points(params, tcfg)
-    source, src = rem.source_for(cfg, points)
+    source, src = rem.transect_source(params, tcfg, cfg)
     if source is None:
         raise SystemExit(f"no lidar source covers {t} (config/rem.yml)")
     path = rem.lidar_path(cfg, source, t)
+    if not path.exists():                                    # the window over the grid holds the REM box too (a tile set has only that one)
+        path = rem.lidar_grid_path(cfg, source, t)
     if not path.exists():
-        raise SystemExit(f"missing {path}: run scripts/05_get_lidar.py --transect {t}")
+        raise SystemExit(f"missing {path}: run scripts/05_get_lidar.py --transect {t}" + (" --grid" if src["kind"] == "terrarium" else ""))
+    src = {**src, **rem.lidar_info(path, src)}               # what the window is: its citation, datum and cell
     bbox = rem.rem_box(cfg, src, points)
     cz = terrain.coastal_zones_path(params, t)
     if not cz.exists() or not terrain.polygons_cover(cz, terrain.bbox_lonlat(bbox, 0.0)):

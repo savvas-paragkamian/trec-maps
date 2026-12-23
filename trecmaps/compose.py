@@ -14,8 +14,12 @@ from scipy import ndimage
 from .config import hex_to_rgb
 
 logging.getLogger("matplotlib.font_manager").setLevel(logging.ERROR)
-SANS = ["Helvetica Neue", "Helvetica", "Arial", "DejaVu Sans"]
-SERIF = ["Palatino", "Georgia", "Times New Roman", "DejaVu Serif"]
+# the Mac's faces first; then their free likenesses on a Linux machine, so that figures made there read like those made on the Mac:
+# Liberation Sans and Serif (Arial's and Times' widths; TrueType, which a PDF embeds as it is), then the OpenType ones (Nimbus Sans
+# and TeX Gyre Heros after Helvetica, TeX Gyre Pagella after Palatino: matplotlib embeds them in a PDF under a TrueType label and
+# poppler warns of the mismatch); DejaVu, which is a fifth wider, last
+SANS = ["Helvetica Neue", "Helvetica", "Arial", "Liberation Sans", "Nimbus Sans", "TeX Gyre Heros", "DejaVu Sans"]
+SERIF = ["Palatino", "Georgia", "Times New Roman", "Liberation Serif", "TeX Gyre Pagella", "DejaVu Serif"]
 
 
 # ----------------------------------------------------------------------------- raster layer

@@ -35,6 +35,11 @@ the consortium's consent; the downloads are rebuilt by the scripts).
   `https://files.emodnet-seabedhabitats.eu/data/EUSeaMap_2025.zip`, the 4.3 GB GeoPackage that
   `paths.euseamap` in `config/params.yml` points at (`~/Downloads/EUSeaMap_2025/EUSeaMap_2025.gpkg`;
   it stays outside this folder and Dropbox). 115 files, 3.4 MB.
+- `raw/lidar`: a link to the folder of the lidar terrain windows, which lies outside this repository
+  (`ln -s ../../../../datasets/spatial_data/lidar data/raw/lidar`; `paths.lidar_dir` of `config/rem.yml`).
+  `<source>/<source>_<transect>_grid.tif` is the window over a transect's grid (`scripts/05_get_lidar.py --grid`,
+  `make lidar-all`: 70 windows, 2.0 GB), with a note beside a window cut from terrain tiles (`.json`: its sources,
+  their producers and licences, the zoom, the date); `<source>_<transect>.tif` is the 1 m window of the REM.
 - `derived/_cache/`: the exports as pickles (rebuilt when an xlsx is newer).
 - `derived/<transect>/`: merged land-sea grid (`z.tif`, `grid.npz`, `grid.json`),
   profile tables (`profile.csv`, `land_samples.csv`, `stations.csv`) and render caches.

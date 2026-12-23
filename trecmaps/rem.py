@@ -1,5 +1,7 @@
 """Lidar terrain and the relative elevation model (REM) of a transect: config/rem.yml, apart from the grid of params.yml.
 
+`lidar_grid` gives a block's grid finer cells with the lidar's heights and coastline (30_render_3d.py --lidar, 60_web_3d.py).
+
 REM = terrain - water surface. The water is Copernicus Coastal Zones 2018 (the transect's saved polygons): the sea
 classes stand at the datum's zero, an inland water body at a low percentile of the lidar on it (or on its bank).
 Every land cell takes the inverse-distance mean of the levels of its nearest water-edge cells, as in forge3d's
@@ -19,7 +21,7 @@ from scipy import ndimage
 from scipy.spatial import cKDTree
 
 from . import sites, terrain
-from .config import ROOT, hex_to_rgb
+from .config import ROOT, hex_to_rgb, read_json
 
 REM_FILE = ROOT / "config" / "rem.yml"
 
@@ -45,16 +47,34 @@ def land_points(params: dict, tcfg: dict) -> tuple[pd.DataFrame, list[dict]]:
     return land, points
 
 
-def source_for(cfg: dict, points: list[dict]) -> tuple[str, dict] | tuple[None, None]:
-    """The first source whose lon/lat extent holds every point and its margin (about 0.02 degrees)."""
+def source_for(cfg: dict, points: list[dict], country: str | None = None) -> tuple[str, dict] | tuple[None, None]:
+    """The first source that holds the transect: its `countries`, where it names any, include the site's, and its
+    lon/lat `extent`, where it has one, holds every point and its margin (about 0.02 degrees)."""
     lon = [p["lon"] for p in points]
     lat = [p["lat"] for p in points]
     pad = cfg["box"]["margin_m"] / 111_000 * 1.5
     for name, src in cfg["sources"].items():
-        e = src["extent"]
-        if e[0] <= min(lon) - pad and e[1] <= min(lat) - pad and e[2] >= max(lon) + pad and e[3] >= max(lat) + pad:
+        e = src.get("extent")
+        if src.get("countries") and country not in src["countries"]:
+            continue
+        if e is None or (e[0] <= min(lon) - pad and e[1] <= min(lat) - pad and e[2] >= max(lon) + pad and e[3] >= max(lat) + pad):
             return name, src
     return None, None
+
+
+def transect_source(params: dict, tcfg: dict, cfg: dict) -> tuple[str, dict] | tuple[None, None]:
+    """The source of a transect (`source_for` with its land positions and its site's country)."""
+    country = str(sites.load_sites(params).country.get(tcfg["land_site"], ""))
+    return source_for(cfg, land_points(params, tcfg)[1], country)
+
+
+def lidar_info(path: Path, src: dict) -> dict:
+    """What a saved window is: its citation, the heights' datum and the cell of its source (m). A window cut from a
+    tile set has them beside it (<file>.json, written when it was fetched); a service's own are the source's."""
+    note = Path(path).with_suffix(".json")
+    if note.exists():
+        return read_json(note)
+    return {"citation": src["citation"], "datum": src["datum"], "res_m": float(src["res_m"])}
 
 
 def rem_box(cfg: dict, src: dict, points: list[dict], download: bool = False) -> dict:
@@ -92,6 +112,11 @@ def source_box(meta: dict, src: dict, res: float, pad_m: float = 20.0) -> dict:
     box = {"crs": src["crs"], "cell_m": float(res),
            "minx": math.floor((x.min() - pad_m) / res) * res, "miny": math.floor((y.min() - pad_m) / res) * res,
            "maxx": math.ceil((x.max() + pad_m) / res) * res, "maxy": math.ceil((y.max() + pad_m) / res) * res}
+    if src.get("extent"):                                      # no further than the source reaches (a service answers an error beyond it)
+        e = src["extent"]
+        ex, ey = Transformer.from_crs("EPSG:4326", src["crs"], always_xy=True).transform([e[0], e[2], e[0], e[2]], [e[1], e[1], e[3], e[3]])
+        box["minx"], box["miny"] = max(box["minx"], math.ceil(max(ex[0], ex[2]) / res) * res), max(box["miny"], math.ceil(max(ey[0], ey[1]) / res) * res)
+        box["maxx"], box["maxy"] = min(box["maxx"], math.floor(min(ex[1], ex[3]) / res) * res), min(box["maxy"], math.floor(min(ey[2], ey[3]) / res) * res)
     box["width"], box["height"] = int(round((box["maxx"] - box["minx"]) / res)), int(round((box["maxy"] - box["miny"]) / res))
     return box
 
@@ -113,10 +138,15 @@ def coverage_query(src: dict, box: dict) -> dict:
 # ----------------------------------------------------------------------------- terrain and water
 
 def read_dtm(path: Path, src: dict, bbox: dict) -> np.ndarray:
-    """The lidar window onto the REM box, averaged to its cell; NaN where the source has no data."""
+    """The lidar window onto a grid (the REM box, a block's grid), averaged to its cell, or interpolated where the
+    grid's cells are the finer; NaN where the source has no data."""
     with rasterio.open(path) as ds:
         nodata = ds.nodata if ds.nodata is not None else src.get("nodata")
-        dtm = terrain._reproject(rasterio.band(ds, 1), bbox, "average", src_nodata=nodata)
+        res = abs(ds.res[0])
+        if ds.crs and ds.crs.to_epsg() == 3857:                # Web Mercator stretches a metre by 1 / cos(latitude)
+            _, lat = Transformer.from_crs(ds.crs, "EPSG:4326", always_xy=True).transform(*ds.xy(ds.height // 2, ds.width // 2))
+            res *= math.cos(math.radians(lat))
+        dtm = terrain._reproject(rasterio.band(ds, 1), bbox, "average" if res < float(bbox["cell_m"]) else "bilinear", src_nodata=nodata)
     dtm[(dtm < -500) | (dtm > 9000)] = np.nan                  # fill values the file does not declare
     return dtm
 
@@ -230,33 +260,76 @@ def load_rem(derived: Path, meta: dict) -> dict:
     return R
 
 
-def lidar_grid(params: dict, tcfg: dict, cfg: dict, grid: dict, log=print) -> dict:
-    """The transect's grid at `block.cell_m` with the lidar on land: heights from the lidar where it has data (the
-    GLO-30 / EMODnet grid elsewhere, the sea floor under the water), the land where the REM's water is not, and
-    the REM (`rem`, NaN on water and off the lidar) for the land's colours. Same keys as `terrain.load_grid`."""
-    _, points = land_points(params, tcfg)
-    source, src = source_for(cfg, points)
+def lidar_file(params: dict, tcfg: dict, cfg: dict) -> tuple | None:
+    """(source name, source, the saved lidar window over the transect's grid), or None for a transect without one."""
+    source, src = transect_source(params, tcfg, cfg)
     path = lidar_grid_path(cfg, source, tcfg["name"]) if source else None
-    if path is None or not path.exists():
+    return (source, src, path) if path is not None and path.exists() else None
+
+
+def lidar_grid(params: dict, tcfg: dict, cfg: dict, grid: dict, log=print, with_rem: bool = False) -> dict:
+    """A block's grid with the lidar's terrain: the transect's grid, or the section cut from it (`terrain.section_grid`),
+    with every cell split into k x k (`block.cell_m`, `block.max_cells`), so the block keeps its place and its size.
+
+    Heights on land are the lidar's (`read_dtm`); land without lidar takes the nearest lidar height within `block.fill_m`,
+    else the grid's; the sea floor is the grid's. The lidar's own sea is no guide to the coast (a model carries the
+    water's surface of the day of its flight, 1 to 2 m above its zero on a tidal coast, and a tile set fills the open
+    sea from a coarser model), so the block's water is, at the finer cells: the sea classes of Coastal Zones and
+    those the tide covers (`block.tidal_classes`), less what the lidar raises more than `water.sea_land_tol_m` above
+    its zero where WorldCover has land too (rocks, skerries, breakwaters, the high flats); and, on the other
+    classes, what WorldCover has as water and the lidar no higher than `block.water_level_m` above its zero (a
+    foreshore, a harbour, a tidal river, salt pans, a pond: the grid's own water, which is WorldCover's under
+    0.5 m of GLO-30). Without lidar the grid's land and sea stand. `with_rem`: also the land's relative elevation.
+    Returns a grid like the one it was given (z, land, the class layers, meta) with `meta["refined"]` = k and `lidar`:
+    the source's name and what the window is (`lidar_info`)."""
+    found = lidar_file(params, tcfg, cfg)
+    if found is None:
         raise SystemExit(f"no lidar over the grid of {tcfg['name']}: run scripts/05_get_lidar.py --transect {tcfg['name']} --grid")
-    m = grid["meta"]
-    cell = float(cfg["block"]["cell_m"])
-    fine = dict(m, cell_m=cell, width=int(round((m["maxx"] - m["minx"]) / cell)), height=int(round((m["maxy"] - m["miny"]) / cell)))
+    source, src, path = found
+    m, W = grid["meta"], cfg["water"]
+    B = {**cfg["block"], **((cfg["block"].get("overrides") or {}).get(tcfg["name"]) or {})}   # a transect's own settings
+    k = max(1, min(int(m["cell_m"] / float(B["cell_m"]) + 1e-9), int(math.sqrt(float(B["max_cells"]) / (m["width"] * m["height"])))))
+    fine = {**m, "cell_m": m["cell_m"] / k, "width": m["width"] * k, "height": m["height"] * k, "refined": k}
+    cell = fine["cell_m"]
     dtm = read_dtm(path, src, fine)
-    codes = terrain.read_polygons(terrain.coastal_zones_path(params, tcfg["name"]), fine)
-    R = build_rem(dtm, codes, fine, cfg)
-    c, r = np.meshgrid(np.arange(fine["width"]) + 0.5, np.arange(fine["height"]) + 0.5)
-    src_rc = list(terrain.xy_to_rowcol(fine["minx"] + c * cell, fine["maxy"] - r * cell, m))
-    up = lambda a, order: ndimage.map_coordinates(a, src_rc, order=order, mode="nearest")
-    z_old = up(grid["z"].astype(np.float32), 1)
-    have = np.isfinite(dtm) | R["water"]
-    land = np.where(have, ~R["water"], up(grid["land"].astype(np.uint8), 0).astype(bool))
-    z = np.where(land, np.where(np.isfinite(dtm), R["z"], z_old), np.minimum(z_old, -0.5)).astype(np.float32)
-    rem = np.where(land & np.isfinite(dtm), R["rem"], np.nan).astype(np.float32)
-    log(f"lidar block: {source}, {fine['width']} x {fine['height']} cells of {cell:g} m; lidar on {np.isfinite(dtm)[land].mean():.1%} "
-        f"of the land; land {land.mean():.1%} of the grid (GLO-30: {grid['land'].mean():.1%})")
-    return {"z": z, "land": land, "dem": z, "bathy": z_old, "landcover": up(grid["landcover"], 0), "coastal_zones": codes,
-            "rem": rem, "meta": fine, "source": (source, src)}
+    codes = terrain.read_polygons(terrain.coastal_zones_path(params, tcfg["name"]), fine, fill_cells=2.0 * k)
+    near = lambda a: np.repeat(np.repeat(a, k, axis=0), k, axis=1)
+    rc = np.meshgrid((np.arange(fine["height"]) + 0.5) / k - 0.5, (np.arange(fine["width"]) + 0.5) / k - 0.5, indexing="ij")
+    z_old = ndimage.map_coordinates(grid["z"].astype(np.float32), rc, order=1, mode="nearest")
+    smooth = lambda mask: ndimage.map_coordinates(mask.astype(np.float32), rc, order=1, mode="nearest") > 0.5   # a mask of the grid without its cells' steps
+    land_old, landcover = smooth(grid["land"]), near(grid["landcover"])
+    dry = smooth(~np.isin(grid["landcover"], (0, 80)))        # WorldCover has land (80 = water, 0 = none)
+    reach = max(1, int(round(float(B["spike_reach_m"]) / m["cell_m"])))   # ground far above everything the grid has near it is no ground
+    spikes = dtm > near(ndimage.maximum_filter(np.maximum(grid["z"], 0.0), size=2 * reach + 1)) + float(B["spike_m"])   # (a bridge that a
+    if spikes.any():                                           # model kept): it comes down to the ground round it, with all that is joined
+        width = int(round(float(B["spike_width_m"]) / cell)) | 1   # to it and stands above that ground (the lidar's opening: without
+        ground = ndimage.grey_opening(np.where(np.isfinite(dtm), dtm, -1e3), size=width)   # what is narrower than spike_width_m)
+        labels, _ = ndimage.label((dtm - ground > float(B["spike_rim_m"])) | spikes)
+        spikes = np.isin(labels, np.unique(labels[spikes]))
+        dtm[spikes] = np.where(ground[spikes] > -500, ground[spikes], np.nan)
+    known = np.isfinite(dtm)
+    zero = float(W["sea_level_m"])
+    sea = np.isin(codes, list(params["sources"]["coastal_zones"]["sea_classes"]) + list(B.get("tidal_classes") or []))
+    raised = sea & known & dry & (dtm > zero + float(W["sea_land_tol_m"]))
+    wet = ~sea & known & ~dry & (dtm <= zero + float(B["water_level_m"]))
+    sea = np.where(known, (sea & ~raised) | wet, ~land_old)     # without lidar (AHN has none on water) the grid's own land and sea
+    land = ~sea
+    dist, idx = ndimage.distance_transform_edt(~known, return_indices=True)
+    filled = land & ~known & (dist * cell <= float(B["fill_m"])) & known.any()
+    ground = np.where(known, dtm, np.where(filled, dtm[tuple(idx)], z_old))
+    z = np.where(land, np.maximum(ground, float(B["min_land_m"])), np.minimum(z_old, -0.5)).astype(np.float32)
+    out = {"z": np.ascontiguousarray(z), "land": land, "landcover": landcover, "coastal_zones": codes,
+           **({"seabed": near(grid["seabed"])} if "seabed" in grid else {}), "meta": fine,
+           "lidar": {"source": source, **lidar_info(path, src)}}
+    if with_rem:                                               # the land's height above the nearest water (the REM's own water)
+        R = build_rem(dtm, codes, fine, cfg)
+        out["rem"] = np.where(land & known, R["rem"], np.nan).astype(np.float32)
+    log(f"lidar block: {source}, every cell split into {k} x {k}: {fine['width']} x {fine['height']} cells of {cell:.3g} m; lidar on "
+        f"{known[land].mean():.1%} of the land ({filled.sum() / max(land.sum(), 1):.1%} more filled from it); land {land.mean():.1%} of the "
+        f"block (the grid's: {grid['land'].mean():.1%}); {int(raised.sum())} cells of the sea classes raised to land, {int(wet.sum())} "
+        f"of the other classes water" + (f", {int(spikes.sum())} cells of lidar far above the grid's ground (a bridge) brought down" if spikes.any() else "") + f"; land {z[land].min() if land.any() else 0:.1f} to {z[land].max() if land.any() else 0:.1f} m "
+        f"(the grid's: to {grid['z'][grid['land']].max() if grid['land'].any() else 0:.1f} m)")
+    return out
 
 
 # ----------------------------------------------------------------------------- the samples

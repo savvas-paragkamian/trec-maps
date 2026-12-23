@@ -1,18 +1,20 @@
-# The lidar terrain and relative elevation model (REM) of a transect: its own workflow, apart from the grid and the
-# figures of params.yml (scripts/05_get_lidar.py, scripts/50_rem.py, trecmaps/rem.py; PLAN_lidar_rem.md).
+# The lidar terrain of a transect and its relative elevation model (REM): a workflow of its own, apart from the grid
+# and the figures of params.yml (scripts/05_get_lidar.py, scripts/50_rem.py, trecmaps/rem.py; PLAN_lidar_rem.md).
+# The terrain is the land of a block drawn with --lidar (scripts/30_render_3d.py) and of the interactive block.
 # REM = the lidar terrain minus a water surface interpolated (inverse distance) from the levels of the nearest water
 # (sea, lagoon, estuary, river, lake), as in forge3d's examples/platte_rem_forge3d.py.
 
 paths:
-  lidar_dir: ../../datasets/spatial_data/trec_lidar_dtm   # downloads, <source>/<transect>.tif (relative to the repository)
+  lidar_dir: data/raw/lidar   # the windows, <source>/<source>_<transect>[_grid].tif. In this repository a link to the folder they are
+                              # kept in, outside it: ln -s ../../../../datasets/spatial_data/lidar data/raw/lidar
 
 box:                          # the REM box: the land positions plus a margin, in the source's metric CRS
   margin_m: 1250
   cell_m: 2                   # the REM's cell; the source is downloaded at its own resolution (res_m) and averaged
   max_cells: 4000000
 
-# Sources, tried in order: the first whose `extent` (lon/lat) holds the box is used. Verified before entry
-# (licence, datum, a test window); see the log in AGENTS.md.
+# Sources, tried in order: the first whose `countries` (the site's country in the exports) and `extent` (lon/lat), where
+# it has them, hold the transect is used. Verified before entry (licence, datum, a test window); see the log in AGENTS.md.
 sources:
   es_euskadi:
     kind: wcs10               # WCS 1.0.0 GetCoverage, bbox + resx/resy in `crs`
@@ -21,19 +23,38 @@ sources:
     crs: "EPSG:25830"
     res_m: 1
     nodata: -3.4028234663852886e+38   # outside the coverage (the sea); the file does not declare it
+    max_px: 2500              # a window is asked for in pieces of this many cells a side: the service answers 400 to one of 10 M cells (7 M pass)
     extent: [-3.4817, 42.4516, -1.6835, 43.4587]          # from DescribeCoverage
     datum: "orthometric, EGM08-REDNAP geoid (Alicante)"
     citation: "Gobierno Vasco / geoEuskadi, MDT LiDAR 1 m (WCS_KARTOGRAFIA), CC BY 4.0"
-  es_ign:
-    kind: wcs20               # WCS 2.0.1 GetCoverage, subset x/y in `crs`, native cells
-    url: "https://servicios.idee.es/wcs-inspire/mdt"
-    coverage: Elevacion25830_5
-    crs: "EPSG:25830"
-    res_m: 5
-    nodata: null
-    extent: [-9.5, 35.8, 4.4, 43.9]                     # mainland Spain and the Balearics (zone 30 coverage, also used across 29/31)
-    datum: "orthometric, EGM08-REDNAP geoid (Alicante)"
-    citation: "MDT05 (c) Instituto Geográfico Nacional de España, CC BY 4.0 scne.es"
+  nl_ahn:
+    kind: wcs10
+    url: "https://service.pdok.nl/rws/ahn/wcs/v1_0"
+    coverage: dtm_05m         # AHN4 (2020-2022), ground only: no data on water and under buildings
+    crs: "EPSG:28992"
+    res_m: 0.5
+    nodata: 3.4028234663852886e+38
+    max_px: 2500              # ... in pieces: the service refuses one of 2606 x 7204 cells ("raster size out of range"; 2792 x 2720 pass)
+    countries: [Netherlands]  # (Mapterhorn has the Netherlands at 5 m only)
+    datum: "NAP"
+    citation: "Actueel Hoogtebestand Nederland (AHN), DTM 0.5 m (PDOK WCS), CC0"
+  mapterhorn:
+    # Mapterhorn (mapterhorn.com): the open terrain models of the national mapping agencies, most of them from lidar, as
+    # one set of terrain tiles, with a catalogue of its sources (name, producer, licence) and a map of where each lies.
+    # It holds the models whose own services ask for an account (Denmark, Sweden, Portugal). A transect has lidar terrain
+    # when a source of `max_res_m` or finer covers its land positions; what was used is written beside the window
+    # (<file>.json: the sources as the catalogue names them, the zoom, the date) and is what the figures cite.
+    kind: terrarium           # XYZ tiles, heights as red * 256 + green + blue / 256 - 32768 (lossless WebP, 512 px), Web Mercator
+    crs: auto                 # the REM box of such a transect: its UTM zone
+    url: "https://tiles.mapterhorn.com/{z}/{x}/{y}.webp"
+    coverage: "https://single-archive-tiles.mapterhorn.com/coverage/{z}/{x}/{y}.mvt"   # polygons with a `source` each
+    catalogue: "https://download.mapterhorn.com/attribution.json"
+    zoom: 16                  # 1.19 m x cos(latitude): 0.6 to 0.95 m on the TREC coasts; a place whose best source is coarser has fewer zooms
+    min_zoom: 15              # ... and one without this zoom has no lidar terrain (GLO-30 and the 5 to 20 m national grids end at 12 to 14)
+    max_res_m: 2.5            # the sources that count: 0.4 to 2 m (the lidar models); TINITALY (10 m) and the 5 m grids do not
+    buffer_m: 250             # the window: the land of the transect's grid and this much round it (the sea has nothing to give)
+    datum: "the height system of each source, as published (Mapterhorn does not convert heights)"
+    citation: "terrain tiles of Mapterhorn (mapterhorn.com)"   # after the sources' own lines
 
 water:
   # Copernicus Coastal Zones 2018 classes (params.yml, sources.coastal_zones) that are water
@@ -41,7 +62,7 @@ water:
   sea_codes: [83200, 83300, 84100, 84200]   # level = sea_level_m (estuaries, inlets, open sea, coastal waters)
   sea_level_m: 0.0                          # the zero of the source's datum
   sea_land_tol_m: 0.5                       # a sea cell whose lidar is higher than this above sea level is land (the polygons
-                                            # are generalised: beaches and cliff feet)
+                                            # are generalised: beaches and cliff feet); in a block only where WorldCover has land too
   inland_percentile: 10                     # an inland water body's level: this percentile of the lidar on it (or on its bank)
   k_nearest: 8
   idw_power: 2
@@ -67,9 +88,30 @@ plate:
     final: {size: [3200, 3200], frames: 48}
 
 grid:                         # the lidar over the transect's whole grid box (05_get_lidar.py --grid), for a block
-  res_m: 2                    # requested from the service at this cell (the 1 m over 6 x 5 km would be 125 MB)
-block:                        # 30_render_3d.py --lidar: the transect's grid at this cell, lidar heights and REM colours on land
-  cell_m: 2
+  res_m: 2                    # a WCS is asked for it at this cell (the 1 m over 6 x 5 km would be 125 MB); tiles come at their zoom
+block:                        # 30_render_3d.py --lidar and 60_web_3d.py: a block's grid (the section's cut, or the whole plate) with every cell
+                              # split into k x k, the lidar's heights and its coastline on land
+  cell_m: 1                   # no finer than this ...
+  max_cells: 4000000          # ... and no more cells than this (forge3d's budget: 5.5 M passed beside an 800 x 600 tile): 1.4 m for a cut of 4 x 1.8 km, 10 m for one of 20 km
+  fill_m: 50                  # land without lidar this near to lidar takes the nearest height (buildings and water in AHN); further off the grid's GLO-30
+  tidal_classes: [72300]      # Coastal Zones classes that are sea in a block beside the sea classes: the intertidal flats (land only where the lidar
+                              # stands 0.5 m above its zero and WorldCover has land)
+  water_level_m: 2.5          # on the other classes: water where WorldCover has water and the lidar lies no higher than this above its zero: a tidal
+                              # foreshore, river or salt pan stands at the level of the tide of the flight. The land team's shore is that water's edge:
+                              # with the Coastal Zones coastline alone the soil position nearest the shore, recorded 16 m from it at St Abbs 1, 35 m at
+                              # Villefranche 1 (salt pans) and 25 m at Roscoff 1 (flats), stood 124, 604 and 319 m from the block's water
+  spike_m: 25                 # lidar ground this far above the highest ground the grid (GLO-30) has within spike_reach_m is no ground but a bridge that the
+  spike_reach_m: 100          # model kept (the Pont de Normandie in Baie de Veys 2's block: a deck 50 m up and pylons to 180 m, a wall across the Seine).
+  spike_rim_m: 3              # It comes down to the ground round it, with all that is joined to it and stands more than spike_rim_m above that ground:
+  spike_width_m: 60           # the lidar's own opening over spike_width_m (the terrain without what is narrower than that)
+  overrides:                  # a transect's own settings of this section
+    baie_de_veys_lsi_2: {spike_width_m: 220}   # the pylons of the Pont de Normandie with their cables are 130 m across
+  min_land_m: 0.05            # land stands at least this high: the block's sea level floods what lies under it (a polder behind its dyke)
+  render:                     # merged over `render` of params.yml for a block from lidar
+    sun: {offset_from_camera_deg: 145}   # the light of the saved section renders: from behind the block, on the viewer's left (a view from the south: from
+                              # 325 degrees). Those were traced while the sun's bearing was mirrored (see Gotchas in AGENTS.md), which shades the slopes
+                              # that face the viewer and so draws the relief and keeps the classes' colours; the sun of params.yml (-55: over the
+                              # viewer's right shoulder) lights the lidar's land flat and pale. The figures of one set so have one light
 
 table:
   radius_m: 5                 # the median of the lidar within this radius of a sample

@@ -10,6 +10,7 @@ that face: the soil positions stand on its edge, the station's casts hang in the
 The land team's positions are triangles: soil, the shoreline sediment and the shallow water sampled there.
 `--paper` makes the panel for a figure of any view: short labels, no title or credits, cropped.
 `--site-report` makes a more compact panel (`render.site_report` over `render.paper`), `..._site-reports`.
+`--lidar` takes the land's heights and coastline from the transect's lidar window (config/rem.yml), at finer cells.
 """
 import json
 import math
@@ -42,8 +43,12 @@ def main() -> None:
                     help="the compact panel for the site reports: the paper panel with render.site_report merged "
                          "over render.paper (station ids as labels, the north arrow and the depth bar under the block)")
     ap.add_argument("--lidar", action="store_true",
-                    help="the land from the lidar of config/rem.yml (2 m), coloured by its relative elevation (REM) "
-                         "instead of the land cover; use with a --tag, e.g. _rem")
+                    help="the land's heights and coastline from the transect's lidar window (config/rem.yml, "
+                         "scripts/05_get_lidar.py --grid), the block's cells split to about a metre; a transect without "
+                         "a window is drawn from its grid as ever. Its own render cache (`_lidar`), the figures' names stay")
+    ap.add_argument("--rem", action="store_true",
+                    help="with the lidar: the land coloured by its relative elevation (REM), the height above the nearest "
+                         "water, instead of the land cover; the files get `_rem`")
     ap.add_argument("--multiple", action="store_true",
                     help="section view of a transect with two or more stations: the cut runs to the farthest station and "
                          "the block holds them all (the default cut goes to the nearest only); files get `_multiple`")
@@ -54,6 +59,8 @@ def main() -> None:
     args = ap.parse_args()
     if args.multiple:
         args.tag = "_multiple" + args.tag                    # its own render cache and figure names
+    if args.rem:
+        args.lidar, args.tag = True, "_rem" + args.tag
     params, tcfg = setup(args)
     R = params["render"]
     if args.site_report:                                     # a paper panel with its own settings and name
@@ -64,8 +71,19 @@ def main() -> None:
     if section and isinstance(S.get("overrides"), dict):
         C.deep_update(R, S["overrides"])
     HB = (R.get("habitats") or {}) if args.habitats else None  # the sea tinted by the seabed habitat under it
-    R = C.apply_overrides(R, args.set)
     log = lambda m: C.log("render", m)
+    lidar = None
+    if args.lidar:                                           # the land from the transect's lidar window, where it has one
+        from trecmaps import rem as rem_mod
+        rem_cfg = rem_mod.load_cfg()
+        if rem_mod.lidar_file(params, tcfg, rem_cfg):
+            lidar = {"cfg": rem_cfg}
+            C.deep_update(R, rem_cfg["block"].get("render") or {})   # what a block from lidar is rendered with (its light)
+        elif args.rem:
+            raise SystemExit(f"no lidar window for {tcfg['name']}: run scripts/05_get_lidar.py --transect {tcfg['name']} --grid")
+        else:
+            log(f"no lidar window for {tcfg['name']} (scripts/05_get_lidar.py --transect {tcfg['name']} --grid): the block is drawn from its grid")
+    R = C.apply_overrides(R, args.set)
     derived, out, stem = C.transect_dirs(params, tcfg)
     grid = terrain.load_grid(derived)
     if HB is not None:                                       # the habitat polygons burnt onto the grid (not kept in grid.npz)
@@ -75,12 +93,6 @@ def main() -> None:
             raise SystemExit(f"{hab_file.name} is missing: run scripts/06_get_seabed_habitats.py --transect {tcfg['name']}")
         grid["seabed"] = terrain.read_polygons(hab_file, grid["meta"], codes={k: v[0] for k, v in SH["classes"].items()},
                                                fill_cells=float(SH.get("fill_m", 0.0)) / float(grid["meta"]["cell_m"]))
-    lidar = None
-    if args.lidar:                                           # the lidar block: lidar heights on land, REM colours
-        from trecmaps import rem as rem_mod
-        rem_cfg = rem_mod.load_cfg()
-        grid = rem_mod.lidar_grid(params, tcfg, rem_cfg, grid, log=lambda m: C.log("render", m))
-        lidar = {"cfg": rem_cfg, "source": grid.pop("source")}
     prof = pd.read_csv(derived / "profile.csv")
     stations = pd.read_csv(derived / "stations.csv")
     land_samples = pd.read_csv(derived / "land_samples.csv")
@@ -153,9 +165,16 @@ def main() -> None:
         log(f"section through {through[0]} and {through[1]}: front {sec['length_m'] / 1000:.2f} km, {sec['depth_m'] / 1000:.2f} km deep, "
             f"{sec['land_fraction']:.0%} land, line turned {sec['turned_deg']:.1f} deg about {about[sec['pivot']]} "
             f"({sec['room_m']:.0f} m in front of the land points), seen looking towards {sec['view_bearing_deg']:.0f} deg")
+    if lidar:                                                # the block's cells split, with the lidar's heights and coastline
+        grid = rem_mod.lidar_grid(params, tcfg, lidar["cfg"], grid, log=log, with_rem=args.rem)
+        lidar.update(grid.pop("lidar"))
+        land_samples["ground"] = np.maximum(terrain.height_at(grid, land_samples.x, land_samples.y), 0.0)
     meta, z, land = grid["meta"], grid["z"], grid["land"]
-    layer = None if lidar else render.land_layer(R["albedo"].get("land_mode"), grid, params["sources"])   # the classes that colour the land
-    if lidar:                                                # the REM's colours and the value of the darkest
+    fine = int(meta.get("refined", 1))                       # what was set in cells of the transect's grid, in the block's cells
+    albedo_cfg = {**R["albedo"], "shoreline": {**(R["albedo"].get("shoreline") or {}),
+                                              "width_cells": fine * int((R["albedo"].get("shoreline") or {}).get("width_cells", 0))}}
+    layer = None if args.rem else render.land_layer(R["albedo"].get("land_mode"), grid, params["sources"])   # the classes that colour the land
+    if args.rem:                                             # the REM's colours and the value of the darkest
         PL = lidar["cfg"]["plate"]
         rem_g = grid["rem"]
         known = land & np.isfinite(rem_g) & (rem_g > 0)
@@ -213,8 +232,9 @@ def main() -> None:
             exag = max(1.0, math.floor(exag * limit / height * 10) / 10)   # one decimal; the sea factor (land/sea ratio) stays
             log(f"block {height / 1000:.1f} km tall against a {limit / cap / 1000:.1f} km plate: "
                 f"exaggeration reduced to x{exag:g} on land, x{exag * sea_f:g} at sea")
-    cache = derived / f"render_{args.quality}{view_tag}{args.tag}.npz"
-    cam_file = derived / f"camera_{args.quality}{view_tag}{args.tag}.json"
+    cache_tag = args.tag + ("_lidar" if lidar else "")       # a render from the lidar has its own cache; the figure's name is the view's
+    cache = derived / f"render_{args.quality}{view_tag}{cache_tag}.npz"
+    cam_file = derived / f"camera_{args.quality}{view_tag}{cache_tag}.json"
     stamp = json.loads(json.dumps(meta.get("axes")))         # the section's cut, as it comes back from the camera file
 
     saved = json.loads(cam_file.read_text()) if args.recompose and cache.exists() and cam_file.exists() else None
@@ -233,8 +253,8 @@ def main() -> None:
         log(f"reusing {cache.name}")
     else:
         cut_rgb = C.hex_to_rgb(B.get("cut_face_color", "#c9bfae"))
-        albedo = render.make_albedo(z, land, R["albedo"], layer)
-        if lidar:                                            # the land by its height above the nearest water
+        albedo = render.make_albedo(z, land, albedo_cfg, layer)
+        if args.rem:                                         # the land by its height above the nearest water
             rem_rgb = rem_mod.ramp(rem_mod.ramp_t(rem_g, rem_hi, PL["low_scale_m"], PL.get("gamma", 0.5)), PL["ramp"])
             rem_rgb[rem_g < 0] = C.hex_to_rgb(PL["below"])
             paint = land & np.isfinite(rem_g)
@@ -274,7 +294,7 @@ def main() -> None:
             log(f"{mended} wall pixels with the depth of a hit behind the wall mended")
     U = HB.get("underground") if HB is not None else None
     if U and pad > 0:                                          # less ground under a shallow sea: the block is cut off higher
-        corner = render.front_left_corner(meta, pad, float(camera_cfg["azimuth_deg"]))
+        corner = render.front_left_corner(meta, pad, float(camera_cfg["azimuth_deg"]), 2.0 * fine)
         ends = render.world_to_pixel(np.array([[corner[0], float(render.world_y(v, exag, sea_f)), corner[1]] for v in (0.0, -1.0)]), camera, W, H)
         px_m = float(np.hypot(ends["px"][1] - ends["px"][0], ends["py"][1] - ends["py"][0]))   # page pixels to a metre of depth, at the axis
         deepest = max(-float(z.min()), 0.0)
@@ -349,7 +369,7 @@ def main() -> None:
             page.polyline(wl["px"], wl["py"], wl_vis, color=B.get("waterline_color", "#2f6fa3"), width=3.0, occluded_alpha=0.0)
             A = B.get("axis") or {}
             ax_geo = render.depth_axis(meta, pad, base_draw, top_z, exag, sea_f,
-                                       float(A.get("step_land_m", 100)), depth_step or float(A.get("step_sea_m", 50)), azimuth_deg=az,
+                                       float(A.get("step_land_m", 100)), depth_step or float(A.get("step_sea_m", 50)), azimuth_deg=az, offset_cells=2.0 * fine,
                                        max_ticks=int(A.get("max_ticks", 8)), base_tick_m=base_tick)
             ln = project(ax_geo["line"])
             axis_col = A.get("color", page_style["text"])
@@ -378,7 +398,7 @@ def main() -> None:
 
         if HB is not None and HB.get("coastline"):           # the coastline as a chart draws it: a fine solid line along the land's edge
             CL = HB["coastline"]
-            for line in render.coastline(land, z, meta, exag, float(CL.get("smooth_cells", 1.0)), float(CL.get("lift_m", 1.0)),
+            for line in render.coastline(land, z, meta, exag, fine * float(CL.get("smooth_cells", 1.0)), float(CL.get("lift_m", 1.0)),
                                          float(CL.get("min_length_m", 300.0))):
                 shore = project(line)
                 page.polyline(shore["px"], shore["py"], render.visible(shore, depth, kind, rel_tol=float(CL.get("rel_tol", 0.004))),
@@ -510,7 +530,7 @@ def main() -> None:
             else:                                            # the triangle stands wholly on water, as near as that allows
                 reach = float(R.get("shore_water_search_m", 200))
                 spot = render.marker_on_water(wp[0], land, meta, depth, camera, page.px(16), reach, cut=cut,
-                                              rim_cells=int((R["albedo"].get("shoreline") or {}).get("width_cells", 0)) + 2)
+                                              rim_cells=fine * (int((R["albedo"].get("shoreline") or {}).get("width_cells", 0)) + 2))
                 if spot is not None:
                     wp = spot[0][None]
                     log(f"shallow water samples: marker {spot[1]:.0f} m from the recorded place, " +
@@ -569,7 +589,7 @@ def main() -> None:
     lo_sea = math.floor(float(z.min()) / 25) * 25
     hi_land = max(25.0, math.ceil(top_z / 25) * 25)
     note = f"Vertical exaggeration x{exag:g} on land" + (f", x{exag * sea_f:g} below sea level" if sea_f != 1 else "") \
-        + f". Block base {base_draw:g} m. Grid {meta['cell_m']:g} m, {meta['crs']}."
+        + f". Block base {base_draw:g} m. Grid {meta['cell_m']:.3g} m, {meta['crs']}."
     if section:
         at = {"end": "the end of the path"}.get(about[sec["pivot"]], about[sec["pivot"]])
         note = (f"The cut runs {sec['pivot_m']:.0f} m in front of {at} and {sec['room_m']:.0f} m in front of the land team's "
@@ -637,11 +657,11 @@ def main() -> None:
                                  "extent": L["extent"], "dot": dot, "colors": L["colors"]}
             caption = [f"Locator map: {params['sources']['basemap']['citation']}"]
     credits = [f"Land: {params['sources']['dem']['citation']}"]
-    if lidar:
-        lsrc = lidar["source"][1]
-        credits = [f"Land: {lsrc['citation']}, heights {lsrc['datum']}; elsewhere {params['sources']['dem']['citation']}",
-                   "Land colour: relative elevation, the height above the nearest water (Copernicus Coastal Zones 2018 water; "
-                   "inverse-distance water surface as in forge3d's REM example)"]
+    if lidar:                                                # the land is the lidar's
+        credits = [f"Land: {lidar['citation']}; heights: {lidar['datum']}; elsewhere {params['sources']['dem']['citation']}"]
+    if args.rem:
+        credits.append("Land colour: relative elevation, the height above the nearest water (Copernicus Coastal Zones 2018 water; "
+                       "inverse-distance water surface as in forge3d's REM example)")
         frac = np.linspace(0, 1, 256)
         legend["land"] = (rem_mod.ramp(0.93 - 0.90 * frac, PL["ramp"])[None], 0.0, rem_hi)
         legend["land_title"] = "Height above the nearest water (m)"
@@ -724,7 +744,7 @@ def main() -> None:
     log(f"wrote {out_png} and .pdf")
     if paper is not None:
         log(f"for the caption: vertical exaggeration x{exag:g} on land, x{exag * sea_f:g} below sea level; "
-            f"{meta['cell_m']:g} m grid; {'; '.join(credits[:-1] + caption)}")
+            f"{meta['cell_m']:.3g} m grid; {'; '.join(credits[:-1] + caption)}")
 
 
 if __name__ == "__main__":

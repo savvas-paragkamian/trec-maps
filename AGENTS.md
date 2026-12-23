@@ -16,6 +16,8 @@ analysis pipeline and the per-transect 2D maps.
 Since 2026-11-30 the repository also holds a second, separate workflow: Europe overview maps of a
 per-sample archaea table (MAG counts, 16S share), see "Europe maps" under Decisions. Since 2026-12-23 there is
 also an interactive 3D block of every transect on a web page (Bilbao 1 with lidar), see "Interactive 3D block" there.
+Since the same day 70 transects have a lidar terrain window and their site reports are drawn from it, see "Lidar terrain
+in the blocks" there.
 
 ## Hard rules
 
@@ -41,10 +43,14 @@ also an interactive 3D block of every transect on a web page (Bilbao 1 with lida
   One data file is shared since 2026-12-05: the locator map of the paper panels is drawn from the Natural
   Earth file that `04_get_basemap.py` fetches (`paths.basemap` in `params.yml`), read by the transects' own
   `terrain.read_countries`; no import either way, and a panel without the file is drawn without the map.
-- The lidar REM stays apart too (`config/rem.yml`, `trecmaps/rem.py`, `scripts/05_get_lidar.py`, `scripts/50_rem.py`,
-  `make lidar | rem`): it reads the transect's exports, its Coastal Zones file and (for the GLO-30 column) its grid,
-  and changes none of them. Its downloads go outside the repository, to `paths.lidar_dir` of `rem.yml`
-  (`../../datasets/spatial_data/trec_lidar_dtm/<source>/`, the user's choice of 2026-12-06).
+- The lidar terrain and its REM stay apart too (`config/rem.yml`, `trecmaps/rem.py`, `scripts/05_get_lidar.py`,
+  `scripts/50_rem.py`, `make lidar | lidar-grid | lidar-all | rem | site-reports-lidar`): they read the transect's exports,
+  its Coastal Zones file and its grid, and change none of them. A block takes the lidar only when asked
+  (`30_render_3d.py --lidar`, with a render cache of its own; `60_web_3d.py` where a window exists). The downloads lie
+  outside the repository, in `/mnt/data/datasets/spatial_data/lidar/<source>/` (the user's choice of 2026-12-23:
+  "download ... in ../datasets/spatial-data/lidar and symlink them"; `trec_lidar_dtm` there from 2026-12-06 until
+  then), and `data/raw/lidar` is a link to that folder (`paths.lidar_dir` of `rem.yml`; ignored by git like all of
+  `data/`). Do not download more than 500 GB of lidar data without asking (the user, 2026-12-23).
 - The interactive 3D block stays apart as well (`config/web.yml`, `trecmaps/web.py`, `scripts/60_web_3d.py`, `web/`,
   `make web | web-serve`): it reads a transect's grid and tables, the lidar of `rem.yml`, the seabed extract and
   `render`, `rem`, `terrain`, `profile`, and changes none of them. Its site (`output/web`) holds no coordinates (a
@@ -59,7 +65,7 @@ also an interactive 3D block of every transect on a web page (Bilbao 1 with lida
 config/params.yml, transects.yml     every tunable; transects by site ID
 trecmaps/config.py                   YAML loading, --set overrides, hex colours, the ID-first output names, JSON read/write (.gz)
 trecmaps/sites.py                    exports (pickle-cached) -> sites, land positions (shore_distance), stations (cable_out), auto transects, path points
-trecmaps/fetch.py                    the download helper (HEAD size, .part, 404 = ocean tile), the COG window reader, the JSON GET for the map service
+trecmaps/fetch.py                    the download helper (HEAD size, .part, 404 = ocean tile), the COG window reader, the JSON GET for the map service, the coverage GET, the window of a terrain tile set (through GDAL) and the sources under a place (a vector tile reader)
 trecmaps/schematic.py                the sampling-concept figure (symlog distance axis, two vertical scales, tubes, cones, boats)
 trecmaps/terrain.py                  grid box (UTM auto, cell cap), tile names, DEM/WorldCover windows, WCS request, Coastal Zones polygons (cut, burnt onto the grid), land/sea merge, build_grid, the section view's cut grid, the height at a place, the countries of a panel's locator map
 trecmaps/profile.py                  polyline, sea routing of marine legs, sampling, sample/station placement, checks, the 2D figure
@@ -73,9 +79,9 @@ scripts/04_get_basemap.py, 40_europe_maps.py   the basemap download; the maps (-
 data/raw, data/derived/<t>, output/<id>   <t> = the transect name (thrace_lsi_1), <id> = the name of its figures (042-01_thrace)
 data/raw/naturalearth, data/derived/europe, output/europe   the Europe maps
 data/raw/seabed_habitats/euseamap_2025_<t>.geojson.gz   the seabed habitat extracts (not in grid.npz: burnt onto the grid when a block is composed)
-config/rem.yml, trecmaps/rem.py      the lidar REM: sources, box, water, plate; REM box, source, water levels, IDW surface, table, colours
-scripts/05_get_lidar.py, 50_rem.py   the lidar window (--dry-run, --survey); the REM, its table and the top-down plate (--prepare-only, --recompose)
-../../datasets/spatial_data/trec_lidar_dtm/<source>/   the lidar windows; data/derived/<t>/rem.*, output/<id>/<id>_rem_*, output/rem/rem_samples.csv
+config/rem.yml, trecmaps/rem.py      the lidar terrain and its REM: sources, box, water, plate, block; the source of a transect, REM box, water levels, IDW surface, table, colours, and `lidar_grid`: a block's grid at finer cells with the lidar's heights and coast
+scripts/05_get_lidar.py, 50_rem.py   the lidar window (--grid, --dry-run, --survey; a coverage service in pieces, a tile set with a note of its sources); the REM, its table and the top-down plate (--prepare-only, --recompose)
+data/raw/lidar -> ../../../../datasets/spatial_data/lidar/<source>/   the lidar windows (<source>_<t>_grid.tif, the tile sets' .json beside them; <source>_<t>.tif for the REM); data/derived/<t>/rem.*, render_*_lidar.npz, output/<id>/<id>_rem_*, output/rem/rem_samples.csv
 config/web.yml, trecmaps/web.py      the interactive 3D block: mesh size, scales, light, colours; the section cut, the classes per cell, the baked light, the binary block, the samples as places of the block, a local server
 scripts/60_web_3d.py                 the block's files and the pages for a transect (--lidar-dir, --set, --serve)
 web/block.html, block.css, block.mjs, notes.html   the pages: the block (three.js from a CDN, version pinned in block.html) and the notes with the figure
@@ -910,6 +916,141 @@ output/web/                          the pages, sites/<id>.json, sites/index.jso
   are the agent's, for the user to choose. Table: one row per land sample at its event coordinates, no
   coordinates in it.
 
+- **Lidar terrain in the blocks** (2026-12-23, see the log; the user: "download for the sites that they exist in
+  ../datasets/spatial-data/lidar and symlink them and then update the all site reports figures that have lidar data
+  available"). 70 of the 115 transects have a window of an open terrain model from lidar, and their site reports
+  (115 + 22 names as before) are drawn from it; the other 45 are as they were.
+  - Where there is lidar (`sources` in `rem.yml`, the first that holds a transect by `countries` and `extent`):
+    - `es_euskadi`, as before: Bilbao 1-3 (2 m windows of the 1 m model).
+    - `nl_ahn`: Texel 1-2. AHN4's DTM (0.5 m, ground only: no data on water and under buildings) through PDOK's
+      WCS (`service.pdok.nl/rws/ahn/wcs/v1_0`, `dtm_05m`, as WCS 1.0.0 with `resx`). Verified 2026-12-23: CC0 by the
+      service's capabilities ("Geen beperkingen", the CC0 deed), heights NAP by the dataset's record in the Nationaal
+      Georegister (41daef8b-155e-4608-b49c-c87ea45d931c: "RD-new", "NAP"); a test window of 2 km at 2 m, 43% valid,
+      -1.3 to 8 m. Mapterhorn has the Netherlands at 5 m only.
+    - `mapterhorn`: the other 65. Mapterhorn (mapterhorn.com, the tool the user's research report names first) merges
+      the open terrain models of the mapping agencies into one set of terrain tiles (Terrarium, lossless WebP of
+      512 px, Web Mercator), with a catalogue of its sources (`attribution.json`: name, producer, licence, website,
+      resolution; a copy of each licence in its repository) and a vector layer of where each lies. Read on
+      2026-12-23: its pipeline's README (sources reprojected and merged, the finest first, seams blended; heights
+      rounded by zoom, 1/32 m at zoom 16; no step that converts heights: each source keeps its country's height
+      system) and its FAQ (no licence of its own; the tile endpoint may be used and has no rate limit; for bulk
+      downloads it recommends its PMTiles archives: the 28 652 tiles read here came from the endpoint, six
+      connections a transect, once). Tested: the
+      box of Bilbao 1 from its tiles (Spain's MDT50) against the Basque window: median +0.25 m, 61% of the land
+      cells within 0.5 m (the Basque one being a 2 m resample of another survey). Why not the agencies' own
+      services: Denmark's, Sweden's and Portugal's ask for an account at the data step (by the survey of national
+      services on terrain-viewer.iconem.com, read that day; not tried here), Scotland's are 9 600 tiles on S3,
+      and one source of the kind serves every country. That choice is the agent's.
+    - The sources under the 65 windows, as the catalogue names them: MNT LiDAR HD (IGN, 0.5 m: Roscoff 1-3, Baie de
+      Veys 1-2, Lorient 1 and 3, La Tremblade 1-2, Banyuls 1-2, Villefranche 1-2) and RGE ALTI 1 m (Lorient 2; parts
+      of La Tremblade 1 and Villefranche 1); MDT50 (0.5 m) and MDT02 (2 m) of Spain (Ferrol, Cadiz, Malaga, Mallorca,
+      Barcelona; Ferrol, Mallorca and Barcelona the 2 m one alone); Portugal's 0.5 m models (Porto 1-2, Faro 1-3; Faro 1 with the
+      Spanish ones across the border); Flanders' DHMV II (Oostende 1-2); DGM 1 of Schleswig-Holstein (Sylt 1-2 and
+      Rostock 1, which lies there) and of Mecklenburg-Vorpommern (Rostock 2); Denmark's DHM (0.4 m: Aarhus 1-3,
+      Helsingor 1-3); Sweden's Markhöjdmodell (Asko 1-3, Kristineberg 1-3); Norway's DTM (Bergen 1-2); Finland's
+      2 m model (Turku 1-2, the only windows at zoom 15); Estonia's 1 m (Tallinn 1-2); England's composite DTM
+      (Southampton 1-2); Scotland's (St Abbs 1-2, St Andrews 1-2); Poland's NMT 1 m (Sopot 1).
+    - No window (45): Greece 12, Italy 18, Croatia 4, Ireland 4, Montenegro 2, Latvia 2, Lithuania 2: Mapterhorn has
+      GLO-30 there, TINITALY (10 m) for Italy, a 20 m grid for Latvia; and Sopot 2, whose land positions lie on
+      Poland's 5 m grid. A place counts as having lidar terrain when a source of `max_res_m` (2.5) or finer lies
+      under half of the land positions and the tiles reach `min_zoom` (15). Leads that were not followed (from the
+      Iconem page, not verified): Poland's own WCS at 1 m (Sopot 2, whose cut is 22 km long: 10 m cells either
+      way), Tuscany's WMS with real heights (Pisa 1-4), a 1 m model of Lithuania on an ArcGIS server (licence not
+      seen); Italy's ministry gives its 1 m coastal lidar through a download cart, Ireland's services are hillshades.
+  - The window (`05_get_lidar.py --grid`, `make lidar-all`): for a tile set, the land of the transect's grid and
+    `buffer_m` (250) round it, as whole tiles of zoom 16 (0.6 to 0.95 m a pixel; the highest zoom the place has, no
+    lower than 15), saved as one GeoTIFF of heights (float32, Web Mercator, deflate), and beside it `<file>.json`:
+    the sources under the land positions and under a lattice over the window, the finest at each place, with
+    producer and licence, the zoom, the date. That note is what a figure cites (`rem.lidar_info`); nothing about
+    Mapterhorn's sources is written in `rem.yml`. A coverage service is asked for the grid box at `grid.res_m`
+    (2 m), in pieces of `max_px` a side where it has a largest answer, clipped to the source's `extent`.
+    70 windows, 2.0 GB (Mapterhorn 1.9 GB in 28 652 tiles, Euskadi 134 MB with the REM window, AHN 17 MB), half
+    an hour at three transects at a time.
+  - Reading the tiles (`fetch.read_tile_window`, `tile_zoom`): GDAL opens an XYZ tile service as a raster (its
+    WMS driver, a `TMS` description in XML), so a window is read like a COG's and a tile the service does not have
+    (404) comes back as zeros, which is no height in Terrarium (-32768): NaN. In strips of eight tiles, three
+    tries a strip. The sources under a place: `fetch.tile_sources`, with a reader of the vector tile format written
+    for it (`_mvt`, 60 lines: the environment has none).
+  - The block (`rem.lidar_grid`, called by `30_render_3d.py --lidar` and by `60_web_3d.py`): the block is cut from
+    the transect's grid as ever (the same `section_grid`, `--multiple` and all), so a lidar figure has the cut,
+    the camera and the frame of its GLO-30 figure; then every cell is split into k x k, k the largest that keeps
+    the cells at `block.cell_m` (1 m) or more and the block under `block.max_cells` (4 M; forge3d's budget let
+    5.5 M pass beside an 800 x 600 tile, see Gotchas). 1 m in 31 of the 70 section blocks, 1.1 to 1.7 m in 13, 2 to 2.5 m in 15,
+    3.3 m in 8, 5 m in 3 (Aarhus 1, Baie de Veys 1, Banyuls 2); a cut of 20 km keeps its 10 m cells (none of the 70).
+    `terrain.grid_transform` and `xy_to_rowcol` now also serve a grid with `axes`, so the lidar is averaged
+    straight onto the turned cells of a cut (bilinear where the cells are the finer) and Coastal Zones is burnt
+    onto them again (crisp outlines); WorldCover, the seabed habitats and the old sea floor are the grid's, upsampled.
+    The first version (2026-12-06) built the whole grid at 2 m before the cut: 55 M cells for a long grid.
+  - The coast of such a block. Not the lidar's: St Abbs 1's model has the sea 1.4 to 2.1 m above its zero for
+    200 to 500 m off the cliffs (the water of the day of the flight), then Mapterhorn's fill from GLO-30 (0 m).
+    With the first rule (a sea-class cell over 0.5 m is land, the REM's) that water was a shelf of land. Water is now:
+    - the sea classes of Coastal Zones and `block.tidal_classes` (the intertidal flats), less cells the lidar has
+      more than `water.sea_land_tol_m` (0.5) above its zero where WorldCover has land too (rocks, skerries,
+      breakwaters, the high flats);
+    - on the other classes, cells WorldCover has as water and the lidar no higher than `block.water_level_m` (2.5)
+      above its zero: a foreshore, a harbour, a tidal river, salt pans. This is the grid's own rule (WorldCover's
+      water under 0.5 m of GLO-30) with the lidar's heights and a tide's room;
+    - without lidar (AHN on water; outside a window) the grid's own land and sea, their edges smoothed.
+    Land stands at `block.min_land_m` (0.05) at least: a polder under the lidar's zero stays dry (the block's sea
+    level would flood it). The sea floor is the grid's, no higher than -0.5 m.
+    - Why these and not the polygons' coastline alone: the land team's shore. The soil position nearest the shore
+      has a recorded shore distance; its distance to the block's water was compared with it over 69 blocks
+      (the rules tried in turn): with the flats as land (above the lidar's zero) Roscoff 1 stood 319 m from the
+      water (recorded 25 m), Sylt 1 87 (23), Baie de Veys 2 382 (50); with the polygons' coast alone St Abbs 1
+      stood 124 m (16: a foreshore that Coastal Zones has as bare rock) and Villefranche 1 604 m (35: salt pans).
+      With the rules above the median difference is 12 m (the GLO-30 blocks: 16 m), the mean 20 m (41 m), nearer
+      in 49 blocks and farther in 16. The shallow water's marker stands 65 m from its recorded place in the mean
+      (74 m before), nearer in 60 of 67.
+  - A bridge in a terrain model (`block.spike_*`): Baie de Veys 2's site is by the Pont de Normandie (the site's
+    name is the stop's, not the place's), and IGN's model keeps it: a deck 50 m up and two pylons with their
+    cables, 130 m across and up to 180 m, which a height field draws as a wall across the Seine. Lidar ground more
+    than `spike_m` (25) above the highest ground the grid has within `spike_reach_m` (100) is taken for such a
+    thing and comes down to the ground round it, with everything joined to it that stands more than `spike_rim_m`
+    (3) above that ground (the lidar less its own opening over `spike_width_m`, 60 m; 220 m for Baie de Veys 2
+    by `block.overrides`, a transect's own settings). The bridge is then a low strip where WorldCover has it.
+    Also met at Helsingor 3 (3 868 cells) and Barcelona 3 (9 011); what they are was not looked into. A bridge
+    lower than 25 m over its ground stays a dam (as it is in GLO-30).
+  - The light (`block.render` in `rem.yml`, merged over `render` before `--set`): `sun.offset_from_camera_deg`
+    145, the light of the 115 saved section renders, which were traced while the sun's bearing was mirrored (see
+    Gotchas): from behind the block on the viewer's left. With the sun of `params.yml` (-55) the lidar's land is
+    lit flat, its classes pale; with this one the slopes that face the viewer are shaded, the relief is drawn and
+    a lidar figure sits beside a GLO-30 figure of the set as one of its kind. The choice is the agent's.
+  - What is set in cells of the transect's grid follows the split (`meta["refined"]` = k): the shoreline ring,
+    the axis's place off the corner, the open-water test of the shallow water's marker, the coastline's smoothing.
+    The rim stays two cells (a thinner foot of the block).
+  - Names: `--lidar` keeps the figure's name (`<id>_block_final_section_habitats_site-reports`: the user asked for
+    the figures to be updated) and has its own render cache (`render_<quality>_section[_multiple]_lidar.npz`), so
+    the same command without the flag draws the GLO-30 figure again from the render of 2026-12-06. A transect
+    without a window is drawn from its grid as ever ("no lidar window ...": the block is drawn from its grid).
+    `--rem` (it implies `--lidar`; `_rem` in cache and name) colours the land by its relative elevation: what
+    `--lidar` alone did until 2026-12-23 (the caches of then, `render_final_section_rem.npz`, are no longer found).
+    Logs: `output/logs/section_final_site-reports[_habitats]_lidar_<t>.log`.
+  - Credits: a page's first credit line and a panel's "for the caption" line give the window's citation and its
+    heights' system, then GLO-30 "elsewhere" (WorldCover, which has a hand in the coast, is not credited on a
+    block, as before).
+  - Typefaces (found on the way): the figures of 2026-12-21 were made on the Mac (Helvetica Neue); this machine has
+    no Helvetica and fell to DejaVu Sans, which is a fifth wider (Anavyssos' site report came out 7 573 px wide
+    for 6 881). `compose.SANS` now names Liberation Sans, then Nimbus Sans and TeX Gyre Heros before it (`SERIF`:
+    Liberation Serif, TeX Gyre Pagella), so a figure made here reads like one made there; it is not pixel for
+    pixel the Mac's. Liberation first because it is TrueType: with Nimbus Sans (OpenType) matplotlib's PDF had
+    the font under a TrueType label, which poppler reads but warns about ("Mismatch between font type and
+    embedded font file"); the 162 figures were composed three times for it (DejaVu, Nimbus, Liberation).
+  - Changed with it: `es_ign` (Spain's MDT05, a fallback that was never used) is gone from `rem.yml`: Mapterhorn
+    has the 2 m and 0.5 m models. `50_rem.py` reads the grid window where a transect has no REM window (a tile
+    set has one window); tried on St Abbs 1 (`--prepare-only`), its outputs removed again. `60_web_3d.py` cuts
+    first and splits then, like the figures; `output/web` was not built again (Bilbao 1's block there is the one
+    of before: 1997 x 899 cells of 2 m; built now it is 2793 x 1260 of 1.43 m, tried into a temporary folder).
+  - Seen on the sheets (all 70, and the 11 `_multiple`), left: a block has more classes in its legend than its
+    GLO-30 figure where thin polygons now hold cells (Bergen 1: eight for two); La Tremblade 1's salt marsh is a
+    dark, busy relief of ponds and dykes; Sylt 2's TE_017 still stands on land (issue #1), now among dunes of 35 m;
+    Tallinn 1's `_multiple` has a railway yard as a black patch (the class's colour). The exaggeration differs from
+    the GLO-30 figure's at Asko 3 (x2.3 for 2.2), Lorient 3 (2.5 / 2.3), Ferrol 2 (1.2 / 1.3), Barcelona 2 (2.9 / 2.8).
+  - Not done: the pages, paper panels and front / side views with lidar (`--lidar` works for them:
+    `make papers Q=final J=2 F=--lidar`); the web site with the new windows (`make web-all`); REM plates of more
+    transects; the REM's own water mask, which still takes a sea-class cell over 0.5 m for land and so the
+    water of a flight for a shelf (wrong on a tidal coast with a tile-set window; the block's rule is not in it);
+    the datum (the lidar's zero is its country's height system, EMODnet's the lowest tide).
+
 - **Interactive 3D block** (2026-12-23, first on Bilbao 1, then for all 115, see All transects at the end of this
   entry; the user, shown the MapLibre page of the day before:
   "make the web like this https://buschbrian.github.io/projects/scent-strata/
@@ -1230,12 +1371,22 @@ output/web/                          the pages, sites/<id>.json, sites/index.jso
   scripts/30_render_3d.py --transect $0 --quality final --view front --recompose > output/logs/..._$0.log
   2>&1 && echo "done $0"'` over the names of `scripts/_common.py`, with `PY` the environment's python by
   its path (5 min a view). `make ... PY=<that path>` runs the panel targets without `conda run`.
-- This Linux machine has two copies of the repository (found 2026-12-22): the Dropbox folder, with the current
-  data (the event export, every grid and render), and the clone `/mnt/data/projects/trec-maps`, where the
-  lidar work of 2026-12-06 was run and whose `data/` has no event export. `paths.lidar_dir` of `rem.yml`
-  (`../../datasets/spatial_data/trec_lidar_dtm`) exists only relative to the clone (`/mnt/data/datasets/...`); from
-  the Dropbox folder `30_render_3d.py --lidar` and `50_rem.py` find no lidar, and `60_web_3d.py` takes
-  `--lidar-dir /mnt/data/datasets/spatial_data/trec_lidar_dtm`.
+- This Linux machine has two copies of the repository: the clone `/mnt/data/projects/trec-maps`, the working copy
+  since 2026-12-23 (the user: "to continue working from projects/"), and the Dropbox folder
+  `/mnt/data/cloud/Dropbox/10_projects/TREC-embl/trec-maps`, which the Mac shares. `paths.lidar_dir` of `rem.yml`
+  is `data/raw/lidar`, in the clone a link to `/mnt/data/datasets/spatial_data/lidar` (since 2026-12-23; before:
+  `../../datasets/spatial_data/trec_lidar_dtm`, a folder that is gone), so `30_render_3d.py --lidar`, `50_rem.py`
+  and `60_web_3d.py` find the lidar there; the Dropbox folder has no such link (`60_web_3d.py --lidar-dir <folder>`,
+  or the same `ln -s`). Until 2026-12-23 the clone's `data/` had no event
+  export and its figures were those of 2026-12-05/06.
+- Bringing one copy into the other (2026-12-23): git first (`git fetch`, `git merge --ff-only origin/main` in
+  the receiving copy), then what git ignores, without `--delete`:
+  `rsync -a --checksum --itemize-changes --exclude=.git/ --exclude=.DS_Store --exclude='*.part'
+  --exclude='__pycache__/' --exclude='.dropbox*' --exclude='*conflicted copy*' <from>/ <to>/`. A dry run (`-n`)
+  first; one more with `--update` shows, by what it leaves out, the files that are newer in the receiving copy
+  (815 that day, all identical by `cmp`: copies of 2026-12-05 with the copy's date). `--checksum` because sizes
+  and dates do not tell: 425 files had the same size and other content (tables, JSON), 1 473 the same content
+  and another date. The pickle cache of the exports stays valid (`-a` keeps the xlsx dates).
 - A web page that reads files with `fetch` shows nothing when opened as a file; `make web-serve` (`web.serve`,
   Python's own handler on 127.0.0.1). The MapLibre page of 2026-12-22 also needed HTTP range requests for
   PMTiles, which `python -m http.server` does not answer (it sends the whole file), and MapLibre GL JS 6 ships ES
@@ -1260,6 +1411,44 @@ output/web/                          the pages, sites/<id>.json, sites/index.jso
   pattern): a test server was stopped that way together with the rest of the command. Kill by the process id.
 - `pip download` and `pip install` hung on this machine until run with
   `PYTHON_KEYRING_BACKEND=keyring.backends.null.Keyring PIP_NO_INPUT=1` (probably a keyring prompt; not looked into).
+- This machine's IPv6 route is dead, and urllib tries a host's addresses one after the other, each for the whole
+  timeout: a host that also answers on IPv6 (every Cloudflare one: mapterhorn.com) hung a `urlopen(timeout=20)` for
+  over a minute while curl answered in 0.2 s (`curl -6` times out). `fetch.py` now sorts `socket.getaddrinfo`'s
+  answers IPv4 first. GDAL's own HTTP (the COG windows, the tiles) never had the problem.
+- A lidar terrain model's sea is not the sea: it has the water's surface of the day of the flight where the laser
+  met it (St Abbs 1: 1.4 to 2.1 m above the zero, 200 to 500 m out; flats and foreshores at whatever the tide left),
+  nothing further out (a service: nodata; Mapterhorn: GLO-30's 0 m, blended in over some 100 m), and AHN has no
+  data on any water. A threshold on its heights makes land of the first. See The coast of such a block.
+- A terrain model can keep a bridge (IGN's MNT LiDAR HD: the Pont de Normandie, deck and pylons). In a height
+  field that is a wall. Coastal Zones has the same bridge as a strip of "road networks" across the water.
+- A transect's name is its stop's, not its place's: Baie de Veys 2 lies on the Seine's mouth by the Pont de
+  Normandie, Rostock 1 in Schleswig-Holstein.
+- Coverage services have a largest answer and say so differently: the Basque WCS answers 400 (an HTML page, no
+  reason) to a window of 10 M cells (7 M pass) and to one that reaches beyond its coverage; PDOK's AHN WCS answers
+  "raster size out of range" to 2606 x 7204 cells (2792 x 2720 pass). `05_get_lidar.py` asks in pieces of `max_px`
+  a side and clips the box to `extent`. A GeoTIFF profile copied from such a piece carries its strip layout
+  ("BLOCKXSIZE must be a multiple of 16" when a tiled file is written with it): write the profile out.
+- A recipe with a multi-line value: `make site-reports TS="$(... | awk '{print $1}')"` passes newlines, and make
+  runs the second name as a command ("roscoff_lsi_2: No such file or directory"). `printf "%s "` in the awk. A log's
+  name from `F`: `$(subst --,_,$(F))` left the space of `F="--habitats --lidar"` in it; `FTAG` takes it out.
+- A render cache does not know what terrain it was traced from: after a change of the lidar window or of
+  `block` in `rem.yml`, `--recompose` reuses `render_*_lidar.npz` all the same (its check is the cut and the cell
+  count). Remove the cache to trace again (done for Baie de Veys 2, Helsingor 3 and Barcelona 3 on 2026-12-23).
+- GDAL's "average" resampling onto cells finer than the source's is nearest neighbour: steps of 2 m in a 1.4 m
+  grid. `rem.read_dtm` averages only where the grid's cells are the coarser, else it interpolates.
+- The EEA map service of Coastal Zones answered "403 Forbidden" (an Azure gateway's page) to every request from
+  this machine on 2026-12-23, with the repository's user agent and with a browser's (on 2026-12-05 it was 503).
+  A transect whose grid box grows cannot be built while that lasts; one whose new box stays inside the saved
+  windows can (the checks are of containment): choose `grid.margin_m` for that.
+- On this Linux machine EUSeaMap's GeoPackage is not where `paths.euseamap` says (`~/Downloads/EUSeaMap_2025/`, the
+  Mac's place) but in `/mnt/data/datasets/spatial_data/emodnet_seabed_habitats/EUSeaMap_2025/EUSeaMap_2025/`:
+  `06_get_seabed_habitats.py` needs the path set (or a link) to cut a new extract here. The 115 extracts on disk
+  came with the rsync.
+- Fonts differ by machine: matplotlib takes the first of `compose.SANS` it finds, and the Mac's Helvetica Neue is not
+  on this Linux machine, where the list ended in DejaVu Sans (a fifth wider: another legend layout, a wider
+  crop). A figure recomposed here is therefore never byte for byte the Mac's (Anavyssos' site report, recomposed
+  by a test, was put back from the Dropbox copy). The list now has Liberation Sans (TrueType) and the free
+  Helveticas before DejaVu; `pdffonts <figure>.pdf` says which face a figure has.
 
 ## Verify
 
@@ -1280,28 +1469,66 @@ make site-reports Q=final J=4 F=--habitats   # 115 "done", "failed:" empty, 10 m
 pdftotext output/018-01_st_abbs/018-01_st_abbs_block_final_section_habitats_site-reports.pdf - | head -6   # Soil, Sediment, Shoreline, water, TE_067: the labels over the block
 make all Q=preview                           # every transect, about 40 min; failures land in output/failed.txt
 make europe Q=final                          # "116 bars in 43 areas", "names on 16 areas", "474 spikes ... in 43 areas", no "no free spot" WARNING; 90 s (Q=print: 6 min, Q=web: 30 s)
-make web T=bilbao_lsi_1 F="--lidar-dir /mnt/data/datasets/spatial_data/trec_lidar_dtm"   # "block through shoreline and TE_086: front 3.99 km, 1.80 km deep, 1997 x 899 cells of 2 m, seen looking towards 188 deg; heights -15.8 to 276.6 m, base -60 m, x2, steps of 10 m", "mesh 998 x 449 (every 2. cell), 1.2 MiB; 23 classes", "6 samples in the block"; 10 s
-make web-all J=6 F="--lidar-dir /mnt/data/datasets/spatial_data/trec_lidar_dtm"   # 115 "done", no "FAILED", "sites/index.json: 115 sites; the pages copied again"; 1 min; no Traceback or WARNING in output/logs/web_<t>.log
+python scripts/05_get_lidar.py --survey | awk '$4 != "-"' | wc -l   # 70: the transects with a lidar window over their grid (65 mapterhorn, 3 es_euskadi, 2 nl_ahn)
+make lidar-grid T=st_abbs_lsi_1              # "have mapterhorn_st_abbs_lsi_1_grid.tif (16.2 MiB), skipped"; T=anavyssos: "under the land positions: glo30 (COPERNICUS GLO-30, 30 m) x 5; no tiles of zoom 15", "no lidar terrain here ...: no window"
+make site-report T=st_abbs_lsi_1 V=section Q=final F="--habitats --lidar"   # "lidar block: mapterhorn, every cell split into 5 x 5: 2565 x 1155 cells of 2 m; lidar on 100.0% of the land ...; land 21.2% of the block (the grid's: 21.6%); 0 cells of the sea classes raised to land, 59767 of the other classes water; land 0.5 to 125.4 m (the grid's: to 123.6 m)", "reusing render_final_section_lidar.npz", "for the caption: vertical exaggeration x2.8 on land ...; 2 m grid; Land: LiDAR for Scotland Phase 1 - DTM, Scottish Government (Open Government Licence), 1 m; terrain tiles of Mapterhorn"; the same file twice over is byte for byte the same. T=anavyssos: "no lidar window for anavyssos ...: the block is drawn from its grid", "reusing render_final_section.npz"
+make site-reports-lidar Q=final J=5 F=--habitats   # 70 "done", "failed:" empty; from the saved lidar renders 10 min (a first time, tracing: J=2, 32 min); no WARNING in output/logs/section_final_site-reports_habitats_lidar_<t>.log
+make web T=bilbao_lsi_1 F="--set paths.web_dir=/tmp/web"   # (into a folder of its own: output/web is the site of before) "lidar block: es_euskadi, every cell split into 7 x 7: 2793 x 1260 cells of 1.43 m", "block through shoreline and TE_086: front 3.99 km, 1.80 km deep, 2793 x 1260 cells of 1.43 m, seen looking towards 188 deg; heights -15.7 to 276.6 m, base -60 m, x2, steps of 10 m", "mesh 931 x 420 (every 3. cell), 1.9 MiB; 22 classes", "6 samples in the block"; 15 s
+make web-all J=6                             # (not run since the lidar windows of 2026-12-23: it would now build 70 blocks from lidar) 115 "done", no "FAILED", "sites/index.json: 115 sites; the pages copied again"; was 1 min; no Traceback or WARNING in output/logs/web_<t>.log
 make web-serve                               # "http://localhost:8000/block.html?id=..." for every site; block.html: "115 of 115 land-sea transects"; ?id=024-01_bilbao: the block with four labels, "448,102 samples · About 717 ha · Full block before cutting", 23 rows in the chart
 ```
 
 ## Status and next steps (2026-12-23)
 
+- Lidar terrain (2026-12-23, see Lidar terrain in the blocks under Decisions and the log): 70 transects have a
+  lidar window (`data/raw/lidar` -> `/mnt/data/datasets/spatial_data/lidar`, 2.0 GB), and their site reports
+  are drawn from it under the names they had: `<id>_block_final_section_site-reports` and
+  `..._section_habitats_site-reports` (70 each) and the `_multiple` pair of 11 of them, PNG + PDF, 162 figures.
+  The 45 transects without lidar keep their figures of 2026-12-21. The user has not seen them. Open, said to the user:
+  - The figures were replaced in place. The GLO-30 ones can be drawn again from their saved renders
+    (`make site-reports Q=final J=4 F=--habitats TS="..."`, without `--lidar`); the habitat ones of before are
+    also in the user's `2026-12-22-trec-3d-maps/`.
+  - The set now has two terrains (lidar for 70, GLO-30 for 45), one light, and on this machine a Helvetica
+    likeness where the Mac has Helvetica Neue: the 70 were composed here (Liberation Sans), the 45 on the Mac.
+    Composing all 115 on one machine would make the type one.
+  - "Lidar data" was read as the terrain models made from lidar (rasters), 2.0 GB; no point clouds (hundreds of
+    megabytes a site, and nothing here reads them). The limit of 500 GB was never near.
+  - The coast of a lidar block follows rules the agent set and tested against the recorded shore distances
+    (see Decisions); the intertidal flats are sea. A bridge is flattened only when it stands 25 m over its ground.
+  - Only the site reports were asked for and made: the section pages, the paper panels and the front and side
+    views of those 70 are still from GLO-30 (`--lidar` works for each), and so is the web site, whose notes pages
+    show the site-report figures of before (`make web-all` would build 70 blocks from lidar and copy the new figures).
+  - Without lidar: Greece, Italy, Croatia, Montenegro, Ireland, Latvia, Lithuania, Sopot 2 (the leads are under
+    Decisions).
+  - Sylt 2's TE_017 on land: issue #1 has, since 2026-12-23, the answer to "is it a code problem" (no: the site
+    coordinates of the export; the code can work around it) and a fix for Sylt 2 alone that needs no download
+    (see the log). Not implemented: the user asked for the issue and the answer.
+  - Not committed: `config/rem.yml`, `trecmaps/rem.py`, `fetch.py`, `terrain.py`, `compose.py`,
+    `scripts/05_get_lidar.py`, `30_render_3d.py`, `50_rem.py`, `60_web_3d.py`, `Makefile`, `README.md`,
+    `data/README.md`, this file.
+- The working copy is `/mnt/data/projects/trec-maps` (2026-12-23, see the log and Gotchas): at f58f8c9 like
+  origin and the Dropbox folder, with all of the Dropbox folder's `data/`, `output/` and loose folders (a second
+  checksum run of rsync found nothing left to copy). Checked there: `make check` (forge3d 1.52.0 gpu True),
+  115 transects listed in 1 s, `make web T=bilbao_lsi_1` without `--lidar-dir` gives the block of the Dropbox
+  folder byte for byte. Nothing was deleted, so the clone also holds what the Dropbox folder does not
+  (261 files, 343 MB): the REM's caches of Bilbao 1 (`data/derived/bilbao_lsi_1/rem.npz`, `rem.tif`,
+  `rem_render_*.npz`, `render_final_section_rem.npz`) and St Abbs 1's `_sunfix` render, the user's
+  `2026-12-06-trec-3d/`, twelve files of `output/top3/`, and the six Athens figure folders under their names of
+  before 2026-12-09 (`output/041-01_psatha` ... `041-05_schinias`, 148 MB: the same figures as
+  `041-0x_athens`, older; to delete when the user agrees). Not done: anything from the clone back to Dropbox
+  (new outputs made in the clone reach the Mac only by the same rsync the other way). Not committed: this
+  file's entry of that sync (the clone only; the Dropbox folder is as committed).
 - Interactive 3D blocks (2026-12-23, after "Scent Strata"; see Decisions and the log): `output/web` holds the block
   and the notes page of all 115 transects (Bilbao 1 with its lidar), the list, and a screenshot
   (`024-01_bilbao_screenshot.png`); `output/web_sheets/` the six contact sheets; `make web-serve` shows the site.
   The user saw the Bilbao 1 block and asked for all; has not seen the batch. Open:
-  - **`web/` is still not in git** (2026-12-23, after the user's third commit of that day, 4e3ed50 "3d maps
-    interactive on the web ready"): the script, the module, the config, Makefile, README and this file are
-    committed, the four pages (`web/block.html`, `block.css`, `block.mjs`, `notes.html`) are untracked files,
-    which `git commit -a` does not take. A clone cannot build the site until `git add web` is committed.
-    Said to the user twice.
+  - (Settled 2026-12-23: `web/` is in git since f58f8c9 "use TREC colors and typography in the web browser".)
   - The opening scale (x8 on 72 flat coasts, see Decisions): `block.exaggerations`, `block.max_height_frac`.
   - Whether the look and the content are what was meant (the ink and the paper are near the model's, the fonts
     are the system's); the classes on the sea; whether and where such pages may go online; the datum of the
     sea floor (LAT) against the land's, for the page and for every grid; lidar for more transects.
-  - The pages have TREC's greens and IBM Plex Sans since 2026-12-23 (see Decisions); not seen by the user yet.
-  - Not committed: `web/` (never), and of the last request `README.md` and `AGENTS.md`.
+  - The pages have TREC's greens and IBM Plex Sans since 2026-12-23 (see Decisions); the user committed them
+    (f58f8c9).
 - Every figure made again (2026-12-21, see the log): all figures of the 115 transects are of that day, from
   the tables of the event export (2026-12-18) and the saved renders: profile, schematic, the front, side and
   section pages, the paper panels (plain and with the habitats), the site reports (plain and with the
@@ -2830,3 +3057,108 @@ Sources read: `../trec_media_kit/` (the visual tag's SVG and manual, the media k
 the stylesheet of TREC's page on embl.org. Nothing of the media kit was copied into the repository or the site.
 
 Found again: `web/` is untracked after the user's commit 4e3ed50 (see Status).
+
+### 2026-12-23 — the Dropbox copy brought into the projects clone
+
+Request: "everything committed. Now i want to rsync this repo with the projects one in order to continue working
+from projects/"
+
+Read as: one way, from the Dropbox folder (where the session ran) into `/mnt/data/projects/trec-maps`, the whole
+of it, so that the clone is the working copy; nothing deleted on either side. The reading is the agent's.
+
+Done, in this order:
+- Looked first (dry runs): the Dropbox folder clean at f58f8c9 = origin/main; the clone clean at 180c586, four
+  commits behind; 4 847 files to copy or to touch by size and date; 815 of them newer in the clone, all
+  identical in content; 261 files in the clone alone.
+- Git: `git fetch`, `git merge --ff-only origin/main` in the clone (a fast-forward, no commit made).
+- `rsync -a --checksum` without `--delete` (the command under Gotchas): 3 374 files copied (3.1 GB: 1 351 new,
+  1 598 of another size, 425 of the same size and other content), 1 473 only dated again, none deleted;
+  278 s. A second run found nothing.
+- Checked in the clone (see Status).
+
+Not touched: the Dropbox folder (read only), the lidar windows (`/mnt/data/datasets/...`, outside both), the
+conda environment (one for both copies).
+
+### 2026-12-23 — lidar terrain for 70 transects, their site reports drawn from it
+
+Request: "check again for lidar data in the repo and how they are used. download for the sites that they exist in
+../datasets/spatial-data/lidar and symlink them and then update the all site reports figures that have lidar data
+available. update me with the amound of gb to be downloaded and don't download more than 500gb of lidar data without
+asking. read the whole repo first and then take action"
+
+Readings, the agent's:
+- "Lidar data in the repo": what `rem.yml` knew (the Basque model for Bilbao 1-3, Spain's 5 m grid), what was on disk
+  (two windows of Bilbao 1, 33 MB) and how it was used (the REM plate and table, the `_rem` block, the web block of
+  Bilbao 1; no site report), with `PLAN_lidar_rem.md` and the user's research report as the lists of what exists.
+- "Lidar data" to download: the terrain models made from lidar, as rasters over each transect's grid, which is
+  what the repository reads; not point clouds.
+- "../datasets/spatial-data/lidar": `/mnt/data/datasets/spatial_data/lidar` (the datasets folder beside
+  `projects/`, whose name has an underscore; `../datasets` of the repository does not exist). "Symlink them":
+  `data/raw/lidar` in the repository is a link to that folder, and `rem.yml` names the link. The two windows
+  of 2026-12-06 were moved there from `trec_lidar_dtm`, and that folder, then empty, removed.
+- "Update the site reports figures": the figures keep their names and are drawn again with the land from the
+  lidar: the plain and the habitat site report and, where a transect has them, the `_multiple` pair. Nothing else
+  (pages, paper panels, web) was made again.
+
+Done (see Lidar terrain in the blocks under Decisions, and Gotchas):
+- Sources: Mapterhorn's terrain tiles for 65 transects (surveyed first: its coverage layer at every land position
+  of the 115), PDOK's AHN for the two Dutch ones, the Basque service as before; `es_ign` removed.
+- Code: `fetch.read_tile_window`, `tile_zoom`, `tile_sources` (and IPv4 first); `rem.source_for` by country,
+  `transect_source`, `lidar_info`, `lidar_file`, `read_dtm`'s resampling, `source_box`'s clip, `lidar_grid` written
+  again; `terrain.grid_transform` and `xy_to_rowcol` for a grid with `axes`; `05_get_lidar.py` written again (tile
+  windows with their note, coverage windows in pieces, `--survey` with what is on disk); `30_render_3d.py --lidar`
+  (the land cover on lidar terrain, after the cut; a transect without a window falls back) and `--rem`;
+  `50_rem.py` and `60_web_3d.py` adapted; `compose.SANS` / `SERIF`; `Makefile`: `lidar-grid`, `lidar-all`,
+  `site-reports-lidar`, `FTAG`; `rem.yml`: `nl_ahn`, `mapterhorn`, `block`; README, `data/README.md`.
+- Downloads: `make lidar-all J=3` (`output/lidar_all_2026-12-23.log`, half an hour): 113 of 115 "done", Texel 1 and
+  Bilbao 2 failed on their services' largest answer and were fetched once the windows came in pieces. 70 windows,
+  2.0 GB; 45 transects "no lidar terrain here". Per-transect logs `output/logs/lidar_<t>.log`.
+- Figures: `make site-reports-lidar Q=final J=2 F=--habitats` (`output/site_reports_habitats_lidar_2026-12-23.log`:
+  70 traced, 16 to 26 s a render on the RX 6400, 32 min, none failed, no WARNING); Baie de Veys 2, Helsingor 3 and
+  Barcelona 3 traced again after the bridge rule; the plain panels from the same renders
+  (`output/site_reports_lidar_2026-12-23.log`); the `_multiple` pair of the 12 two-station transects with a window
+  (`output/site_reports_multiple[_habitats]_lidar_2026-12-23.log`: 11 figures each; Villefranche 1 no cut, as
+  before). Then all of them composed again with a Helvetica likeness, twice (Nimbus Sans, then Liberation Sans for
+  the PDFs' sake: `..._2026-12-23b.log`; 10, 8 and 3 min at five at a time).
+
+Checked:
+- The rules of the coast against the recorded shore distances, over 69 blocks, rule by rule (Decisions).
+- Every one of the 70 habitat site reports on contact sheets (660 px a figure), 20 of them beside their GLO-30
+  figure at 1000 px (the user's `2026-12-22-trec-3d-maps/`), St Abbs 1 at full size; the 11 `_multiple` on a sheet;
+  six plain ones.
+- A lidar figure composed twice is byte for byte the same; a transect without a window is drawn from its saved
+  GLO-30 render ("reusing render_final_section.npz").
+- `--view front --lidar` and `--rem --paper` at preview size (St Abbs 1; removed again); `60_web_3d.py` into a
+  temporary folder for Bilbao 1, St Abbs 1 and Anavyssos; `50_rem.py --prepare-only` on St Abbs 1 (removed again).
+
+On the way: three rules for the coast before the one kept (the lidar's own 0.5 m; the polygons' coastline with the
+flats as land; the polygons' coastline alone); the lidar's light (the first renders, lit as `params.yml` says, were
+pale beside the old figures); the Pont de Normandie; Python hanging on IPv6; the typeface of this machine, found
+when a test recomposed Anavyssos' GLO-30 figure and it came out wider (the file was put back from the Dropbox copy).
+
+### 2026-12-23 — Sylt 2's TE_017 on land: the issue, again
+
+Request: "make an issue on the Sylt LSI 2 te_017 falls on land. how to fix? is it a code problem?"
+
+The issue exists: #1, "Sylt 2 (005-02): Tara station TE_017 is drawn on land", open since 2026-12-05, no comments.
+No second one was opened; a comment was added to it (the reading is the agent's: the user wants it on GitHub, and
+one issue for one thing). No coordinates in it. No code, config or figure changed.
+
+Checked again for it, on the event export and the grids:
+- Not a bug of the drawing: `sites.load_marine_stations` places a station at its site coordinates, by design, and
+  TE_017's are on the island (GLO-30 +2 m, WorldCover grassland, Coastal Zones heathland and moorland).
+- All nine offshore events of the station (1 rosette, 5 nets, 3 others) start at one place 2.58 to 2.79 km
+  east-north-east of the site position, in 19.5 m of the grid (recorded 19 m, sounder 20 m). The net events 9.6 km
+  to the west of the first report were in the sample export; the event export does not have them.
+- That place is 0.82 km off the land transect's shoreline position, all of it open water in the grid; the site
+  position is 1.98 km from it. It lies inside the present grid box.
+- TE_017 is the only station of the 115 transects on a land cell of its grid (`z_grid` >= 0 in `stations.csv`).
+
+The fix proposed there: (1) at the source, the site coordinates in the portal; (2) in the code for Sylt 2 alone:
+an option of `load_marine_stations` to place a station at its events (median start of the rosette events, else
+of all offshore events), turned on in `auto.overrides.sylt_lsi_2` with margins that keep the new grid box inside
+the present one (east 700 m, north 2 200 m; computed: with the default margins the box would reach 780 m further
+east and 260 m further north, and the EEA service answers 403), then grid, tables and every figure of Sylt 2
+again (the cut becomes 0.8 km of sea instead of 2.7 km that is 80% land: new renders); (3) the rule for every
+station is a separate decision (10 of 188 stations over 2 km from their events).
+

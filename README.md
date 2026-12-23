@@ -28,7 +28,7 @@ for `thrace_lsi_1` and `output/041-03_athens/` for `anavyssos` (the ID carries t
 | `output/<id>/<id>_block_<quality>.png`, `.pdf` | path-traced solid block seen from the south at a low angle (a section through the coast rather than a map): land coloured by its Coastal Zones 2018 class (the legend lists the largest twelve; a strip of land that the layer calls sea takes the nearest other class within `sources.coastal_zones.shore_fill_m`) and sea floor under a semi-transparent, wavy sea surface (the floor fades to the water colour with depth and shows through the waves), brown cut walls (the ground under the sea floor) down to a base depth with the water column in cross-section above them, a sea-level line and a vertical axis in metres at the front corner, the path, the land team's positions as triangles (soil dark, the shoreline sediment orange, the shallow water sampled at the shoreline blue, drawn at the nearest spot where the whole triangle stands on open water) and a pin per Tara station (sea level, sampling depth, sea floor); vector overlay in the PDF. Depths are exaggerated twice as much as land (stated in the legend) |
 | `output/<id>/<id>_block_<quality>_section.png`, `.pdf` | the section view: the block is cut along a line from the land transect to the nearest Tara station (`render.section.through`; Anavyssos: through both stations) and seen at right angles to that cut, land on the left. The cut passes 75 m in front of the station and 500 m in front of every land position and the shallow water samples recorded by them (`render.section.station_clearance_m`, `clearance_m`): it is turned about the station by the angle that takes (of two stations about the one that asks for the smaller turn), so the view is not quite square to that line. The land team's positions so stand 500 m into the block, on the ground behind the cut; the station's pin stands just behind the cut face, its part under the surface drawn over the water of the cut (a depth read from a dot across to the axis comes out some metres too shallow, the pin being 75 m further back: the numbers are in the label, and beside the dots on a paper panel). The labels stand on the page above the block, each on a leader line; a scale bar runs along the foot of the cut. The cut is a few hundred metres to some kilometres long, so its grid is resampled from the transect's (heights bilinear, classes nearest) |
 | `output/<id>/<id>_block_<quality>[_side\|_section]_paper.png`, `.pdf` | `--paper`: the same view as a panel for a figure: white ground, no title, credits or notes, no line along the path, the axis in metres, texts enlarged (`render.paper.zoom`), cropped to the drawing. Short labels off the block: `soil`, `sediment`, `shoreline water` and the station's id (`TE_067`). A station's pin has no square at its foot: the recorded depth of the sea floor stands under it as a chart sounding (IHO INT 1: sloping figures, whole metres, the decimetre a smaller digit set lower, no unit), and the sampling depths, without the 0 m values, beside their dots in the same notation, upright and in the station's colour. Under the block, on one line: the depth bar, a north arrow lying on the plane of the water (drawn through the camera) and the scale bar. Then the legend in two rows. First a small map of Europe with the site as a red dot (Natural Earth; `make basemap` once) and two keys: the site's name with its LSI id and its country over a table of its soil positions (distance from the shore and altitude in metres, in the soundings' notation; the altitude is the samples' recorded elevation, `render.paper.soil_table`), and the Tara Europa station with its id over the marks of its pin (sea surface, sampling depth, sea floor depth, each as the block draws it) and what the notation means (`12` with a small `5` = 12.5 m). Under them the classes. The PNG has twice the pixels of the page (`png_scale: 2`: sharp texts and lines; the render is enlarged, not finer). The script prints the vertical exaggeration and the sources for the caption. `make paper T=... V=section Q=final` from the saved render, `make papers Q=final J=4` for every section (`F=--habitats` for the version with the seabed habitats, `..._section_habitats_paper`) |
-| `output/<id>/<id>_block_<quality>[_side\|_section]_site-reports.png`, `.pdf` | `--site-report`: a more compact paper panel for the site reports (`render.site_report` merged over `render.paper`): the same drawing with fewer words and figures. The land team's labels have a capital (`Soil`, `Sediment`, `Shoreline water`) and a station is labelled with its id (`TE_067`), there are no depth figures (none beside the dots of the sampling depths, which are small, none under the pin, whose foot is bare), no map of Europe, no site name, no table of the soil positions and no station key: the legend is the classes alone, two to a column. `make site-report T=... V=section Q=final` from the saved render, `make site-reports Q=final J=4` for every transect. `--multiple` (`make site-reports-multiple Q=final J=4`) renders, for a transect with two Tara stations, a section whose cut runs to the farther station with both in the block: `..._section_multiple_site-reports` |
+| `output/<id>/<id>_block_<quality>[_side\|_section]_site-reports.png`, `.pdf` | `--site-report`: a more compact paper panel for the site reports (`render.site_report` merged over `render.paper`): the same drawing with fewer words and figures. The land team's labels have a capital (`Soil`, `Sediment`, `Shoreline water`) and a station is labelled with its id (`TE_067`), there are no depth figures (none beside the dots of the sampling depths, which are small, none under the pin, whose foot is bare), no map of Europe, no site name, no table of the soil positions and no station key: the legend is the classes alone, two to a column. `make site-report T=... V=section Q=final` from the saved render, `make site-reports Q=final J=4` for every transect. `--multiple` (`make site-reports-multiple Q=final J=4`) renders, for a transect with two Tara stations, a section whose cut runs to the farther station with both in the block: `..._section_multiple_site-reports`. `--lidar` (`make site-reports-lidar Q=final J=2`, with `F=--habitats` as ever) draws the land of a transect that has a lidar window from it (see Lidar terrain below): the same cut and the same file name, a render of its own |
 | `output/<id>/<id>_block_<quality>[_side\|_section][_multiple]_habitats[_paper\|_site-reports].png`, `.pdf` | `--habitats`: a version of any block figure in which the sea, drawn as in every block (floor, water by depth, waves), takes a little of the colour of the seabed habitat under it (EUSeaMap 2025 of EMODnet Seabed Habitats, the MSFD benthic broad habitat types; the product's legend colours). The class is that of the floor under each point of the surface; the sea keeps its lightness and shifts its hue (`render.habitats.strength`, `fade`), so the classes show as patches of tinted water. The water column of a cut and sea the product does not cover (`not mapped`) are as in the other blocks. The ground of the cut faces is one solid light brown in every block (`render.habitats.ground`) and takes, just under the sea floor, the colour of the floor's class along the cut: a thin band that eases into the brown below it and from one class into the next along the cut (`render.habitats.band`). Under a shallow sea the block is drawn with less ground than its render has: down to the deepest floor and half that depth again, at least 30 reference pixels (`render.habitats.underground`; the axis, the scale bar and the depth bar move up with the base). The line of the sea floor in the cut, between the water and the ground, is smooth (`render.habitats.floor_line`: each pixel on it takes ground and water by its share under the line, where the render's wall mask gave whole pixels, a stair). The coastline is drawn as on a nautical chart, a fine solid grey line along the land's edge against the sea proper (IHO INT 1, C1; `render.habitats.coastline`). The classes over 1% of the block's sea stand in the legend beside the land's (`Seabed habitat`), each as a swatch in two halves: the band's colour and the colour the sea over the class has in the picture. Composed from the view's saved render (no new render); needs the transect's extract (`make seabed T=...`, `make seabed-all`). `make site-reports Q=final J=4 F=--habitats` and `make site-reports-multiple ... F=--habitats` for every transect |
 | `output/<id>/<id>_block_<quality>[_side]_worldcover.png`, `.pdf` | the blocks of the batches before 2026-11-20, with ESA WorldCover on land. To make one again: `python scripts/30_render_3d.py --transect <t> --quality final --set albedo.land_mode=landcover --tag _worldcover` (add `--recompose` to reuse the saved render) |
 
@@ -58,9 +58,12 @@ How to read a figure:
   north arrow lies on the plane of the sea, and the grey line is the coastline.
 
 Heights are exaggerated, below sea level twice as much as on land: x3 / x6 in 80 of the 115 figures, less in
-those with high relief or deep water (down to x1 / x2). The factors are not printed on the figures. The land is
-Copernicus DEM GLO-30 (30 m) and the sea floor EMODnet Bathymetry (about 115 m), merged on a 10 m grid (5 m for
-the zoom); between the
+those with high relief or deep water (down to x1 / x2). The factors are not printed on the figures. For 70
+transects (France, Spain, Portugal, Belgium, the Netherlands, Germany, Denmark, Sweden, Norway, Finland, Estonia,
+the United Kingdom and one of the two in Poland) the land is an open terrain model from airborne lidar of the
+national mapping agencies (0.4 to 2 m), drawn at cells of 1 to 5 m; for the other 45 (Greece, Italy, Croatia,
+Montenegro, Ireland, Latvia, Lithuania, one in Poland), where no such model is open, it is Copernicus DEM GLO-30
+(30 m) on a 10 m grid (5 m for the zoom). The sea floor is EMODnet Bathymetry (about 115 m) everywhere; between the
 shoreline and the first bathymetry cells the floor is interpolated, not measured. The seabed habitats are a
 predictive model on cells of about 100 m, and sea that it does not cover keeps the plain sea colour ("not
 mapped" in the legend). A station stands at its site position, and the shoreline water marker stands on the open
@@ -72,7 +75,17 @@ two stations have a second figure (..._section_multiple_habitats_site-reports), 
 both stations in the block. The figures were made with the scripts of the trec-maps repository (Python; path
 traced with forge3d 1.52.0).
 
-Sources: Copernicus DEM GLO-30 (ESA; produced by Airbus/DLR). EMODnet Bathymetry Consortium (2024), EMODnet
+Sources: Copernicus DEM GLO-30 (ESA; produced by Airbus/DLR). The lidar terrain models, read as terrain tiles of
+Mapterhorn (mapterhorn.com) but for the last two: MNT LiDAR HD and RGE ALTI 1 m (IGN, France, Licence Ouverte 2.0);
+MDT50 and MDT02 (CC-BY 4.0 scne.es, Spain); Digital Elevation Models of mainland Portugal (Direção-Geral do
+Território, CC BY 4.0); Digitaal Hoogtemodel Vlaanderen II (agentschap Digitaal Vlaanderen, model licence for free
+reuse); DGM 1 Schleswig-Holstein (GeoBasis-DE/LVermGeo SH, CC BY 4.0) and DGM1 Mecklenburg-Vorpommern
+(GeoBasis-DE/M-V, CC BY 4.0); Danmarks Højdemodel (Klimadatastyrelsen, CC BY 4.0); Markhöjdmodell (Lantmäteriet,
+CC0); Terrengmodellar (Kartverket, CC BY 4.0); Elevation model 2 m (National Land Survey of Finland, CC BY 4.0);
+Elevation Data Estonia 1 m (Land and Spatial Development Board, its open data licence); LIDAR Composite DTM 1 m
+(Environment Agency, Open Government Licence) and LiDAR for Scotland (Scottish Government, Open Government
+Licence); Numeryczny Model Terenu 1 m (GUGiK, Poland, open government data); Actueel Hoogtebestand Nederland
+(AHN, CC0); MDT LiDAR 1 m (Gobierno Vasco / geoEuskadi, CC BY 4.0). EMODnet Bathymetry Consortium (2024), EMODnet
 Digital Bathymetry (DTM 2024), doi:10.12770/cf51df64-56f9-4a99-b1aa-36b8d7b743a1. Copernicus Land Monitoring
 Service, Coastal Zones Land Cover/Land Use 2018 (vector), European Environment Agency,
 doi:10.2909/205e2db2-4e35-4b1b-bf84-271c4a82248c. EUSeaMap 2025 Broad-Scale Predictive Habitat Map for Europe,
@@ -247,11 +260,12 @@ A workflow of its own, apart from the figures (`config/web.yml`, `trecmaps/web.p
 pages in `web/`): a static web page on which the block of a transect's section view is a solid that can be
 turned, cut and read by elevation, and a notes page with the transect's figure. The pages follow Brian Busch's
 [Scent Strata](https://buschbrian.github.io/projects/scent-strata/) and its
-[notes](https://buschbrian.github.io/notes/grand-staircase-scent-strata/). Made for all 115 transects; Bilbao 1
-has open lidar (the Basque Government's 1 m terrain model), the others are cut from their GLO-30 grid.
+[notes](https://buschbrian.github.io/notes/grand-staircase-scent-strata/). Made for all 115 transects. A transect with a lidar window (70 have one, see Lidar terrain) gets its block from it
+when the block is built; the site in `output/web` was built before those windows were fetched, with lidar for Bilbao 1
+alone.
 
 ```bash
-python scripts/05_get_lidar.py --transect bilbao_lsi_1 --grid   # the lidar over the transect's grid box (config/rem.yml; once)
+make lidar-grid T=bilbao_lsi_1   # the lidar window over the transect's grid (config/rem.yml; once; make lidar-all for every transect)
 make web T=bilbao_lsi_1          # one block's files and the pages in output/web (3 to 10 s; no GPU)
 make web-all J=6                 # every transect, six at a time (1 min, 39 MB), then the list of the sites; logs in output/logs/web_<t>.log
 make web-serve                   # http://localhost:8000/block.html (the list) or ...?id=024-01_bilbao   (Ctrl-C stops it)
@@ -288,9 +302,11 @@ make web-serve                   # http://localhost:8000/block.html (the list) o
   `figures/<id>.jpg`. The block is drawn with
   [three.js](https://threejs.org), which comes from a CDN at the version pinned in `web/block.html`, so
   looking at the page needs the network.
-- **Without lidar** the block is cut from the transect's grid (GLO-30 and EMODnet, 10 m cells); without the
-  seabed extract (`make seabed T=...`) the sea floor has one colour. Where the lidar windows lie elsewhere than
-  `paths.lidar_dir` of `config/rem.yml`: `make web T=... F="--lidar-dir <folder>"` (also for `web-all`).
+- **With a lidar window** the cut's cells are split (to 1 m at the finest, 4 M cells at most) and the land's heights
+  and coastline are the lidar's, as in the figures drawn with `--lidar`. **Without one** the block is cut from the
+  transect's grid (GLO-30 and EMODnet, 10 m cells); without the seabed extract (`make seabed T=...`) the sea floor
+  has one colour. Where the lidar windows lie elsewhere than `paths.lidar_dir` of `config/rem.yml`
+  (`data/raw/lidar`): `make web T=... F="--lidar-dir <folder>"` (also for `web-all`).
 - **What a block leaves out:** of two stations only the one the cut runs to is in the block (23 transects), as
   in the section figures; the shallow water's place lies outside the block at Cadiz 1, Lorient 3 and Pisa 3.
 
@@ -304,6 +320,62 @@ To know before using it further:
 - Land heights and sea-floor depths are joined as in the figures' grid. Their zeros differ (the lidar's geoid on
   land, the lowest astronomical tide for EMODnet) by about half the range of the largest tides, which is not
   small on the Atlantic coast.
+
+## Lidar terrain
+
+A workflow of its own (`config/rem.yml`, `trecmaps/rem.py`, `scripts/05_get_lidar.py`), apart from the grid: where a
+country publishes a terrain model from airborne lidar, a block can take its land from it. 70 of the 115 transects
+have one; Greece, Italy, Croatia, Montenegro, Ireland, Latvia, Lithuania and Sopot 2 have none that is open at
+2.5 m or finer, and stay on GLO-30.
+
+```bash
+make lidar-all J=3                             # the lidar window over the grid of every transect (2.0 GB, half an hour; a place without lidar terrain gets no file)
+make lidar-grid T=st_abbs_lsi_1                # ... of one
+python scripts/05_get_lidar.py --survey        # every transect: its source and the window it has
+make site-reports-lidar Q=final J=2 F=--habitats   # the site-report panels of the transects with a window, their land from it (35 min the first time: a render each)
+make site-reports-lidar Q=final J=4            # ... the plain panels, from the same renders
+python scripts/30_render_3d.py --transect st_abbs_lsi_1 --view section --quality final --lidar   # any view of a block with --lidar
+make rem T=bilbao_lsi_1 Q=final                # the relative elevation model: the land's height above the nearest water, a table of the samples and a top-down plate
+```
+
+- **Sources** (`sources` in `rem.yml`, the first that holds a transect): the Basque Government's 1 m model for
+  Bilbao 1-3 and AHN's 0.5 m model for Texel 1-2, each through its own coverage service, and for the other 65
+  [Mapterhorn](https://mapterhorn.com): the open terrain models of the national mapping agencies as one set of
+  terrain tiles (lossless, heights to 3 cm at the zoom read), with a catalogue of its sources and a map of where
+  each lies. It holds the models whose own services ask for an account (Denmark, Sweden, Portugal). The script
+  looks up which sources lie under a transect, takes the place as having lidar terrain when one of 2.5 m or finer
+  covers the land positions, and reads the tiles of zoom 16 (0.6 to 0.95 m) over the land of the transect's grid
+  and 250 m round it. Beside the window it writes what it is (`<file>.json`: the sources as the catalogue names
+  them, with producer and licence): that is what a figure's caption cites.
+- **Where the windows are:** `paths.lidar_dir` is `data/raw/lidar`, in this repository a link to a folder outside
+  it (`ln -s ../../../../datasets/spatial_data/lidar data/raw/lidar`); files are
+  `<source>/<source>_<transect>_grid.tif` (and `<source>_<transect>.tif`, the 1 m window of the REM, for a
+  coverage service).
+- **A block from lidar** (`--lidar`; `rem.lidar_grid`): the block is cut as ever from the transect's grid, so it
+  keeps its place and size; then every cell is split into k x k (`block.cell_m` 1 m at the finest,
+  `block.max_cells` 4 M: 1 m for a cut of 2 km, 1.4 m for one of 4 km, 10 m for one of 20 km) and the land takes
+  the lidar's heights. The sea floor stays the grid's (EMODnet).
+- **The coast** of such a block is not read off the lidar: a terrain model carries the water's surface of the
+  day of its flight (1 to 2 m above its zero on a tidal coast) and a tile set fills the open sea from a coarser
+  model. Water is: the sea classes of Coastal Zones and its intertidal flats, burnt at the fine cells, less what
+  the lidar raises more than 0.5 m above its zero where WorldCover has land too (rocks, skerries, breakwaters);
+  and on the other classes what WorldCover has as water and the lidar no higher than 2.5 m above its zero (a
+  foreshore, a harbour, a tidal river, salt pans). That is the grid's own rule with finer heights, and it puts
+  the coast where the land team had it: the soil position nearest the shore stands, in the median, 12 m from
+  its recorded distance to the block's water (16 m in the GLO-30 blocks).
+- **A bridge** that a terrain model kept (the Pont de Normandie at Baie de Veys 2: a wall 50 m high across the
+  Seine) is brought down to the ground round it (`block.spike_*`).
+- **Light:** a block from lidar is lit from behind on the viewer's left, as the saved section renders are
+  (`block.render` in `rem.yml`), so the figures of one set have one light; the sun of `params.yml` lights the
+  lidar's land flat and pale.
+- **Names:** the figure keeps the name of its view (`..._section_habitats_site-reports`), the render cache is
+  its own (`render_<quality>_section_lidar.npz`), so the same command without `--lidar` draws the GLO-30 figure
+  again. A transect without a window is drawn from its grid as ever. `--rem` (with a window) colours the land
+  by its relative elevation instead of the land cover (`..._section_rem...`).
+- **To keep in mind:** the lidar's heights are in the height system of its country (close to mean sea level),
+  the sea floor's depths below the lowest astronomical tide, joined as they are. Heights of several sources
+  meet at a border (Faro 1) with the seam Mapterhorn blends. The models are terrain, not surface: no trees or
+  buildings, which GLO-30 has.
 
 ## How the grid is built
 
@@ -332,7 +404,7 @@ row (`render.camera.max_bottom_frac`).
 - Copernicus Land Monitoring Service, *Coastal Zones Land Cover/Land Use 2018 (vector)*, European Environment Agency. https://doi.org/10.2909/205e2db2-4e35-4b1b-bf84-271c4a82248c. Class colours are the product's legend, as the EEA map service of the layer draws it.
 - EMODnet Seabed Habitats (2025). *EUSeaMap 2025 Broad-Scale Predictive Habitat Map for Europe*. Licensed under CC-BY 4.0 from the European Marine Observation and Data Network (EMODnet) Seabed Habitats initiative (https://emodnet.ec.europa.eu/en/seabed-habitats), funded by the European Commission. Metadata: https://gis.ices.dk/geonetwork/srv/eng/catalog.search#/metadata/cec07b5e-3a9c-4492-b115-126a17c08697. Class colours are the product's legend, the style of its WMS layer `eusm2025_msfd_full` (the `--habitats` blocks).
 - Natural Earth 5.1.2, 1:50m countries (public domain), https://www.naturalearthdata.com, read as GeoJSON from https://github.com/nvkelso/natural-earth-vector at the tag `v5.1.2` (the Europe maps).
-- Gobierno Vasco / geoEuskadi, *MDT LiDAR 1 m* (WCS_KARTOGRAFIA), CC BY 4.0 (the lidar of Bilbao 1: `config/rem.yml`).
+- Lidar terrain (`config/rem.yml`; each window's sources are in the note beside it): Gobierno Vasco / geoEuskadi, *MDT LiDAR 1 m* (WCS_KARTOGRAFIA), CC BY 4.0 (Bilbao 1-3); *Actueel Hoogtebestand Nederland (AHN)*, DTM 0.5 m, PDOK WCS, CC0 (Texel 1-2); and, as terrain tiles of Mapterhorn (https://mapterhorn.com, whose catalogue https://mapterhorn.com/attribution gives each source's licence): MNT LiDAR HD and RGE ALTI 1 m (IGN, Licence Ouverte 2.0), MDT50 and MDT02 (CC-BY 4.0 scne.es), Digital Elevation Models of mainland Portugal (Direção-Geral do Território, CC BY 4.0), Digitaal Hoogtemodel Vlaanderen II (agentschap Digitaal Vlaanderen), DGM 1 Schleswig-Holstein (GeoBasis-DE/LVermGeo SH, CC BY 4.0), DGM1 Mecklenburg-Vorpommern (GeoBasis-DE/M-V, CC BY 4.0), Danmarks Højdemodel (Klimadatastyrelsen, CC BY 4.0), Markhöjdmodell (Lantmäteriet, CC0), Terrengmodellar (Kartverket, CC BY 4.0), Elevation model 2 m (National Land Survey of Finland, CC BY 4.0), Elevation Data Estonia 1 m (Republic of Estonia Land and Spatial Development Board), LIDAR Composite DTM 1 m (Environment Agency, OGL), LiDAR for Scotland DTM (Scottish Government, OGL), Numeryczny Model Terenu 1 m (GUGiK).
 - three.js 0.188.0 (MIT), the library of the interactive block. The pages follow Brian Busch's Scent Strata (https://buschbrian.github.io/projects/scent-strata/).
 - IBM Plex Sans 2.0.0 (IBM, SIL Open Font License 1.1), the typeface of the web pages; their greens are those of the TREC visual tag (EMBL's TREC media kit).
 - Sample and site metadata: TREC data portal (EMBL). Publication of TREC data needs the consortium's consent.
