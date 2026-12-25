@@ -1,0 +1,151 @@
+# TREC transects in 3D: the viewer, and how another site holds it
+
+This folder is the source of the pages in `output/web` (`scripts/60_web_3d.py` copies it there, this file
+included). The built site is one static folder: nothing in it is computed on a server and no file comes from
+another host. The viewer is one custom element, `<trec-block>`, so a page of another site can hold it. This
+file says how, with the TREC Data Hub (trec.embl.de) as the case: a "3D Maps" menu in its navbar.
+
+## What the built folder holds (`output/web`, 121 MB for the 115 transects)
+
+| file | what |
+|---|---|
+| `block.js` | the element `<trec-block>` (an ES module; it imports `vendor/three/` and loads `block.css`) |
+| `block.css` | the element's styles, read inside its shadow tree only |
+| `vendor/three/` | three.js 0.188.0 and its OrbitControls (MIT), 2.2 MB before the server's compression |
+| `vendor/plex/`, `fonts.css` | IBM Plex Sans (SIL OFL 1.1) and its `@font-face` rules: optional, see The typeface |
+| `sites/index.json` | the list of the transects: id, title, country, stations, length, terrain |
+| `sites/<id>.json` | a transect's classes, samples (as places of the block: no coordinates), scales and texts |
+| `blocks/<id>.bin` | the block: heights, classes and light, gzipped (94 MB in all, 0.02 to 3.4 MB each) |
+| `figures/<id>.jpg` | the site-report figure of the notes view (23 MB in all) |
+| `menu.html` | the "3D Maps" dropdown: one `<li>` in Bootstrap 4 markup, for a navbar |
+| `block.html`, `notes.html` | the element on a page of its own |
+| `hub.html` | a mock-up: the hub's navbar with the menu, and the element under it |
+
+## The element
+
+```html
+<script type="module" src="/maps3d/block.js"></script>
+<trec-block></trec-block>
+```
+
+What it shows it takes from the address of the page it is on:
+
+| address | view |
+|---|---|
+| `page` | the list of all transects, with a filter |
+| `page?country=France` | the list of a country (`?q=word` fills the filter) |
+| `page?id=018-01_st_abbs` | the block of that transect |
+| `page?id=018-01_st_abbs&view=notes` | its figure, how to read it, the sources |
+
+Attributes, all optional:
+
+| attribute | meaning | default |
+|---|---|---|
+| `base` | the folder of `sites/`, `blocks/` and `figures/` | the folder of `block.js` |
+| `page` | the address its own links go to | the page it is on (`location.pathname`) |
+| `site`, `view` | what to show, instead of `?id=` and `?view=` | the page's address |
+| `standalone` | the page is the element's own: it sets the page's title | off |
+
+Styling from outside, on the element itself:
+
+- `--trec3d-height`: the height the block view fills at least (default: the window's). Under a fixed navbar
+  and footer: `calc(100vh - 65px)`.
+- The colours of the head of `block.css` (`--paper`, `--ink`, `--trec`, `--deep`, `--soft`, `--line`, ...).
+- `font-family`: the element takes the typeface of its holder.
+- Its layout follows its own width (container queries), not the window's: it can stand in a column.
+
+What it does to the page that holds it: it defines the custom element `trec-block` and sets
+`window.trecBlock` (the open block, for the console). Nothing else: no other global, no cookie, no storage, no
+style or id outside its shadow tree, no request to another host. While a block is turned, three.js listens
+for the pointer on the document, as any drag does.
+
+## Into the TREC Data Hub as a "3D Maps" menu
+
+Read from the hub's public pages on 2026-12-25 (the home page, `itinerary.cgi`, `about.cgi`; `mapSearch.cgi`
+and the other data pages answer with the sign-in page and could not be read): Apache 2.4.29, pages written by
+`.cgi` scripts, Bootstrap 4.6.2 with jQuery 3.5.1, Font Awesome 5, OpenLayers for the maps, every library kept
+on the hub itself under `/js/vendor/`; a fixed navbar of 40 px and a fixed footer of 25 px, with a map placed
+between them (`top: 40px; bottom: 25px`). The steps follow from that.
+
+1. **Copy the built folder** to the hub's web root under a name of its own, for instance `/maps3d/`
+   (`rsync -a output/web/ <hub>:/.../maps3d/`). Its pages, `hub.html` and this file need not go with it;
+   `block.js`, `block.css`, `vendor/`, `sites/`, `blocks/`, `figures/` do.
+2. **One page**, for instance `maps3d.cgi`, written like the hub's other pages (its head, navbar and footer),
+   with two lines of its own:
+
+   ```html
+   <!-- in the head -->
+   <script type="module" src="/maps3d/block.js"></script>
+
+   <!-- in the body, where the itinerary page has its map -->
+   <trec-block style="position: absolute; left: 0; right: 0; top: 40px; bottom: 25px; overflow: auto;
+                      --trec3d-height: calc(100vh - 65px);"></trec-block>
+   ```
+
+   Inside the hub's usual `<div class="container">` it works as well, without the style: the element is then
+   as wide as the container and as long as its content.
+3. **The menu**: put the `<li>` of `menu.html` among the navbar's (`<ul class="navbar-nav mr-auto ...">`), for
+   instance after "Browse". It is written in the hub's own markup (`nav-item dropdown`, `dropdown-item`, a
+   Font Awesome icon) and needs no script of its own. Its links go to `/maps3d.cgi` and
+   `/maps3d.cgi?country=...`; another address is `hub.page` in `config/web.yml` (label and icon are there
+   too), and the menu is written again by `make web-all` or `python scripts/60_web_3d.py --index`.
+4. **Who may see it.** The files hold no coordinates, but a block shows where the samples were taken. On the
+   hub the data pages are behind the sign-in; if the 3D maps should be too, the folder of step 1 must be
+   behind it as well as the page (a static folder is not covered by a page's session check). The element
+   fetches its files from its own origin with the session's cookies, so either the folder is protected by the
+   server, or `base` names a script that checks the session and sends the file:
+   `<trec-block base="/maps3dFile.cgi/">` asks for `/maps3dFile.cgi/sites/index.json`,
+   `/maps3dFile.cgi/blocks/<id>.bin` and so on (the path after the script's name).
+
+Things a server must get right, all true of the hub as it answered:
+
+- `block.js` and `vendor/three/*.js` are ES modules: they must be served as JavaScript
+  (`application/javascript`, as the hub serves `.js`). The element's file is named `.js`, not `.mjs`, because
+  older Apache configurations have no type for `.mjs` and a browser refuses a module of another type.
+- `blocks/<id>.bin` is a gzip file that the browser unpacks itself: serve it as it is, without a
+  `Content-Encoding` header.
+- The page and the folder on one origin (else the folder needs CORS headers).
+- No `Content-Security-Policy` that forbids module scripts from the site itself (the hub sends none).
+
+Browsers: those of 2023 on (Firefox 113, Chrome 111, Safari 16.4): WebGL 2, `DecompressionStream`, container
+queries.
+
+## The typeface
+
+Without more, the element is set in the typeface of the page that holds it (on the hub: the hub's). For IBM
+Plex Sans, the typeface of EMBL's and TREC's materials and of `block.html`, the page adds
+
+```html
+<link rel="stylesheet" href="/maps3d/fonts.css">
+<trec-block style="font-family: 'IBM Plex Sans', Helvetica, Arial, sans-serif; ..."></trec-block>
+```
+
+(a typeface cannot be declared inside a shadow tree, hence the file for the page). `hub.html` does so.
+
+## The mock-up (`hub.html`)
+
+`make web-serve`, then `http://localhost:8000/hub.html`: the hub's navbar and footer as its home page serves
+them, the menu of `menu.html` after "Browse", and the element between navbar and footer. It loads the hub's
+own Bootstrap, jQuery and stylesheets from trec.embl.de, so it needs the network (no other page here does),
+and it shows no icons: the hub's icon font is not served to other sites. It is a picture of the result and a
+test of the element under the hub's styles, not a page to install.
+
+Checked on 2026-12-25 in Firefox 162, under the hub's stylesheets and, once, under its whole head as served (every
+script and stylesheet of its home page): the menu opens and its links filter the list; a block loads, turns
+by a drag, zooms by the wheel, a click selects a class; the views, the elevation band, the climb, the cut,
+the profile, a class isolated, a sample chosen, the field notes; the element 720 px wide and on a window of
+430 px; inside a Bootstrap container in the hub's typeface. The hub's styles change nothing inside the element
+and the element's nothing outside. Not checked: the hub itself (a signed-in page, its scripts at work on a
+data page), Chrome and Safari.
+
+## Building and updating
+
+```bash
+make web-vendor          # three.js and the typeface into data/raw/web_vendor (once; the only network step)
+make web-all J=6         # every block, the pages, vendor/ and menu.html into output/web (1 min)
+make web T=st_abbs_lsi_1 # one block
+make web-serve           # http://localhost:8000/block.html, .../hub.html
+```
+
+The versions are pinned in `config/web.yml` (`vendor.files`). The pages follow Brian Busch's
+[Scent Strata](https://buschbrian.github.io/projects/scent-strata/).

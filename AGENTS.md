@@ -17,7 +17,8 @@ Since 2026-11-30 the repository also holds a second, separate workflow: Europe o
 per-sample archaea table (MAG counts, 16S share), see "Europe maps" under Decisions. Since 2026-12-23 there is
 also an interactive 3D block of every transect on a web page (Bilbao 1 with lidar), see "Interactive 3D block" there.
 Since the same day 70 transects have a lidar terrain window and their site reports are drawn from it, see "Lidar terrain
-in the blocks" there.
+in the blocks" there. Since 2026-12-25 that web page is one element, `<trec-block>`, in a folder that asks nothing of
+another host, made to go into the TREC Data Hub (trec.embl.de) as a "3D Maps" menu, see "One element for another site".
 
 ## Hard rules
 
@@ -34,8 +35,9 @@ in the blocks" there.
   (updated from 1.44.0 on 2026-11-30 at the user's request; the Anavyssos final render is identical).
 - **No `Co-Authored-By: Claude` lines** in commits or PRs. The user commits and merges.
 - Keep it small ("less is more"): eight modules, eight scripts, two YAML files for the transects,
-  plus one module, two scripts and one YAML file for the Europe maps, and the same for the lidar REM; one module, one
-  script, one YAML file and four page files (`web/`) for the interactive 3D block. Nothing hard-coded in
+  plus one module, two scripts and one YAML file for the Europe maps, and the same for the lidar REM; one module, two
+  scripts (the block, the libraries' download), one YAML file and the files of `web/` (the element: `block.js`,
+  `block.css`; its pages: `block.html`, `notes.html`, `hub.html`, `fonts.css`; `README.md`) for the interactive 3D block. Nothing hard-coded in
   `trecmaps/` that belongs in `config/params.yml` (or `config/europe.yml`).
 - The Europe maps stay apart from the transect workflow (the user: "make this separate from the rest
   of the workflow"): their own config, scripts and output folder, not part of `make maps` / `make all`.
@@ -51,12 +53,16 @@ in the blocks" there.
   "download ... in ../datasets/spatial-data/lidar and symlink them"; `trec_lidar_dtm` there from 2026-12-06 until
   then), and `data/raw/lidar` is a link to that folder (`paths.lidar_dir` of `rem.yml`; ignored by git like all of
   `data/`). Do not download more than 500 GB of lidar data without asking (the user, 2026-12-23).
-- The interactive 3D block stays apart as well (`config/web.yml`, `trecmaps/web.py`, `scripts/60_web_3d.py`, `web/`,
-  `make web | web-serve`): it reads a transect's grid and tables, the lidar of `rem.yml`, the seabed extract and
-  `render`, `rem`, `terrain`, `profile`, and changes none of them. Its site (`output/web`) holds no coordinates (a
-  sample is a column and a row of the block), but it shows where the samples were taken: it is never committed, and
-  putting it online (GitHub Pages, any host) is a publication of TREC data. The pages themselves (`web/`, in git)
-  hold no data.
+- The interactive 3D block stays apart as well (`config/web.yml`, `trecmaps/web.py`, `scripts/60_web_3d.py`,
+  `scripts/07_get_web_vendor.py`, `web/`, `make web-vendor | web | web-all | web-serve`): it reads a transect's grid and
+  tables, the lidar of `rem.yml`, the seabed extract and `render`, `rem`, `terrain`, `profile`, and changes none of
+  them. Its site (`output/web`) holds no coordinates (a sample is a column and a row of the block), but it shows where
+  the samples were taken: it is never committed, and putting it online (GitHub Pages, any host) is a publication of
+  TREC data; on the TREC Data Hub, whose data pages are behind a sign-in, the folder must be behind it with the page
+  (`web/README.md`, step 4). The pages themselves (`web/`, in git) hold no data.
+- The web site asks nothing of another host (2026-12-25): three.js and the typeface are fetched once by
+  `07_get_web_vendor.py` (versions in `web.yml`) and copied into the site's `vendor/`; no CDN address in `web/` but in
+  the mock-up `hub.html`, which loads the hub's own styles from trec.embl.de to be seen under them.
 - Do not name a data source that was not verified; the citations in `params.yml` are the ones to use.
 
 ## Layout
@@ -83,9 +89,12 @@ config/rem.yml, trecmaps/rem.py      the lidar terrain and its REM: sources, box
 scripts/05_get_lidar.py, 50_rem.py   the lidar window (--grid, --dry-run, --survey; a coverage service in pieces, a tile set with a note of its sources); the REM, its table and the top-down plate (--prepare-only, --recompose)
 data/raw/lidar -> ../../../../datasets/spatial_data/lidar/<source>/   the lidar windows (<source>_<t>_grid.tif, the tile sets' .json beside them; <source>_<t>.tif for the REM); data/derived/<t>/rem.*, render_*_lidar.npz, output/<id>/<id>_rem_*, output/rem/rem_samples.csv
 config/web.yml, trecmaps/web.py      the interactive 3D block: mesh size, scales, light, colours; the section cut, the classes per cell, the baked light, the binary block, the samples as places of the block, a local server
-scripts/60_web_3d.py                 the block's files and the pages for a transect (--lidar-dir, --set, --serve)
-web/block.html, block.css, block.mjs, notes.html   the pages: the block (three.js from a CDN, version pinned in block.html) and the notes with the figure
-output/web/                          the pages, sites/<id>.json, sites/index.json, blocks/<id>.bin, figures/<id>.jpg; output/web_maplibre/: the MapLibre page of 2026-12-22 (its sources and its site); output/web_sheets/: the review's contact sheets
+scripts/60_web_3d.py                 the block's files, the pages, vendor/ and the menu for a transect (--lidar-dir, --set, --index, --serve)
+scripts/07_get_web_vendor.py         three.js and IBM Plex Sans into data/raw/web_vendor (network; versions in web.yml; make web-vendor)
+web/block.js, block.css              the element <trec-block>: list, block and notes in a shadow tree (three.js from vendor/; attributes base, page, site, view, standalone)
+web/block.html, notes.html, fonts.css   the element on a page of its own (the typeface is the page's: fonts.css)
+web/hub.html, README.md              a mock-up of the TREC Data Hub's navbar with the "3D Maps" menu and the element; how another site holds the element
+output/web/                          the pages, vendor/, menu.html (the navbar's dropdown, by web.write_menu), sites/<id>.json, sites/index.json, blocks/<id>.bin, figures/<id>.jpg; output/web_maplibre/: the MapLibre page of 2026-12-22 (its sources and its site); output/web_sheets/: the review's contact sheets
 ```
 
 ## Decisions
@@ -1182,6 +1191,72 @@ output/web/                          the pages, sites/<id>.json, sites/index.jso
     - Checked in headless Firefox: the four faces load (`document.fonts`), the computed colours are the three
       greens, no console error; the block page (1600 px and 430 px, a band, a sample chosen, the field notes),
       the list and the notes page looked at.
+  - One element for another site: the TREC Data Hub (2026-12-25, the user: "check this https://trec.embl.de/ for the
+    technology https://trec.embl.de/mapSearch.cgi . improve the web to easily ported in this website as a 3D Maps
+    dropdown menu").
+    - The hub, as read that day from its public pages (`/`, `itinerary.cgi`, `about.cgi`, `faq.cgi`, `contact.cgi`,
+      their stylesheets and scripts; `mapSearch.cgi`, `metadata.cgi`, `stats.cgi`, `documents.cgi` answer with the
+      sign-in page and were not read: what the map search does is inferred from the itinerary's map): Apache
+      2.4.29, pages by `.cgi` scripts (Ivica Letunic / biobyte solutions), jQuery 3.5.1, Bootstrap 4.6.2 (a
+      Bootswatch theme; `trec.css` gives the navbar a gradient `#0A5032` to `#007B53`), Font Awesome 5 Pro, jsPanel,
+      DataTables, select2, OpenLayers with ol-ext for the maps, tippy; every library on the hub itself under
+      `/js/vendor/`; no CSP or CORS header; `.js` served as `application/javascript`. The navbar is fixed, 40 px,
+      its menus Bootstrap dropdowns (`<li class="nav-item dropdown">`, `data-toggle="dropdown"`, `dropdown-item`
+      links with an `<i class="fa...">`); the footer fixed, 25 px; the itinerary's map is placed absolutely
+      between them. No 3D library and no ES module on the public pages.
+    - What "easily ported" was read as (the agent's): the hub's developer copies one folder, writes one page with
+      two lines, pastes one `<li>` into the navbar; nothing to build, nothing from another host, nothing that
+      meets the hub's Bootstrap or jQuery. So:
+      - **One element.** `web/block.js` defines `<trec-block>`: its markup (the list, the block, the notes: one
+        template) and `block.css` live in a shadow tree, so the hub's styles do not reach in (`h1`, `p`, `label`,
+        `button`, `* { outline: none }` of the hub would all have changed the page) and its own ids and rules
+        do not reach out. What it shows comes from the address of the page that holds it (`?id=`, `?view=notes`,
+        `?country=`, `?q=`) or from attributes (`site`, `view`); its files are found beside `block.js`
+        (`import.meta.url`) or under `base`; its links go to the page it is on (`page`). `notes.html?id=` became
+        `?id=...&view=notes` (one page to write in the hub, not two); `notes.html` still answers.
+      - **Its own width.** `block.css` sizes by the element (`container-type: inline-size`, `cqw`, `@container`),
+        not by the window (`vw`, `@media`): it reads the same in the hub's 1110 px container, 720 px wide, and
+        on a page of its own. `--trec3d-height` is the height the block view fills (the window's unless set).
+      - **Nothing from another host.** three.js 0.188.0 (two build files and OrbitControls) and IBM Plex Sans
+        (four woff2) lie in `vendor/`, fetched once by `scripts/07_get_web_vendor.py` from the CDN the pages
+        used until then (`vendor` in `web.yml`); the import map is gone (a page of another site would have had
+        to carry it): `block.js` imports `./vendor/three/three.module.js`, and OrbitControls' `from 'three'` is
+        rewritten to `./three.module.js` when the file is copied (`vendor.rewrite`).
+      - **The typeface is the holder's.** `@font-face` does nothing inside a shadow tree, so the rules moved to
+        `web/fonts.css` for the page: `block.html` has it, the hub's page may (`hub.html` does) or the element
+        takes the hub's typeface (looked at: it reads well in it).
+      - **`.js`, not `.mjs`**: older Apache `mime.types` have no entry for `.mjs`, and a browser refuses a module
+        that is not served as JavaScript. Not tested on the hub; the cost of the rename is nothing.
+      - **The menu.** `web.write_menu` writes `menu.html` with the pages: a `<li class="nav-item dropdown">`
+        "3D Maps" in the hub's own markup: "All transects" with the count, then one entry a country with its
+        count (20), linking to `hub.page` (`/maps3d.cgi`) and `...?country=<name>`, which the element's list
+        answers. 115 transects are too many for a dropdown; by country the longest list is 18 (Italy, Spain).
+        Label, icon (`fad fa-cube`, in the hub's Font Awesome) and address are `hub` in `web.yml`.
+      - **A mock-up**, `web/hub.html`: the hub's navbar and footer as its home page serves them, `menu.html`
+        fetched into the navbar after "Browse", the element between navbar and footer, in Plex. It loads the
+        hub's Bootstrap, jQuery and three stylesheets from trec.embl.de (the one page that needs the network);
+        the icons are missing because the hub's icon font is not served to other origins (seen: its faces end
+        in "error").
+      - **`web/README.md`**: the element's attributes and properties, the four steps for the hub, what a server
+        must get right, who may see it, what was tested. It is copied into the site with the pages.
+    - Checked (Firefox 162, headless, Marionette; `block.html`, `hub.html`, and once a copy of `hub.html` with the
+      whole head of the hub's home page, 32 lines of scripts and stylesheets): all 115 blocks open, the same label
+      counts as on 2026-12-23 (four on 92 pages, three on 19, two on 2, five on 2), every request to
+      localhost, no console error but the expected one for a site that does not exist; the menu opens (the
+      hub's own Bootstrap script) and its links filter the list; a drag turns the block, the wheel zooms, a click
+      selects a class (WebDriver actions, so real pointer events through the shadow tree); the four views, the
+      band, the climb and its stop, the cut, the profile, a class isolated, a sample chosen, water and contours,
+      the scale, the field notes (a `dialog` in the shadow tree); computed styles inside the element are its own
+      (h1 64 px, no Bootstrap margins) and the hub's outside are the hub's; no element id of the block in the
+      page's document; at 720 px and on a window of 430 px; in a Bootstrap `.container` without Plex; with `base`,
+      `site` and `page` set on a bare page (the links go to `page`, the title is left alone).
+    - Not checked: the hub itself (a signed-in page; the hub's scripts at work on a data page), Chrome, Safari,
+      a server that is not Python's. Not done: an overview map of the sites in the hub's OpenLayers (the map
+      search would be the place: a site's popup linking to `/maps3d.cgi?id=...`; it could not be read), the TREC
+      visual tag on the pages, minified three.js (0.188.0 ships none; 2.2 MB before the server's compression),
+      any change to the blocks themselves.
+    - Seen, left: the "3D Maps" menu is 20 countries long (it scrolls on a low window); `window.trecBlock` is the
+      one global besides the element's name; the mock-up's navbar has no icons.
   - The MapLibre page of 2026-12-22 (replaced; `output/web_maplibre/source` and `/site`): the first reading of
     "a demo", after the user's research report "Open LiDAR and Interactive Web 3D for the 115 TREC Coastal
     Sites_ What to Use and How.md" (repository root, untracked): terrain as Terrarium PNG tiles in PMTiles
@@ -1409,6 +1484,28 @@ output/web/                          the pages, sites/<id>.json, sites/index.jso
   once more at its end.
 - `pkill -f <pattern>` in a command line also kills the shell that runs it (its own command line holds the
   pattern): a test server was stopped that way together with the rest of the command. Kill by the process id.
+- A viewer inside a shadow tree (2026-12-25, `<trec-block>`):
+  - `@font-face` inside a shadow tree declares nothing: the face must be declared by the page (`web/fonts.css`).
+  - Seen from the document, an event from inside the element has the element as its target: a listener on
+    `document` that asks what was pressed needs `e.composedPath()[0]` (by `e.target` the climb's own Pause button
+    is a press elsewhere); `document.activeElement` is the element, the focused part is `root.activeElement`.
+  - `getComputedStyle(document.documentElement)` no longer has the stylesheet's custom properties: they are on
+    `:host`, read from the element.
+  - `[hidden]` loses against any `display` rule of the same tree: `block.css` has `[hidden] { display: none
+    !important }`.
+  - `vw` and `@media` measure the window: inside another site's column they are wrong; `cqw` and `@container`
+    with `container-type: inline-size` on `:host` measure the element.
+  - The stylesheet is a `<link>` in the tree and the script measures the layout (the canvas, the profile): `start`
+    waits for the sheet's `load` before it builds anything (the other order was not tried).
+  - three.js' OrbitControls listens on `domElement.ownerDocument` for the move and the release: that is the
+    page's document also for a canvas in a shadow tree, and it works.
+- Testing a drag in Marionette: a `PointerEvent` made by script and dispatched on the canvas ends in
+  "Element.setPointerCapture: Invalid pointer id" from OrbitControls and turns nothing; `WebDriver:PerformActions`
+  (pointer and wheel actions at page coordinates) makes real ones.
+- A stylesheet of another origin is applied, a font it names is not (fonts need CORS): the hub's Font Awesome
+  loaded into the mock-up gives boxes, so the mock-up leaves it out.
+- `web.copy_pages` copies what is in `web/` and removes nothing: a file renamed there (`block.mjs`, a `page.css`
+  of an hour) stays in `output/web` until removed by hand.
 - `pip download` and `pip install` hung on this machine until run with
   `PYTHON_KEYRING_BACKEND=keyring.backends.null.Keyring PIP_NO_INPUT=1` (probably a keyring prompt; not looked into).
 - This machine's IPv6 route is dead, and urllib tries a host's addresses one after the other, each for the whole
@@ -1474,11 +1571,34 @@ make lidar-grid T=st_abbs_lsi_1              # "have mapterhorn_st_abbs_lsi_1_gr
 make site-report T=st_abbs_lsi_1 V=section Q=final F="--habitats --lidar"   # "lidar block: mapterhorn, every cell split into 5 x 5: 2565 x 1155 cells of 2 m; lidar on 100.0% of the land ...; land 21.2% of the block (the grid's: 21.6%); 0 cells of the sea classes raised to land, 59767 of the other classes water; land 0.5 to 125.4 m (the grid's: to 123.6 m)", "reusing render_final_section_lidar.npz", "for the caption: vertical exaggeration x2.8 on land ...; 2 m grid; Land: LiDAR for Scotland Phase 1 - DTM, Scottish Government (Open Government Licence), 1 m; terrain tiles of Mapterhorn"; the same file twice over is byte for byte the same. T=anavyssos: "no lidar window for anavyssos ...: the block is drawn from its grid", "reusing render_final_section.npz"
 make site-reports-lidar Q=final J=5 F=--habitats   # 70 "done", "failed:" empty; from the saved lidar renders 10 min (a first time, tracing: J=2, 32 min); no WARNING in output/logs/section_final_site-reports_habitats_lidar_<t>.log
 make web T=bilbao_lsi_1 F="--set paths.web_dir=/tmp/web"   # (into a folder of its own: output/web is the site of before) "lidar block: es_euskadi, every cell split into 7 x 7: 2793 x 1260 cells of 1.43 m", "block through shoreline and TE_086: front 3.99 km, 1.80 km deep, 2793 x 1260 cells of 1.43 m, seen looking towards 188 deg; heights -15.7 to 276.6 m, base -60 m, x2, steps of 10 m", "mesh 931 x 420 (every 3. cell), 1.9 MiB; 22 classes", "6 samples in the block"; 15 s
-make web-all J=6                             # (not run since the lidar windows of 2026-12-23: it would now build 70 blocks from lidar) 115 "done", no "FAILED", "sites/index.json: 115 sites; the pages copied again"; was 1 min; no Traceback or WARNING in output/logs/web_<t>.log
-make web-serve                               # "http://localhost:8000/block.html?id=..." for every site; block.html: "115 of 115 land-sea transects"; ?id=024-01_bilbao: the block with four labels, "448,102 samples · About 717 ha · Full block before cutting", 23 rows in the chart
+make web-vendor                              # nine "have ..., skipped" lines (the first time: nine downloads, 2.5 MB into data/raw/web_vendor)
+make web-all J=6                             # (last run by the user on 2026-12-23 20:28, after the lidar windows: 70 blocks from lidar) 115 "done", no "FAILED", "sites/index.json: 115 sites; the pages, the libraries and the menu copied again"; no Traceback or WARNING in output/logs/web_<t>.log
+python scripts/60_web_3d.py --index          # the list, the pages, vendor/ and menu.html again, no block built: "sites/index.json: 115 sites; the pages, the libraries and the menu copied again"; grep -c dropdown-item output/web/menu.html: 21
+make web-serve                               # "http://localhost:8000/block.html?id=..." for every site; block.html: "115 of 115 land-sea transects"; ?country=France: "14 of 14 ... in France"; ?id=018-01_st_abbs: the block with four labels; ...&view=notes: the figure; hub.html: the hub's green navbar, "3D Maps" opens with 20 countries (needs the network); in the browser's network panel block.html asks localhost only
 ```
 
-## Status and next steps (2026-12-23)
+## Status and next steps (2026-12-25)
+
+- The web viewer as one element for the TREC Data Hub (2026-12-25, see One element for another site under Decisions
+  and the log): `web/` and `output/web` hold the element (`block.js`, `block.css`), its pages, `vendor/`, `menu.html`,
+  the mock-up `hub.html` and `README.md` with the steps for the hub; `make web-serve`, then
+  `http://localhost:8000/hub.html`. The blocks, records and figures in `output/web` are the user's build of
+  2026-12-23 20:28 (70 from lidar, 45 from the grid; 121 MB): none was built again, only the pages, the libraries
+  and the menu were copied (`--index`). `output/web/hub_screenshot.png` is the mock-up with the menu open over
+  Bergen 1. The user has not seen it. Open, said to the user:
+  - `mapSearch.cgi` and the hub's other data pages need a sign-in and were not read: the hub's technology is that
+    of its public pages. Nothing was tried on the hub itself; the mock-up runs under the hub's own stylesheets
+    and scripts on localhost.
+  - Where "3D Maps" stands in the navbar (after "Browse" in the mock-up), its entries (all, then by country), its
+    icon and the page's name (`/maps3d.cgi`) are the agent's; `hub` in `web.yml`.
+  - Who may see the blocks on the hub is the consortium's to say; behind the sign-in the folder needs the
+    protection too (`web/README.md`, step 4).
+  - Typeface in the hub: the hub's own unless its page adds `fonts.css` (the mock-up shows Plex).
+  - `notes.html?id=` is now `block.html?id=...&view=notes` (the old address still answers); `block.mjs` is
+    `block.js`.
+  - Not committed: `config/web.yml`, `trecmaps/web.py`, `scripts/60_web_3d.py`, `scripts/07_get_web_vendor.py`
+    (new), `web/block.js` (new; `web/block.mjs` deleted: a rename), `web/block.css`, `block.html`, `notes.html`,
+    `fonts.css`, `hub.html`, `README.md` (new), `Makefile`, `README.md`, `data/README.md`, this file.
 
 - Lidar terrain (2026-12-23, see Lidar terrain in the blocks under Decisions and the log): 70 transects have a
   lidar window (`data/raw/lidar` -> `/mnt/data/datasets/spatial_data/lidar`, 2.0 GB), and their site reports
@@ -1496,16 +1616,15 @@ make web-serve                               # "http://localhost:8000/block.html
   - The coast of a lidar block follows rules the agent set and tested against the recorded shore distances
     (see Decisions); the intertidal flats are sea. A bridge is flattened only when it stands 25 m over its ground.
   - Only the site reports were asked for and made: the section pages, the paper panels and the front and side
-    views of those 70 are still from GLO-30 (`--lidar` works for each), and so is the web site, whose notes pages
-    show the site-report figures of before (`make web-all` would build 70 blocks from lidar and copy the new figures).
+    views of those 70 are still from GLO-30 (`--lidar` works for each). (The web site: the user ran `make web-all`
+    that evening, 20:28 by the files' dates, before the commit d3175a7: 70 blocks from lidar, the new figures.)
   - Without lidar: Greece, Italy, Croatia, Montenegro, Ireland, Latvia, Lithuania, Sopot 2 (the leads are under
     Decisions).
   - Sylt 2's TE_017 on land: issue #1 has, since 2026-12-23, the answer to "is it a code problem" (no: the site
     coordinates of the export; the code can work around it) and a fix for Sylt 2 alone that needs no download
     (see the log). Not implemented: the user asked for the issue and the answer.
-  - Not committed: `config/rem.yml`, `trecmaps/rem.py`, `fetch.py`, `terrain.py`, `compose.py`,
-    `scripts/05_get_lidar.py`, `30_render_3d.py`, `50_rem.py`, `60_web_3d.py`, `Makefile`, `README.md`,
-    `data/README.md`, this file.
+  - (Settled 2026-12-23: the user committed the lidar work as d3175a7 "lidar ready and running for 70 sites";
+    this file's entries on Sylt 2's issue came after it and are not committed.)
 - The working copy is `/mnt/data/projects/trec-maps` (2026-12-23, see the log and Gotchas): at f58f8c9 like
   origin and the Dropbox folder, with all of the Dropbox folder's `data/`, `output/` and loose folders (a second
   checksum run of rsync found nothing left to copy). Checked there: `make check` (forge3d 1.52.0 gpu True),
@@ -3154,6 +3273,14 @@ Checked again for it, on the event export and the grids:
   position is 1.98 km from it. It lies inside the present grid box.
 - TE_017 is the only station of the 115 transects on a land cell of its grid (`z_grid` >= 0 in `stations.csv`).
 
+Which files (the user, after the answer: "you use the latest events file as a source?"): the events (places,
+`cable_out`, sounder, counts) are from `data/TREC_event_data_export-events.csv` of 2026-12-18 15:27 (5 541 rows, 5 163
+with a site ID), the only event export on this machine (the Dropbox copy and `../trec-eo/data/raw/` hold the same
+file, byte for byte). The station's site coordinates and its recorded depth are not from it: the event export has no
+site columns, so they are the xlsx exports' of 2026-11-02 (marine) and 2026-10-22 (samples). A correction of the
+site coordinates in the portal after those dates would not be seen here. The comment on the issue was edited to say
+so (it had said "the site coordinates in the portal").
+
 The fix proposed there: (1) at the source, the site coordinates in the portal; (2) in the code for Sylt 2 alone:
 an option of `load_marine_stations` to place a station at its events (median start of the rosette events, else
 of all offshore events), turned on in `auto.overrides.sylt_lsi_2` with margins that keep the new grid box inside
@@ -3162,3 +3289,30 @@ east and 260 m further north, and the EEA service answers 403), then grid, table
 again (the cut becomes 0.8 km of sea instead of 2.7 km that is 80% land: new renders); (3) the rule for every
 station is a separate decision (10 of 188 stations over 2 km from their events).
 
+### 2026-12-25 — the web viewer as one element, for the TREC Data Hub's "3D Maps" menu
+
+Request: "check this https://trec.embl.de/ for the technology https://trec.embl.de/mapSearch.cgi . improve the web to
+easily ported in this website as a 3D Maps dropdown menu"
+
+Readings, the agent's (see One element for another site under Interactive 3D block): "the technology" as what the
+hub is built with, read from its public pages (the map search itself needs a sign-in); "easily ported" as one
+folder to copy, one page with two lines, one `<li>` for the navbar, with nothing that meets the hub's own
+libraries; "a 3D Maps dropdown menu" as a menu of the navbar like "Browse": all transects, then by country.
+
+Done: `web/block.js` (the element; `block.mjs` renamed and its head written again: shadow tree, the three views
+in one template, addresses and attributes, the country list), `web/block.css` (for the shadow tree: `:host`,
+container units), `web/block.html` and `notes.html` (the element and nothing else), `web/fonts.css`,
+`web/hub.html` (the mock-up), `web/README.md`; `config/web.yml` (`paths.vendor`, `vendor`, `hub`);
+`scripts/07_get_web_vendor.py`; `web.copy_pages` (the libraries, the rewrite, the menu), `web.write_menu`;
+`make web-vendor`; README, `data/README.md`. Nine files fetched once into `data/raw/web_vendor` (2.5 MB, from
+unpkg: three.js 0.188.0, IBM Plex Sans 2.0.0, their licences). `output/web`: the pages, `vendor/` and
+`menu.html` copied (`60_web_3d.py --index`); `block.mjs` removed there by hand. No block, record or figure was
+built again; no figure, grid or table of the transects changed.
+
+Checked: see Decisions (all 115 pages opened; the interactions on `hub.html` and under the hub's whole head; the
+menu; widths; a bare holder with attributes).
+
+On the way: the rename was first made with `git mv`, which stages; unstaged again (`git restore --staged`), the
+index is as the user left it. This file's Status and Verify said the web site had not been built since the lidar
+windows: it had, by the user, on 2026-12-23 at 20:28 (corrected). A `page.css` for the standalone pages became
+`fonts.css` and two lines of style in the pages, so that the hub's page can take the typeface alone.

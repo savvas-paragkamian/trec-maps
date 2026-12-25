@@ -175,6 +175,7 @@ Steps, each a thin script over `trecmaps/`:
 | 2 | `02_get_landcover.py` | `data/raw/landcover/worldcover_2021_<transect>_<tile>.tif` |
 | 3 | `03_get_coastal_zones.py` | `data/raw/coastal_zones/cz_2018_<transect>.geojson.gz`: the Coastal Zones polygons cut to the grid box (`--dry-run` counts them; re-fetched when the grid box grows) |
 | 6 | `06_get_seabed_habitats.py` | `data/raw/seabed_habitats/euseamap_2025_<transect>.geojson.gz`: the EUSeaMap 2025 polygons cut to the grid box, from the product on disk (`paths.euseamap`; no network; `--dry-run` counts them; cut again when the grid box grows). Not part of `make pilot` / `maps` / `all`; read by `30_render_3d.py --habitats` |
+| 7 | `07_get_web_vendor.py` | `data/raw/web_vendor/`: three.js and IBM Plex Sans for the interactive blocks, at the versions of `config/web.yml` (`--dry-run`; once; `make web-vendor`) |
 | 10 | `10_build_grid.py` | `data/derived/<transect>/grid.npz`, `z.tif`, `grid.json`: DEM, bathymetry, land cover and Coastal Zones on one metric grid, merged with a land mask (rebuilt when the box changed or the Coastal Zones file is new) |
 | 20 | `20_profile_2d.py` | `path.json` (the path, marine legs routed around land), `profile.csv`, `land_samples.csv`, `stations.csv`, `output/<id>/<id>_profile.png/.pdf` |
 | 21 | `21_profile_schematic.py` | `output/<id>/<id>_schematic.png/.pdf` (from the step-20 tables) |
@@ -258,17 +259,21 @@ inland) is pooled with soil 3, Tallinn 1's second sediment position with the sed
 
 A workflow of its own, apart from the figures (`config/web.yml`, `trecmaps/web.py`, `scripts/60_web_3d.py`, the
 pages in `web/`): a static web page on which the block of a transect's section view is a solid that can be
-turned, cut and read by elevation, and a notes page with the transect's figure. The pages follow Brian Busch's
+turned, cut and read by elevation, and a notes view with the transect's figure. The pages follow Brian Busch's
 [Scent Strata](https://buschbrian.github.io/projects/scent-strata/) and its
 [notes](https://buschbrian.github.io/notes/grand-staircase-scent-strata/). Made for all 115 transects. A transect with a lidar window (70 have one, see Lidar terrain) gets its block from it
-when the block is built; the site in `output/web` was built before those windows were fetched, with lidar for Bilbao 1
-alone.
+when the block is built; the site in `output/web` has 70 blocks from lidar and 45 from the grid (121 MB).
+
+The viewer is one custom element, `<trec-block>`, and the site one folder that asks nothing of another host, so
+that another site's page can hold it: [`web/README.md`](web/README.md) has the steps for the TREC Data Hub
+(trec.embl.de), where it would be a "3D Maps" menu of the navbar, and `hub.html` shows that in a mock-up.
 
 ```bash
+make web-vendor                  # three.js and the typeface into data/raw/web_vendor (once; the workflow's only network step)
 make lidar-grid T=bilbao_lsi_1   # the lidar window over the transect's grid (config/rem.yml; once; make lidar-all for every transect)
 make web T=bilbao_lsi_1          # one block's files and the pages in output/web (3 to 10 s; no GPU)
-make web-all J=6                 # every transect, six at a time (1 min, 39 MB), then the list of the sites; logs in output/logs/web_<t>.log
-make web-serve                   # http://localhost:8000/block.html (the list) or ...?id=024-01_bilbao   (Ctrl-C stops it)
+make web-all J=6                 # every transect, six at a time (1 min), then the list of the sites, the pages, vendor/ and the menu; logs in output/logs/web_<t>.log
+make web-serve                   # http://localhost:8000/block.html (the list), ...?id=024-01_bilbao, .../hub.html (the mock-up)   (Ctrl-C stops it)
 ```
 
 - **The block** is the one of the section figures: cut along the line from the land transect to the nearest
@@ -286,22 +291,32 @@ make web-serve                   # http://localhost:8000/block.html (the list) o
   occupies (the middle 80% of its samples, a dot at their mean) and its share of the block or of the band; a
   class can be isolated. A list of the samples gives each one's distance from the shore, its number of samples
   and the height of the block at its place.
-- **The notes page** (`notes.html?id=...`) shows the transect's site-report figure with its vertical
-  exaggeration, how to read it, what the interactive block adds, and the sources.
+- **The notes** (`block.html?id=...&view=notes`; `notes.html?id=...` still answers) show the transect's
+  site-report figure with its vertical exaggeration, how to read it, what the interactive block adds, and the
+  sources.
 - **Type and colour** are TREC's: IBM Plex Sans, the typeface of EMBL's and TREC's materials, and the two greens
   of the TREC visual tag (`#009f4d` for the titles, `#007b53` for buttons and chosen things) with EMBL's
-  darkest green for the text; all set at the head of `web/block.css`. The font comes from IBM's package on
-  the same CDN as three.js (Helvetica or Arial stand in without it).
+  darkest green for the text; the colours are set at the head of `web/block.css`, the typeface by the page
+  (`web/fonts.css`, from the copy in `vendor/plex/`; in another site the element takes that site's typeface
+  unless its page asks for this one).
 - **The list** (`block.html` without an id) names every transect with its country, station, the length of its
-  cut and its terrain, and filters them by a word.
+  cut and its terrain, and filters them by a word; `?country=France` lists a country's.
+- **In another site** (`web/README.md`): `<script type="module" src=".../block.js"></script>` and
+  `<trec-block></trec-block>` on a page of that site. The element keeps its markup and styles in a shadow tree
+  (the site's Bootstrap and its own styles do not meet), follows its own width instead of the window's, finds
+  its files beside `block.js` (or under its `base` attribute) and makes its links to the page it is on.
+  `menu.html` is the menu for the site's navbar: all transects, then one entry a country, in Bootstrap 4
+  markup as the TREC Data Hub's own menus (`hub` in `config/web.yml`: the page's address, the label, the icon).
 - **Vertical scale:** a block opens at the largest of 1, 2, 4 and 8 times that keeps it under a fifth of its
   front's length: 8 times for 72 of the 115, 4 for 27, 2 for 9, 1 for 7 (high relief or deep water).
-- **Files:** `output/web/block.html`, `block.css`, `block.mjs`, `notes.html` (the pages, copied from `web/`),
+- **Files:** `output/web/block.js` and `block.css` (the element), `block.html`, `notes.html`, `hub.html`,
+  `fonts.css`, `README.md` (copied from `web/`), `vendor/` (three.js and the typeface), `menu.html`,
   `sites/<id>.json` (a site's classes, samples, scales and texts), `sites/index.json` (the list),
   `blocks/<id>.bin` (the block: heights of the mesh, class and light of every cell, gzipped),
   `figures/<id>.jpg`. The block is drawn with
-  [three.js](https://threejs.org), which comes from a CDN at the version pinned in `web/block.html`, so
-  looking at the page needs the network.
+  [three.js](https://threejs.org), kept with the site at the version pinned in `config/web.yml`
+  (`scripts/07_get_web_vendor.py` fetches it once), so looking at the pages needs no network; only the
+  mock-up `hub.html` does, which loads the hub's own styles from trec.embl.de.
 - **With a lidar window** the cut's cells are split (to 1 m at the finest, 4 M cells at most) and the land's heights
   and coastline are the lidar's, as in the figures drawn with `--lidar`. **Without one** the block is cut from the
   transect's grid (GLO-30 and EMODnet, 10 m cells); without the seabed extract (`make seabed T=...`) the sea floor

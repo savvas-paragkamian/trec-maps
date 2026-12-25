@@ -1,0 +1,13 @@
+/* IBM Plex Sans for the TREC 3D blocks: the typeface of EMBL's and TREC's materials (SIL Open Font License 1.1;
+   vendor/plex/, from IBM's package, scripts/07_get_web_vendor.py). A copy installed on the reader's machine is taken
+   first. A typeface cannot be declared inside an element's shadow tree, hence in a file of its own, for the page that
+   holds <trec-block>: block.html has it; another site's page takes it if it wants the element in this face
+   (font-family: "IBM Plex Sans", sans-serif on the element) and leaves it out for its own. */
+@font-face { font-family: "IBM Plex Sans"; font-style: normal; font-weight: 400; font-display: swap;
+  src: local("IBM Plex Sans"), local("IBMPlexSans"), url("vendor/plex/IBMPlexSans-Regular.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Sans"; font-style: italic; font-weight: 400; font-display: swap;
+  src: local("IBM Plex Sans Italic"), local("IBMPlexSans-Italic"), url("vendor/plex/IBMPlexSans-Italic.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Sans"; font-style: normal; font-weight: 500; font-display: swap;
+  src: local("IBM Plex Sans Medium"), local("IBMPlexSans-Medium"), url("vendor/plex/IBMPlexSans-Medium.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Sans"; font-style: normal; font-weight: 600; font-display: swap;
+  src: local("IBM Plex Sans SemiBold"), local("IBMPlexSans-SemiBold"), url("vendor/plex/IBMPlexSans-SemiBold.woff2") format("woff2"); }

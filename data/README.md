@@ -40,6 +40,9 @@ the consortium's consent; the downloads are rebuilt by the scripts).
   `<source>/<source>_<transect>_grid.tif` is the window over a transect's grid (`scripts/05_get_lidar.py --grid`,
   `make lidar-all`: 70 windows, 2.0 GB), with a note beside a window cut from terrain tiles (`.json`: its sources,
   their producers and licences, the zoom, the date); `<source>_<transect>.tif` is the 1 m window of the REM.
+- `raw/web_vendor/`: three.js and IBM Plex Sans, the libraries of the interactive 3D blocks, at the versions of
+  `config/web.yml` (`scripts/07_get_web_vendor.py`, `make web-vendor`; 2.5 MB). `scripts/60_web_3d.py` copies
+  them into `output/web/vendor/`, so the site asks nothing of another host.
 - `derived/_cache/`: the exports as pickles (rebuilt when an xlsx is newer).
 - `derived/<transect>/`: merged land-sea grid (`z.tif`, `grid.npz`, `grid.json`),
   profile tables (`profile.csv`, `land_samples.csv`, `stations.csv`) and render caches.

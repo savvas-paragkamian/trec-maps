@@ -1,21 +1,13 @@
-/* The pages of the TREC 3D blocks (block.html, notes.html). The layout follows Brian Busch's "Scent Strata":
-   a paper page, hairlines, small capitals for the labels, text buttons. Type and greens are TREC's own:
-   IBM Plex Sans, the typeface of EMBL's and TREC's materials (the TREC visual tag's manual and media kit are
-   set in it), and the two greens of the TREC visual tag with EMBL's darkest green for the running text. */
-
-/* IBM Plex Sans (SIL Open Font License 1.1) from IBM's own package on a CDN, at the version the pages were tested
-   with; a copy installed on the reader's machine is taken first, Helvetica or Arial stand in without the network. */
-@font-face { font-family: "IBM Plex Sans"; font-style: normal; font-weight: 400; font-display: swap;
-  src: local("IBM Plex Sans"), local("IBMPlexSans"), url("https://unpkg.com/@ibm/plex-sans@2.0.0/fonts/complete/woff2/IBMPlexSans-Regular.woff2") format("woff2"); }
-@font-face { font-family: "IBM Plex Sans"; font-style: italic; font-weight: 400; font-display: swap;
-  src: local("IBM Plex Sans Italic"), local("IBMPlexSans-Italic"), url("https://unpkg.com/@ibm/plex-sans@2.0.0/fonts/complete/woff2/IBMPlexSans-Italic.woff2") format("woff2"); }
-@font-face { font-family: "IBM Plex Sans"; font-style: normal; font-weight: 500; font-display: swap;
-  src: local("IBM Plex Sans Medium"), local("IBMPlexSans-Medium"), url("https://unpkg.com/@ibm/plex-sans@2.0.0/fonts/complete/woff2/IBMPlexSans-Medium.woff2") format("woff2"); }
-@font-face { font-family: "IBM Plex Sans"; font-style: normal; font-weight: 600; font-display: swap;
-  src: local("IBM Plex Sans SemiBold"), local("IBMPlexSans-SemiBold"), url("https://unpkg.com/@ibm/plex-sans@2.0.0/fonts/complete/woff2/IBMPlexSans-SemiBold.woff2") format("woff2"); }
+/* The styles of <trec-block>, the element of the TREC 3D blocks (block.js), loaded into its shadow tree: nothing here
+   reaches the page that holds the element, and that page's styles do not reach in, but for what an element inherits
+   (the typeface: the holder's). Sizes follow the element's own width (container units), not the window's.
+   The layout follows Brian Busch's "Scent Strata": a paper page, hairlines, small capitals for the labels, text
+   buttons. The greens are those of the TREC visual tag, with EMBL's darkest green for the running text.
+   A holder may set, on the element: --trec3d-height (the height it gives the element, 100svh by default) and any of
+   the colours below. */
 
 * { box-sizing: border-box; }
-:root {
+:host {
   --paper: #f7f4ee;                   /* the figures' page */
   --trec: #009f4d;                    /* TREC green: the upper half of the visual tag, the headlines of the media kit */
   --deep: #007b53;                    /* TREC's dark green, the tag's lower half: buttons, chosen things, small headings */
@@ -24,11 +16,15 @@
   --line: #d0d0ce;                    /* EMBL's lightest grey: hairlines */
   --wash: #e3ebd3;                    /* a chosen row: EMBL's lightest green (#d0debb), paler */
   --rust: #b65417;                    /* EMBL's dark orange: the elevation band */
-  --track: clamp(128px, 12vw, 172px);
-  font-family: "IBM Plex Sans", Helvetica, Arial, sans-serif;
+  --track: clamp(128px, 12cqw, 172px);
+  display: block; container-type: inline-size;
+  color: var(--ink); background: var(--paper);
+  /* what a holder's page hands down and the element does not take (Bootstrap: 1rem, 1.5, grey, a weight) */
+  font-size: 15px; font-weight: 400; font-style: normal; line-height: normal; letter-spacing: normal; text-align: left;
+  font-variant-numeric: tabular-nums;
 }
-body { margin: auto; padding: 0 3.6vw; max-width: 1750px; color: var(--ink); background: var(--paper); font-size: 15px;
-       font-variant-numeric: tabular-nums; }
+.page { margin: 0 auto; padding: 0 3.6cqw; max-width: 1750px; }
+.page[hidden], [hidden] { display: none !important; }
 header, footer, .title, .cut, .ends, .mapkey, .climb, #mix, .specimen { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 header, footer { min-height: 54px; font-size: 13px; font-weight: 500; }
 header { border-bottom: 1px solid var(--line); }
@@ -38,13 +34,14 @@ select, button, a { font: inherit; color: inherit; background: transparent; bord
 button:hover, a:hover { text-decoration: underline; text-underline-offset: 4px; }
 :focus-visible { outline: 3px solid #f49e17; outline-offset: 2px; }
 h1, h2, h3, p { margin: 0; }
-h1 { font-size: clamp(42px, 4vw, 68px); font-weight: 600; letter-spacing: -.02em; line-height: 1.06; color: var(--trec); }
-h2 { font-size: clamp(23px, 1.8vw, 30px); line-height: 1.12; letter-spacing: -.012em; font-weight: 600; color: var(--deep); }
+h1 { font-size: clamp(42px, 4cqw, 68px); font-weight: 600; letter-spacing: -.02em; line-height: 1.06; color: var(--trec); }
+h2 { font-size: clamp(23px, 1.8cqw, 30px); line-height: 1.12; letter-spacing: -.012em; font-weight: 600; color: var(--deep); }
 h3 { font-weight: 600; font-size: 17px; letter-spacing: -.005em; margin-top: 18px; color: var(--deep); }
 p { line-height: 1.45; color: var(--soft); margin-top: 8px; }
 
 /* the block's page */
-main { display: grid; grid-template-columns: minmax(0, 1fr) clamp(350px, 30vw, 475px); gap: 2.6vw; padding: 26px 0; min-height: calc(100svh - 108px); }
+main { display: grid; grid-template-columns: minmax(0, 1fr) clamp(350px, 30cqw, 475px); gap: 2.6cqw; padding: 26px 0;
+       min-height: calc(var(--trec3d-height, 100svh) - 108px); }
 section { display: flex; flex-direction: column; min-width: 0; }
 #reset { color: var(--deep); font-size: 13px; white-space: nowrap; align-self: flex-start; margin-top: 10px; text-decoration: underline; text-underline-offset: 4px; }
 .views { display: flex; align-items: center; margin-top: 18px; font-size: 13px; gap: 4px; }
@@ -52,7 +49,7 @@ section { display: flex; flex-direction: column; min-width: 0; }
 .views button:hover, .views button[aria-pressed=true] { background: var(--deep); border-color: var(--deep); color: #fff; text-decoration: none; }
 .views label { margin-left: auto; color: var(--soft); font-size: 12px; }
 #scale { padding: 7px 4px; border: 1px solid var(--line); font-weight: 600; }
-#stage { position: relative; min-height: clamp(390px, 32vw, 555px); flex: 1; }
+#stage { position: relative; min-height: clamp(390px, 32cqw, 555px); flex: 1; }
 #terrain { position: absolute; width: 100%; height: calc(100% - 32px); touch-action: none; cursor: grab; filter: drop-shadow(0 10px 7px #3b2a1a30); }
 #terrain:active { cursor: grabbing; }
 #message, .hint { position: absolute; top: 45%; width: 100%; text-align: center; pointer-events: none; }
@@ -65,7 +62,7 @@ section { display: flex; flex-direction: column; min-width: 0; }
 #marks .ring { fill: #fff; stroke-width: 2.6; }
 #marks .cast { stroke-width: 1.8; stroke-dasharray: 4 3; fill: none; }
 #labels span { position: absolute; transform: translate(-50%, -50%); font-size: 12px; font-weight: 600; white-space: nowrap;
-               background: #f7f4eef5; padding: 3px 5px; }
+               background: color-mix(in srgb, var(--paper) 96%, transparent); padding: 3px 5px; }
 #labels.nonames span, #labels.nonames .leader { display: none; }
 #north { right: 10px; top: 12px; text-align: center; font-weight: 600; font-size: 12px; color: var(--deep); }
 #north i { display: block; margin-top: 5px; width: 22px; height: 22px; clip-path: polygon(50% 0, 83% 100%, 50% 75%, 17% 100%); background: var(--deep); }
@@ -92,7 +89,7 @@ output { font-size: 13px; font-weight: 400; color: var(--ink); }
 #reading { font-size: 13px; color: var(--soft); margin: 0 0 8px; min-height: 18px; }
 #profile { height: 104px; width: 100%; cursor: crosshair; }
 .ends { margin-left: 52px; font-weight: 500; }
-aside { min-width: 0; border-left: 1px solid var(--line); padding-left: 2.5vw; }
+aside { min-width: 0; border-left: 1px solid var(--line); padding-left: 2.5cqw; }
 .specimen { min-height: 104px; justify-content: start; gap: 18px; align-items: stretch; }
 #plate { flex: none; width: 23%; min-height: 96px; border: 1px solid #0a503233; box-shadow: inset 0 0 0 5px var(--paper), inset 0 0 0 6px #0a503222; }
 #number { color: var(--soft); margin-bottom: 9px; }
@@ -130,12 +127,13 @@ dialog { background: var(--paper); color: inherit; border: 1px solid var(--line)
 dialog::backdrop { background: #0a5032cc; }
 dialog a { display: block; margin-top: 16px; text-decoration: underline; }
 dialog form { float: right; }
-#list { max-width: 980px; margin: 6vh auto; width: 100%; }
-#list h1 { font-size: clamp(34px, 3.4vw, 54px); }
+#list { max-width: 980px; margin: 6vh auto; width: 100%; grid-column: 1 / -1; }
+#list h1 { font-size: clamp(34px, 3.4cqw, 54px); }
 #list input { font: inherit; color: inherit; width: 100%; margin: 14px 0 10px; padding: 9px 12px; border: 1px solid var(--line); background: #fff8; }
-#list a { display: grid; grid-template-columns: 62px minmax(150px, 1.3fr) minmax(90px, .8fr) minmax(110px, 1fr) minmax(120px, 1fr); gap: 10px;
+#list > a { display: grid; grid-template-columns: 62px minmax(150px, 1.3fr) minmax(90px, .8fr) minmax(110px, 1fr) minmax(120px, 1fr); gap: 10px;
           align-items: baseline; padding: 8px 0; border-top: 1px solid var(--line); font-size: 14px; }
-#list a:hover { background: #edf0e2; text-decoration: none; }
+#list > a:hover { background: #edf0e2; text-decoration: none; }
+#list .all { display: inline; text-decoration: underline; text-underline-offset: 4px; color: var(--deep); }
 #list a small { font-size: 11px; letter-spacing: .08em; font-weight: 600; color: var(--soft); }
 #list a b { font-weight: 600; color: var(--deep); }
 #list a span { color: var(--soft); font-size: 13px; }
@@ -143,7 +141,7 @@ dialog form { float: right; }
 /* the notes page */
 article { max-width: 760px; margin: 0 auto; padding: 46px 0 60px; }
 article h1 { font-weight: 500; margin-top: 14px; }
-article .lede { font-size: clamp(18px, 1.5vw, 21px); line-height: 1.5; margin-top: 18px; }
+article .lede { font-size: clamp(18px, 1.5cqw, 21px); line-height: 1.5; margin-top: 18px; }
 article .links { display: flex; flex-wrap: wrap; gap: 8px 22px; margin: 18px 0 26px; }
 article .links a, article p a { text-decoration: underline; text-underline-offset: 4px; color: var(--deep); }
 article details { border-block: 1px solid var(--line); padding: 14px 0; }
@@ -153,7 +151,7 @@ article details[open] summary:after { content: "–"; }
 article dl { display: grid; grid-template-columns: 130px 1fr; gap: 6px 14px; margin: 14px 0 0; font-size: 14px; }
 article dt { color: var(--soft); }
 article dd { margin: 0; }
-article figure { margin: 34px calc(50% - min(47vw, 560px)); }
+article figure { margin: 34px calc(50% - min(47cqw, 560px)); }
 article figure img { width: 100%; height: auto; display: block; background: #fff; border: 1px solid var(--line); border-radius: 14px; }
 article figcaption { font-size: 12px; color: var(--soft); margin-top: 8px; text-align: center; }
 article h2 { margin-top: 34px; font-weight: 500; }
@@ -161,14 +159,14 @@ article p { font-size: 16px; line-height: 1.6; margin-top: 12px; }
 article ul { color: var(--soft); line-height: 1.6; padding-left: 20px; }
 article .sources p { font-size: 13.5px; line-height: 1.5; }
 
-@media (max-width: 940px) {
+@container (max-width: 940px) {
   header span { display: none; }
   main { display: block; padding: 20px 0; }
   header, footer { min-height: 48px; flex-wrap: wrap; padding: 12px 0; }
-  h1 { font-size: clamp(34px, 8vw, 55px); }
+  h1 { font-size: clamp(34px, 8cqw, 55px); }
   .title { display: block; position: relative; }
   #reset { position: absolute; right: 0; top: 0; font-size: 12px; }
-  #stage { min-height: clamp(304px, 70vw, 445px); }
+  #stage { min-height: clamp(304px, 70cqw, 445px); }
   .hint, #labels span { font-size: 11px; }
   aside { border-left: 0; border-top: 1px solid var(--line); margin-top: 20px; padding: 10px 0 0; }
   .cut, output, p, #about { font-size: 13px; }
@@ -179,14 +177,14 @@ article .sources p { font-size: 13.5px; line-height: 1.5; }
   .views { flex-wrap: wrap; }
   article figure { margin-inline: 0; }
 }
-@media (max-width: 640px) {
+@container (max-width: 640px) {
   #list a { grid-template-columns: 54px 1fr 1fr; }
   #list a span:nth-of-type(n + 2) { display: none; }
 }
-@media (max-width: 510px) {
+@container (max-width: 510px) {
   .views { font-size: 12px; }
   .views button { padding: 9px; }
   .views label { margin-left: 0; font-size: 11px; }
   #reading, .hint { font-size: 11px; min-height: 28px; }
-  :root { --track: 110px; }
+  .page { --track: 110px; }
 }

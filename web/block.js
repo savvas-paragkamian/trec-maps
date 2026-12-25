@@ -1,10 +1,19 @@
-// The interactive 3D block of a TREC transect (block.html): reads sites/<id>.json and blocks/<id>.bin, written by
-// scripts/60_web_3d.py, and draws the block with three.js. The page and its ways of reading a block (the band of
-// elevations, the cut from the front with its profile, the chart of ranges) follow Brian Busch's "Scent Strata".
-import * as T from "three";
-import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+// <trec-block>: the interactive 3D block of a TREC transect, as one element that any page can hold.
+//   <script type="module" src=".../block.js"></script>  <trec-block></trec-block>
+// It reads sites/<id>.json and blocks/<id>.bin, written by scripts/60_web_3d.py, and draws the block with three.js.
+// What it shows it takes from the address of the page that holds it: nothing = the list of the transects (?country=,
+// ?q= narrow it), ?id=<site id>_<site> = that block, ?id=...&view=notes = its figure, how to read it and the sources.
+// Attributes (all optional): base = the folder of sites/, blocks/ and figures/ (default: this file's own folder);
+// page = the address its links go to (default: the page it is on); site, view = instead of ?id= and ?view=;
+// standalone = the page is the element's own (it then sets the page's title).
+// Everything it needs lies beside this file (block.css, vendor/): no import map, no request to another host. Its
+// markup and styles live in a shadow tree, so the holder's styles and scripts and its own do not meet.
+// The page and its ways of reading a block (the band of elevations, the cut from the front with its profile, the
+// chart of ranges) follow Brian Busch's "Scent Strata".
+import * as T from "./vendor/three/three.module.js";
+import { OrbitControls } from "./vendor/three/OrbitControls.js";
 
-const $ = (s) => document.querySelector(s);
+const HOME = new URL(".", import.meta.url);                    // the folder of the element's files
 const el = (tag, props = {}, ...kids) => {
   const e = Object.assign(document.createElement(tag), props);
   e.append(...kids);
@@ -18,23 +27,167 @@ const svg = (tag, attrs = {}) => {
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const fmt = (v, digits = 0) => v.toLocaleString("en-GB", { minimumFractionDigits: digits, maximumFractionDigits: digits });
 const metres = (m) => (Math.abs(m) < 0.05 ? "0" : fmt(m, Number.isInteger(m) ? 0 : 1)).replace("-", "−");
-const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();   // the page's colours are block.css's
-const json = async (url) => {
-  const r = await fetch(url);
-  if (!r.ok) throw new Error(`${url}: ${r.status}`);
-  return r.json();
-};
 
-const id = new URLSearchParams(location.search).get("id");
-$("#info").onclick = () => $("dialog").showModal();
-try {
-  if (!id) {                                                   // no site asked for: the list of those there are
+const MARKUP = `
+  <header>
+    <a id="home">←&nbsp; TREC transects in 3D</a>
+    <span id="kicker"></span>
+    <button type="button" id="info">Field notes</button>
+    <a id="every" hidden>All transects</a>
+  </header>
+  <main>
+    <section>
+      <div class="title">
+        <div>
+          <h1 id="name">TREC transect</h1>
+          <p id="lede"></p>
+        </div>
+        <button type="button" id="reset">Reset view</button>
+      </div>
+      <div class="views" role="group" aria-label="Views and vertical scale">
+        <button type="button" id="overview">Overview</button>
+        <button type="button" id="overhead">Overhead</button>
+        <button type="button" id="edge">Cut face</button>
+        <button type="button" id="transect">Land transect</button>
+        <label for="scale">Vertical scale</label>
+        <select id="scale"></select>
+      </div>
+      <div id="stage">
+        <canvas id="terrain" tabindex="0" aria-label="The block of the transect. Drag or use the arrow keys to turn it. Use plus and minus to zoom. Select a patch to see its class."></canvas>
+        <div role="status" id="message">Loading the block…</div>
+        <div id="labels" aria-hidden="true"><svg id="marks"></svg></div>
+        <span id="pin" hidden></span>
+        <div id="north" role="img" aria-label="North"><span>N</span><i></i></div>
+        <span class="hint">Drag to turn · Select a patch or the cut face</span>
+      </div>
+      <div class="mapkey">
+        <span id="samplekey"></span>
+        <button type="button" id="water" aria-pressed="true">Water</button>
+        <button type="button" id="contours" aria-pressed="false">Contours</button>
+        <button type="button" id="names" aria-pressed="true">Sample names</button>
+      </div>
+      <div class="climb">
+        <button type="button" id="play">Play climb</button>
+        <label for="level" id="band">Elevation</label>
+        <button type="button" id="all" aria-pressed="true">All elevations</button>
+      </div>
+      <input id="level" type="range" aria-label="Centre of the elevation band">
+      <div id="mix"></div>
+      <div id="sample"></div>
+      <div class="cut">
+        <label for="depth">Cross section</label>
+        <output for="depth" id="distance"></output>
+      </div>
+      <input id="depth" type="range" min="0" value="0" aria-label="Distance of the cut from the front of the block">
+      <div id="reading">Trace the profile to find a point on the cut face.</div>
+      <canvas id="profile" role="slider" tabindex="0" aria-label="Position on the exposed face. Use the arrow keys to move and Enter to select the class." aria-valuemin="0"></canvas>
+      <div class="ends"><span id="left"></span><span id="span"></span><span id="right"></span></div>
+    </section>
+    <aside>
+      <div class="specimen">
+        <span id="plate"></span>
+        <div>
+          <div id="number"></div>
+          <h2 id="classname"></h2>
+          <p id="about"></p>
+        </div>
+      </div>
+      <p id="range"></p>
+      <button type="button" id="focus">Isolate this class</button>
+      <div id="absence"></div>
+      <div id="announcement" role="status"></div>
+      <h3>Elevation and depth of each class on the block</h3>
+      <p class="guide">Each bar spans the middle 80% of the class’s samples. The dot marks their mean.</p>
+      <div id="axis"><span>Metres</span><div></div><span id="column">Block</span></div>
+      <div id="ladder" role="group" aria-label="Choose a class"></div>
+      <p class="guide" id="key"></p>
+      <h3>Samples</h3>
+      <p class="guide">Select a sample to see where it stands and the class under it.</p>
+      <div id="samples" role="group" aria-label="Choose a sample"></div>
+    </aside>
+  </main>
+  <article hidden>
+    <div class="kicker" id="over">TREC land-sea transect</div>
+    <h1 id="notesname"></h1>
+    <p class="lede" id="noteslede"></p>
+    <div class="links"><a id="open">Explore the interactive 3D block</a><a id="full" hidden>Open the figure</a></div>
+    <details>
+      <summary>Map details</summary>
+      <dl id="details"></dl>
+    </details>
+    <figure id="figure" hidden><img id="poster" alt=""><figcaption id="caption"></figcaption></figure>
+    <div id="text"></div>
+    <h2>Sources</h2>
+    <div class="sources" id="sources"></div>
+  </article>
+  <footer><span id="credit"></span><a id="notes">The figure, how to read it and the sources →</a></footer>
+  <dialog>
+    <form method="dialog"><button type="submit">Close ×</button></form>
+    <h2>Field notes</h2>
+    <div id="fieldnotes"></div>
+    <a id="notes2">See the figure and the sources →</a>
+  </dialog>`;
+
+class TrecBlock extends HTMLElement {
+  connectedCallback() {
+    if (!this.shadowRoot) start(this);
+  }
+}
+if (!customElements.get("trec-block")) customElements.define("trec-block", TrecBlock);
+
+async function start(host) {
+  const root = host.attachShadow({ mode: "open" });
+  const $ = (s) => root.querySelector(s);
+  const sheet = el("link", { rel: "stylesheet", href: new URL("block.css", HOME).href });
+  const page = el("div", { className: "page", hidden: true });
+  page.innerHTML = MARKUP;
+  root.append(sheet, page);
+  await new Promise((done) => { sheet.onload = sheet.onerror = done; });   // the layout is measured: not before its styles
+  page.hidden = false;
+
+  // what to show and where things are: the holder's attributes, else the page's address and this file's folder
+  const ask = new URLSearchParams(location.search);
+  const id = host.getAttribute("site") ?? ask.get("id"), view = host.getAttribute("view") ?? ask.get("view");
+  const base = host.hasAttribute("base") ? new URL(host.getAttribute("base").replace(/\/?$/, "/"), document.baseURI) : HOME;
+  const here = host.getAttribute("page") || location.pathname;
+  const link = (site, of) => here + (site ? `?id=${encodeURIComponent(site)}${of ? "&view=" + of : ""}` : "");
+  const titled = (text) => { if (host.hasAttribute("standalone")) document.title = text; };
+  const json = async (name) => {
+    const r = await fetch(new URL(name, base));
+    if (!r.ok) throw new Error(`${name}: ${r.status}`);
+    return r.json();
+  };
+  $("#home").href = $("#every").href = link();
+  $("#info").onclick = () => $("dialog").showModal();
+  try {
+    if (!id) await list();
+    else if (view === "notes") notes(await json(`sites/${encodeURIComponent(id)}.json`));
+    else {
+      const site = await json(`sites/${encodeURIComponent(id)}.json`);
+      const response = await fetch(new URL(site.block.file, base));
+      if (!response.ok) throw new Error(`${site.block.file}: ${response.status}`);
+      const bytes = await new Response(response.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+      block(site, bytes, { host, root, $, link, titled });
+      $("#message").textContent = "";
+    }
+  } catch (error) {
+    console.error(error);
+    $("article").hidden = true;
+    $("main").hidden = false;
+    $("#message").textContent = id ? "Could not load this block." : "Could not load the list of the transects.";
+    $("#message").append(" ", el("a", { href: link(), textContent: "All transects →", style: "text-decoration:underline;pointer-events:auto" }));
+  }
+
+  // the list of the sites there are: all, or a country's (?country=), narrowed by the words of the filter (?q= fills it)
+  async function list() {
     const sites = await json("sites/index.json");
-    const rows = sites.map((s) => el("a", { href: `?id=${s.id}` }, el("small", { textContent: s.id.split("_")[0] }),
+    const country = ask.get("country");
+    const mine = country ? sites.filter((s) => s.place === country) : sites;
+    const rows = mine.map((s) => el("a", { href: link(s.id) }, el("small", { textContent: s.id.split("_")[0] }),
       el("b", { textContent: s.title }), el("span", { textContent: s.place }),
       el("span", { textContent: (s.stations || []).join(", ") || "no station" }),
       el("span", { textContent: [s.length_km ? `${s.length_km} km` : "", s.terrain || ""].filter(Boolean).join(" · ") })));
-    const filter = el("input", { type: "search", placeholder: "Filter by site, country or station", ariaLabel: "Filter the transects" });
+    const filter = el("input", { type: "search", placeholder: "Filter by site, country or station", ariaLabel: "Filter the transects", value: ask.get("q") || "" });
     const count = el("p", { className: "guide" });
     const show = () => {
       const words = filter.value.toLowerCase().split(/\s+/).filter(Boolean);
@@ -43,29 +196,45 @@ try {
         row.hidden = !words.every((word) => row.textContent.toLowerCase().includes(word));
         n += !row.hidden;
       });
-      count.textContent = `${n} of ${sites.length} land-sea transects. Each opens as a block to turn, cut and read by elevation.`;
+      count.replaceChildren(`${n} of ${mine.length} land-sea transects${country ? " in " + country : ""}. Each opens as a block to turn, cut and read by elevation.`,
+        ...(country ? [" ", el("a", { className: "all", href: link(), textContent: `All ${sites.length} transects` })] : []));
     };
     filter.oninput = show;
     show();
-    $("main").replaceChildren(el("div", { id: "list" }, el("h1", { textContent: "TREC transects in 3D" }), count, filter, ...rows));
-    $("#info").hidden = true;
-    $("footer").hidden = true;
-    document.title = "TREC transects in 3D";
-  } else {
-    const site = await json(`sites/${encodeURIComponent(id)}.json`);
-    const response = await fetch(site.block.file);
-    if (!response.ok) throw new Error(`${site.block.file}: ${response.status}`);
-    const bytes = await new Response(response.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
-    block(site, bytes);
-    $("#message").textContent = "";
+    $("main").replaceChildren(el("div", { id: "list" }, el("h1", { textContent: "TREC transects in 3D" + (country ? ": " + country : "") }), count, filter, ...rows));
+    $("#info").hidden = $("footer").hidden = true;
+    titled("TREC transects in 3D" + (country ? ": " + country : ""));
   }
-} catch (error) {
-  console.error(error);
-  $("#message").textContent = "Could not load this block.";
-  $("#message").append(" ", el("a", { href: "block.html", textContent: "All transects →", style: "text-decoration:underline;pointer-events:auto" }));
+
+  // the notes of a site: its figure, how to read it, the sources
+  function notes(site) {
+    titled(`${site.title}: the figure and its sources · TREC`);
+    $("main").hidden = $("#info").hidden = true;
+    $("article").hidden = $("#every").hidden = false;
+    $("#home").textContent = "←\u00a0 The interactive block";
+    $("#kicker").textContent = `${site.title}  /  ${site.place}`;
+    $("#over").textContent = site.subtitle;
+    $("#notesname").textContent = site.title;
+    $("#noteslede").textContent = site.notes.lede;
+    for (const a of [$("#home"), $("#open"), $("#notes")]) a.href = link(site.id);
+    $("#notes").textContent = "The interactive block →";
+    $("#details").replaceChildren(...site.details.flatMap(([k, v]) => [el("dt", { textContent: k }), el("dd", { textContent: v })]));
+    if (site.figure) {
+      const file = new URL(site.figure.file, base).href;
+      Object.assign($("#poster"), { src: file, alt: site.figure.alt, width: site.figure.width, height: site.figure.height });
+      $("#caption").textContent = site.notes.caption;
+      $("#figure").hidden = false;
+      Object.assign($("#full"), { href: file, hidden: false });
+    }
+    $("#text").replaceChildren(...site.notes.sections.flatMap((s) => [el("h2", { textContent: s.title }),
+      ...s.text.map((p) => Array.isArray(p) ? el("ul", {}, ...p.map((item) => el("li", { textContent: item }))) : el("p", { textContent: p }))]));
+    $("#sources").replaceChildren(...site.sources.map((s) => el("p", { textContent: s })));
+    $("#credit").textContent = site.credit.join("  /  ");
+  }
 }
 
-function block(site, bytes) {
+function block(site, bytes, { host, root, $, link, titled }) {
+  const css = (name) => getComputedStyle(host).getPropertyValue(name).trim();   // the element's colours are block.css's
   // ------------------------------------------------------------------------- the block's numbers
   const B = site.block, classes = site.classes;
   const w = B.w, h = B.h, tw = B.tw, th = B.th, stride = B.stride, off = stride >> 1;
@@ -268,7 +437,7 @@ function block(site, bytes) {
 
   // ------------------------------------------------------------------------- state
   let selected = order[0], focus = false, probe = w >> 1, inspecting = false, climbing = false, animation, picked = -1;
-  const views = document.querySelectorAll(".views button");
+  const views = root.querySelectorAll(".views button");
   const rows = [], sampleRows = [];
   const cutRow = () => +depth.value;
 
@@ -502,7 +671,7 @@ function block(site, bytes) {
       ctx.fillStyle = css("--rust");
       ctx.fillRect(left, yOf(uniforms.band.value, height), width, 2);
     }
-    ctx.font = `12px ${css("font-family") || "sans-serif"}`;
+    ctx.font = `12px ${getComputedStyle(host).fontFamily || "sans-serif"}`;
     const ticks = [0];
     const up = nice(B.z_max, 2.5);
     for (let v = up; v <= B.z_max; v += up) ticks.push(v);
@@ -681,12 +850,12 @@ function block(site, bytes) {
   }
 
   function bind() {
-    document.title = `${site.title} in 3D · TREC`;
+    titled(`${site.title} in 3D · TREC`);
     $("#kicker").textContent = `${site.title}  /  ${site.place}`;
     $("#name").textContent = site.title;
     $("#lede").textContent = site.lede;
     $("#credit").textContent = site.credit.join("  /  ");
-    for (const a of [$("#notes"), $("#notes2")]) a.href = `notes.html?id=${site.id}`;
+    for (const a of [$("#notes"), $("#notes2")]) a.href = link(site.id, "notes");
     $("#fieldnotes").replaceChildren(...site.field_notes.map((text) => el("p", { textContent: text })));
     $("#contours").textContent = `${B.line_m} m contours`;
     $("#left").textContent = B.ends[0];
@@ -737,11 +906,11 @@ function block(site, bytes) {
     level.oninput = () => showBand(+level.value);
     depth.oninput = cut;
     for (const event of ["pointerdown", "keydown", "wheel"]) {
-      document.addEventListener(event, (e) => { if (e.target !== $("#play")) stop(); }, { capture: true, passive: true });
+      document.addEventListener(event, (e) => { if (e.composedPath()[0] !== $("#play")) stop(); }, { capture: true, passive: true });   // (seen from the page a target inside the element is the element)
     }
     const trace = (e) => inspect(Math.round((e.offsetX - left) / (chart.clientWidth - left) * (w - 1)));
     chart.onpointermove = trace;
-    chart.onpointerleave = () => { if (document.activeElement !== chart) clearProbe(); };
+    chart.onpointerleave = () => { if (root.activeElement !== chart) clearProbe(); };
     chart.onblur = clearProbe;
     chart.onfocus = () => inspect(probe);
     chart.onclick = (e) => { trace(e); select(kind(probe, cutRow())); };
@@ -797,5 +966,5 @@ function block(site, bytes) {
   renderer.setSize(canvas.clientWidth, canvas.clientHeight, false);
   $("#reset").click();
   document.fonts.ready.then(() => { profile(); draw(); });   // the profile's figures and the labels in the page's typeface
-  window.trecBlock = { scene, camera, orbit, site, setView, showBand, select, draw };   // for the console
+  host.block = window.trecBlock = { scene, camera, orbit, site, setView, showBand, select, draw };   // for the console
 }

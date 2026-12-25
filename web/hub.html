@@ -1,0 +1,88 @@
+<!doctype html>
+<!-- A mock-up, not the hub. The navbar and the footer are those of the TREC Data Hub's public home page (trec.embl.de,
+     as served on 2026-12-25), with the "3D Maps" menu (menu.html) put in after "Browse", and <trec-block> stands where
+     the hub's map pages have their map: between the fixed navbar (40 px) and the fixed footer (25 px). The hub's own
+     stylesheets and scripts are loaded from trec.embl.de, so the element is seen under them (Bootstrap 4.6.2 and
+     jQuery 3.5.1, the hub's trec.css, biocean.css and nav.css); looking at this page so needs the network, as no other
+     page here does. The icons are missing: the hub's icon font is not served to other sites. README.md has the steps
+     for the hub itself. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+<title>TREC Data Hub: 3D Maps (mock-up)</title>
+<script src="https://trec.embl.de/js/vendor/jquery-3.5.1.min.js"></script>
+<link href="https://trec.embl.de/js/vendor/bs/bootstrap.min.css" rel="stylesheet">
+<script src="https://trec.embl.de/js/vendor/bs/bootstrap.bundle.min.js"></script>
+<link href="https://trec.embl.de/css/trec.css" rel="stylesheet"><link href="https://trec.embl.de/css/biocean.css" rel="stylesheet"><link href="https://trec.embl.de/css/nav.css" rel="stylesheet">
+
+<!-- ======== what the hub's page adds: from here ... -->
+<link rel="stylesheet" href="fonts.css">   <!-- only for the element in TREC's typeface; without it (and the font-family below) it takes the hub's -->
+<script type="module" src="block.js"></script>
+<!-- ======== ... to here, and the element in the body -->
+</head>
+<body>
+
+  <nav id="mainNav" class="navbar justify-content-center fixed-top navbar-expand-md navbar-dark bg-primary mb-4" style="padding: 0 10px ; border-bottom: 1px solid #aaa;">
+    <div class="container">
+      <a class="navbar-brand" href="https://trec.embl.de/"><img class="d-inline-block align-top" height="30px" src="https://trec.embl.de/img/embl_logo.svg" alt="logo"/> EMBL TREC Data Hub</a>
+      <button class="navbar-toggler" type="button" data-toggle="collapse" data-target="#navbarCollapse" aria-controls="navbarCollapse" aria-expanded="false" aria-label="Toggle navigation">
+        <span class="navbar-toggler-icon"></span>
+      </button>
+      <div class="collapse navbar-collapse" id="navbarCollapse">
+        <ul class="navbar-nav mr-auto navbar-right">
+          <li class="nav-item dropdown">
+            <a class="nav-link dropdown-toggle" href="#" id="browseDropdown" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false"><i class="fad fa-database"></i> Browse</a>
+            <div class="dropdown-menu dropdown-menu-right" aria-labelledby="browseDropdown">
+              <a class="dropdown-item" href="https://trec.embl.de/dataFreeze.cgi"><i class="far fa-lock"></i> Data freeze</a>
+              <div class="dropdown-divider"></div>
+              <a class="dropdown-item" href="https://trec.embl.de/datasets.cgi"><i class="far fa-table"></i> Datasets</a>
+              <a class="dropdown-item" href="https://trec.embl.de/files.cgi"><i class="far fa-file"></i> Files</a>
+              <a class="dropdown-item" href="https://trec.embl.de/measurements.cgi"><i class="far fa-analytics"></i> Measurements</a>
+              <a class="dropdown-item" href="https://trec.embl.de/stats.cgi"><i class="far fa-globe"></i> Coverage matrix</a>
+              <div class="dropdown-divider"></div>
+              <a class="dropdown-item" href="https://trec.embl.de/metadata.cgi"><i class="fal fa-database"></i> TREC Metadata</a>
+              <a class="dropdown-item" href="https://trec.embl.de/externalSamples.cgi"><i class="fal fa-vial"></i> External samples</a>
+              <a class="dropdown-item" href="https://trec.embl.de/mapSearch.cgi"><i class="fal fa-map-marked-alt"></i> Map search</a>
+              <div class="dropdown-divider"></div>
+              <a class="dropdown-item" href="https://trec.embl.de/taxSearch.cgi"><i class="fal fa-search"></i> Taxonomy search</a>
+              <a class="dropdown-item" href="https://trec.embl.de/documents.cgi"><i class="fal fa-book"></i> Documents</a>
+            </div>
+          </li>
+          <li id="maps3dMenu" class="nav-item"><a class="nav-link" href="hub.html">3D Maps</a></li>   <!-- menu.html takes this place (the script below) -->
+          <li class="nav-item"><a class="nav-link" href="https://trec.embl.de/upload.cgi"><i class="fad fa-upload"></i> Data upload</a></li>
+          <li class="nav-item dropdown">
+            <a class="nav-link dropdown-toggle" href="#" id="helpDropdown" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false"><i class="fad fa-users-cog"></i> Help</a>
+            <div class="dropdown-menu dropdown-menu-right" aria-labelledby="helpDropdown">
+              <a class="dropdown-item" href="https://trec.embl.de/contact.cgi"><i class="fas fa-envelope"></i> Help and contact</a>
+              <a class="dropdown-item" href="https://trec.embl.de/faq.cgi"><i class="fad fa-question-circle"></i> Frequently asked questions</a>
+              <div class="dropdown-divider"></div>
+              <a class="dropdown-item" href="https://trec.embl.de/about.cgi"><i class="fad fa-sign-out-alt"></i> About</a>
+            </div>
+          </li>
+        </ul>
+        <ul class="navbar-nav ml-auto">
+          <li class="nav-item"><a class="nav-link" href="https://trec.embl.de/login.cgi"><i class="fad fa-sign-in-alt"></i> Sign in</a></li>
+          <li class="nav-item"><a class="nav-link" href="https://trec.embl.de/register.cgi"><i class="fad fa-user-plus"></i> Register</a></li>
+        </ul>
+      </div>
+    </div>
+  </nav>
+
+  <!-- ======== the hub's page body: the element, placed as the hub places a map (its itinerary page: #trecMap) -->
+  <trec-block style="position: absolute; left: 0; right: 0; top: 40px; bottom: 25px; overflow: auto; --trec3d-height: calc(100vh - 65px);
+                     font-family: 'IBM Plex Sans', Helvetica, Arial, sans-serif;"></trec-block>
+
+  <footer id="mainFooter" class="footer" style="text-align: center">
+    <div style="margin-left:10px" class="small text-muted float-left">Mock-up of the TREC Data Hub's page with the 3D Maps menu: the hub's own styles and scripts, loaded from trec.embl.de. Not the hub.</div>
+  </footer>
+
+  <script>
+    // only the mock-up needs this: the hub's navbar is written by its server, which puts menu.html's <li> in as it is
+    fetch("menu.html").then((r) => r.text()).then((menu) => {
+      const page = (menu.match(/links go to "([^"]+)"/) || [])[1] || "maps3d.cgi";   // the hub's page in the menu's links -> this page
+      document.getElementById("maps3dMenu").outerHTML = menu.replace(/<!--[\s\S]*?-->/, "").split(`href="${page}`).join(`href="${location.pathname}`);
+    });
+  </script>
+</body>
+</html>

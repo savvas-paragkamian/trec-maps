@@ -1,101 +1,21 @@
 <!doctype html>
-<!-- The interactive 3D block of a TREC transect: block.html?id=<site id>_<site>, e.g. block.html?id=024-01_bilbao.
-     Static: block.mjs reads sites/<id>.json and blocks/<id>.bin, written by scripts/60_web_3d.py, and draws them with
-     three.js, which comes from a CDN at the version of the import map below (the one the page was tested with).
+<!-- The TREC transects as 3D blocks, on a page of their own: block.html = the list (?country=, ?q= narrow it),
+     block.html?id=<site id>_<site> = a block (e.g. ?id=024-01_bilbao), ...&view=notes = its figure and sources.
+     The page is the element <trec-block> (block.js) and nothing else; another site's page holds it the same way
+     (README.md here; hub.html shows it in a mock-up of the TREC Data Hub). Static, and with no request to another
+     host: sites/, blocks/ and figures/ are written by scripts/60_web_3d.py, vendor/ comes from 07_get_web_vendor.py.
      The page follows Brian Busch's "Scent Strata", https://buschbrian.github.io/projects/scent-strata/ -->
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="description" content="A TREC land-sea transect as a 3D block: turn it, cut it, and read its land cover and seabed habitats by elevation.">
-  <title>TREC transect in 3D</title>
-  <link rel="stylesheet" href="block.css">
-  <script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.188.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.188.0/examples/jsm/"}}</script>
-  <script type="module" src="block.mjs"></script>
+  <title>TREC transects in 3D</title>
+  <link rel="stylesheet" href="fonts.css">
+  <style>html { background: #f7f4ee; } body { margin: 0; font-family: "IBM Plex Sans", Helvetica, Arial, sans-serif; }</style>
+  <script type="module" src="block.js"></script>
 </head>
 <body>
-  <header>
-    <a href="block.html">←&nbsp; TREC transects in 3D</a>
-    <span id="kicker"></span>
-    <button type="button" id="info">Field notes</button>
-  </header>
-  <main>
-    <section>
-      <div class="title">
-        <div>
-          <h1 id="name">TREC transect</h1>
-          <p id="lede"></p>
-        </div>
-        <button type="button" id="reset">Reset view</button>
-      </div>
-      <div class="views" role="group" aria-label="Views and vertical scale">
-        <button type="button" id="overview">Overview</button>
-        <button type="button" id="overhead">Overhead</button>
-        <button type="button" id="edge">Cut face</button>
-        <button type="button" id="transect">Land transect</button>
-        <label for="scale">Vertical scale</label>
-        <select id="scale"></select>
-      </div>
-      <div id="stage">
-        <canvas id="terrain" tabindex="0" aria-label="The block of the transect. Drag or use the arrow keys to turn it. Use plus and minus to zoom. Select a patch to see its class."></canvas>
-        <div role="status" id="message">Loading the block…</div>
-        <div id="labels" aria-hidden="true"><svg id="marks"></svg></div>
-        <span id="pin" hidden></span>
-        <div id="north" role="img" aria-label="North"><span>N</span><i></i></div>
-        <span class="hint">Drag to turn · Select a patch or the cut face</span>
-      </div>
-      <div class="mapkey">
-        <span id="samplekey"></span>
-        <button type="button" id="water" aria-pressed="true">Water</button>
-        <button type="button" id="contours" aria-pressed="false">Contours</button>
-        <button type="button" id="names" aria-pressed="true">Sample names</button>
-      </div>
-      <div class="climb">
-        <button type="button" id="play">Play climb</button>
-        <label for="level" id="band">Elevation</label>
-        <button type="button" id="all" aria-pressed="true">All elevations</button>
-      </div>
-      <input id="level" type="range" aria-label="Centre of the elevation band">
-      <div id="mix"></div>
-      <div id="sample"></div>
-      <div class="cut">
-        <label for="depth">Cross section</label>
-        <output for="depth" id="distance"></output>
-      </div>
-      <input id="depth" type="range" min="0" value="0" aria-label="Distance of the cut from the front of the block">
-      <div id="reading">Trace the profile to find a point on the cut face.</div>
-      <canvas id="profile" role="slider" tabindex="0" aria-label="Position on the exposed face. Use the arrow keys to move and Enter to select the class." aria-valuemin="0"></canvas>
-      <div class="ends"><span id="left"></span><span id="span"></span><span id="right"></span></div>
-    </section>
-    <aside>
-      <div class="specimen">
-        <span id="plate"></span>
-        <div>
-          <div id="number"></div>
-          <h2 id="classname"></h2>
-          <p id="about"></p>
-        </div>
-      </div>
-      <p id="range"></p>
-      <button type="button" id="focus">Isolate this class</button>
-      <div id="absence"></div>
-      <div id="announcement" role="status"></div>
-      <h3>Elevation and depth of each class on the block</h3>
-      <p class="guide">Each bar spans the middle 80% of the class’s samples. The dot marks their mean.</p>
-      <div id="axis"><span>Metres</span><div></div><span id="column">Block</span></div>
-      <div id="ladder" role="group" aria-label="Choose a class"></div>
-      <p class="guide" id="key"></p>
-      <h3>Samples</h3>
-      <p class="guide">Select a sample to see where it stands and the class under it.</p>
-      <div id="samples" role="group" aria-label="Choose a sample"></div>
-    </aside>
-  </main>
-  <footer><span id="credit"></span><a id="notes" href="notes.html">The figure, how to read it and the sources →</a></footer>
-  <dialog>
-    <form method="dialog"><button type="submit">Close ×</button></form>
-    <h2>Field notes</h2>
-    <div id="fieldnotes"></div>
-    <a id="notes2" href="notes.html">See the figure and the sources →</a>
-  </dialog>
+  <trec-block standalone></trec-block>
 </body>
 </html>

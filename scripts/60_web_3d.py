@@ -29,8 +29,9 @@ def main() -> None:
     root = Path(cfg["paths"]["web_dir"])
     port = int(cfg["serve"]["port"])
     if args.index:
-        web.copy_pages(cfg["paths"]["pages"], root)
-        log(f"sites/index.json: {web.write_index(root)} sites; the pages copied again")
+        n = web.write_index(root)
+        web.copy_pages(cfg, root, log)
+        log(f"sites/index.json: {n} sites; the pages, the libraries and the menu copied again")
         return
     if args.serve:
         pages = sorted(p.stem for p in (root / "sites").glob("*.json") if p.stem != "index")
@@ -227,7 +228,7 @@ def main() -> None:
                          ["Made with", "Python (trec-maps), forge3d (the figure), three.js (the interactive block)"]]
     C.write_json(record, root / "sites" / f"{stem}.json")
     web.write_index(root)
-    web.copy_pages(cfg["paths"]["pages"], root)
+    web.copy_pages(cfg, root, log)
     log(f"{len(points)} samples in the block ({', '.join(p['name'] for p in points)}); wrote sites/{stem}.json and the pages")
     log(f"to look at it: python scripts/60_web_3d.py --serve, then http://localhost:{port}/block.html?id={stem}")
 

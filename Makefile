@@ -14,7 +14,7 @@ help:
 	@echo "make env | check | list | dem | bathy | landcover | coastal | grid | profile | schematic | render | final | paper | papers | site-report | site-reports | site-reports-multiple | seabed | seabed-all | pilot | maps | all | sections   (T=$(T) Q=$(Q) V=$(V): front, side or section; sections J=$(J): renders at a time)"
 	@echo "make basemap | europe   (the Europe maps of config/europe.yml, apart from the transects; Q=preview, final, print or web)"
 	@echo "make lidar | lidar-grid | lidar-all | rem | site-reports-lidar   (lidar terrain of config/rem.yml, apart from the transects: the windows, the relative elevation model, the site reports from lidar; T=, J=, Q=)"
-	@echo "make web | web-all | web-serve    (the interactive 3D block of a transect in output/web, config/web.yml, apart from the transects; T=, J=)"
+	@echo "make web-vendor | web | web-all | web-serve    (the interactive 3D block of a transect in output/web, config/web.yml, apart from the transects; T=, J=; web/README.md: the viewer in another site)"
 env:
 	CONDA_CHANNEL_PRIORITY=strict conda env create -f environment.yml
 env-update:
@@ -99,6 +99,8 @@ site-reports-lidar:                                        # the site-report pan
 	@$(MAKE) --no-print-directory site-reports Q=$(Q) J=$(J) F="$(F) --lidar" TS="$$($(PY) scripts/05_get_lidar.py --survey | awk '$$4 != "-" {printf "%s ", $$1}')"
 rem: lidar                                                 # its relative elevation model: the samples' table and the top-down plate
 	$(PY) scripts/50_rem.py --transect $(T) --quality $(Q)
+web-vendor:                                                # three.js and the typeface of the interactive block into data/raw/web_vendor (network; once; versions in config/web.yml)
+	$(PY) scripts/07_get_web_vendor.py
 web:                                                       # the interactive 3D block of a transect and its notes page in output/web (config/web.yml; apart from make maps / all); F="--lidar-dir <dir>" where the lidar windows are elsewhere
 	$(PY) scripts/60_web_3d.py --transect $(T) $(F)
 web-all:                                                   # ... of every transect (or TS="a b"), J at a time (no GPU); logs in output/logs, then the list of the sites once more
@@ -107,4 +109,4 @@ web-all:                                                   # ... of every transe
 	$(PY) scripts/60_web_3d.py --index
 web-serve:                                                 # ... served on http://localhost:8000/block.html (a page opened as a file cannot read the block's files)
 	$(PY) scripts/60_web_3d.py --serve
-.PHONY: help env env-update check dem bathy landcover coastal grid profile schematic render final paper papers site-report site-reports site-reports-multiple seabed seabed-all pilot list maps all sections basemap europe lidar lidar-grid lidar-all site-reports-lidar rem web web-all web-serve
+.PHONY: help env env-update check dem bathy landcover coastal grid profile schematic render final paper papers site-report site-reports site-reports-multiple seabed seabed-all pilot list maps all sections basemap europe lidar lidar-grid lidar-all site-reports-lidar rem web-vendor web web-all web-serve

@@ -1,16 +1,41 @@
 # The interactive 3D block of a transect: a workflow of its own, apart from the figures of params.yml
-# (scripts/60_web_3d.py, trecmaps/web.py, web/block.html + block.css + block.mjs, web/notes.html).
+# (scripts/60_web_3d.py, trecmaps/web.py, web/block.js + block.css, the pages web/block.html, notes.html, hub.html).
 # A static site after Brian Busch's "Scent Strata" (buschbrian.github.io/projects/scent-strata/): the block of the
 # figures' section view as a solid that can be turned, cut and read by elevation band, drawn with three.js.
+#   python scripts/07_get_web_vendor.py                     three.js and the typeface, once (make web-vendor)
 #   python scripts/60_web_3d.py --transect bilbao_lsi_1     the block's files and the pages (make web T=...)
 #   python scripts/60_web_3d.py --serve                     http://localhost:8000/block.html?id=024-01_bilbao
 # The block is the one of `render.section` (params.yml): cut along the line from the land transect to the station.
 # With the lidar of config/rem.yml over the transect's grid (scripts/05_get_lidar.py --grid) it has the lidar's
 # cells; without it the grid's. The site holds no coordinates: the samples stand at places of the block.
+# The site is one folder that asks nothing of the network, and the viewer is one element, <trec-block>, that another
+# site's page can hold (web/README.md: how it goes into the TREC Data Hub as a "3D Maps" menu).
 
 paths:
-  web_dir: output/web                 # block.html, notes.html, block.css, block.mjs, sites/<id>.json, blocks/<id>.bin, figures/<id>.jpg
-  pages: web                          # the pages, copied into web_dir as they are (three.js comes from a CDN at the version pinned in block.html)
+  web_dir: output/web                 # the pages, vendor/, menu.html, sites/<id>.json, sites/index.json, blocks/<id>.bin, figures/<id>.jpg
+  pages: web                          # the pages and the element's files, copied into web_dir as they are
+  vendor: data/raw/web_vendor         # the libraries (scripts/07_get_web_vendor.py), copied into web_dir/vendor
+
+vendor:                               # what the element loads besides its own files, kept with the site: no request leaves it (the TREC Data
+                                      # Hub keeps its libraries under /js/vendor the same way; until 2026-12-25 three.js and the font came from this CDN)
+  base: "https://unpkg.com/"
+  files:                              # the file under vendor/: its address under `base`, at the version the pages were tested with
+    three/three.module.js: "three@0.188.0/build/three.module.js"
+    three/three.core.js: "three@0.188.0/build/three.core.js"
+    three/OrbitControls.js: "three@0.188.0/examples/jsm/controls/OrbitControls.js"
+    three/LICENSE: "three@0.188.0/LICENSE"                          # MIT
+    plex/IBMPlexSans-Regular.woff2: "@ibm/plex-sans@2.0.0/fonts/complete/woff2/IBMPlexSans-Regular.woff2"
+    plex/IBMPlexSans-Italic.woff2: "@ibm/plex-sans@2.0.0/fonts/complete/woff2/IBMPlexSans-Italic.woff2"
+    plex/IBMPlexSans-Medium.woff2: "@ibm/plex-sans@2.0.0/fonts/complete/woff2/IBMPlexSans-Medium.woff2"
+    plex/IBMPlexSans-SemiBold.woff2: "@ibm/plex-sans@2.0.0/fonts/complete/woff2/IBMPlexSans-SemiBold.woff2"
+    plex/LICENSE.txt: "@ibm/plex-sans@2.0.0/LICENSE.txt"            # SIL Open Font License 1.1
+  rewrite: {"from 'three'": "from './three.module.js'"}   # in the copied .js files: a bare module name needs an import map on the page that
+                                      # holds the element; a path beside the file needs nothing
+
+hub:                                  # the menu for another site's navbar (menu.html in web_dir; web/hub.html shows it in a mock-up of the TREC Data Hub)
+  page: "/maps3d.cgi"                 # the address of the page that holds <trec-block> there, as the menu's links have it
+  label: "3D Maps"
+  icon: "fad fa-cube"                 # a Font Awesome 5 class, as the hub's other menus have one
 
 block:
   max_vertices: 500000                # the mesh takes every n-th cell so that it has no more vertices than this (the colours keep every cell)
