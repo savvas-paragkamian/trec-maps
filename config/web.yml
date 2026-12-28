@@ -9,7 +9,7 @@
 # With the lidar of config/rem.yml over the transect's grid (scripts/05_get_lidar.py --grid) it has the lidar's
 # cells; without it the grid's. The site holds no coordinates: the samples stand at places of the block.
 # The site is one folder that asks nothing of the network, and the viewer is one element, <trec-block>, that another
-# site's page can hold (web/README.md: how it goes into the TREC Data Hub as a "3D Maps" menu).
+# site's page can hold (web/README.md: how it goes into the TREC Data Hub as "3D Maps" in its "Browse" menu).
 
 paths:
   web_dir: output/web                 # the pages, vendor/, menu.html, sites/<id>.json, sites/index.json, blocks/<id>.bin, figures/<id>.jpg
@@ -32,10 +32,11 @@ vendor:                               # what the element loads besides its own f
   rewrite: {"from 'three'": "from './three.module.js'"}   # in the copied .js files: a bare module name needs an import map on the page that
                                       # holds the element; a path beside the file needs nothing
 
-hub:                                  # the menu for another site's navbar (menu.html in web_dir; web/hub.html shows it in a mock-up of the TREC Data Hub)
-  page: "/maps3d.cgi"                 # the address of the page that holds <trec-block> there, as the menu's links have it
+hub:                                  # the item for another site's menu (menu.html in web_dir): in the TREC Data Hub one entry of "Browse", below
+                                      # "Map search" (the user, 2026-12-25: "in browse below map search not top bar"); web/hub.html shows it in a mock-up
+  page: "/maps3d.cgi"                 # the address of the page that holds <trec-block> there, as the item's link has it
   label: "3D Maps"
-  icon: "fad fa-cube"                 # a Font Awesome 5 class, as the hub's other menus have one
+  icon: "fal fa-cube"                 # a Font Awesome 5 class in the light style, as "Map search" above it has (fal fa-map-marked-alt)
 
 block:
   max_vertices: 500000                # the mesh takes every n-th cell so that it has no more vertices than this (the colours keep every cell)

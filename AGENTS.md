@@ -18,7 +18,8 @@ per-sample archaea table (MAG counts, 16S share), see "Europe maps" under Decisi
 also an interactive 3D block of every transect on a web page (Bilbao 1 with lidar), see "Interactive 3D block" there.
 Since the same day 70 transects have a lidar terrain window and their site reports are drawn from it, see "Lidar terrain
 in the blocks" there. Since 2026-12-25 that web page is one element, `<trec-block>`, in a folder that asks nothing of
-another host, made to go into the TREC Data Hub (trec.embl.de) as a "3D Maps" menu, see "One element for another site".
+another host, made to go into the TREC Data Hub (trec.embl.de) as "3D Maps" in its "Browse" menu, see "One element for
+another site".
 
 ## Hard rules
 
@@ -93,8 +94,8 @@ scripts/60_web_3d.py                 the block's files, the pages, vendor/ and t
 scripts/07_get_web_vendor.py         three.js and IBM Plex Sans into data/raw/web_vendor (network; versions in web.yml; make web-vendor)
 web/block.js, block.css              the element <trec-block>: list, block and notes in a shadow tree (three.js from vendor/; attributes base, page, site, view, standalone)
 web/block.html, notes.html, fonts.css   the element on a page of its own (the typeface is the page's: fonts.css)
-web/hub.html, README.md              a mock-up of the TREC Data Hub's navbar with the "3D Maps" menu and the element; how another site holds the element
-output/web/                          the pages, vendor/, menu.html (the navbar's dropdown, by web.write_menu), sites/<id>.json, sites/index.json, blocks/<id>.bin, figures/<id>.jpg; output/web_maplibre/: the MapLibre page of 2026-12-22 (its sources and its site); output/web_sheets/: the review's contact sheets
+web/hub.html, README.md              a mock-up of the TREC Data Hub's navbar with "3D Maps" in "Browse" and the element; how another site holds the element
+output/web/                          the pages, vendor/, menu.html (the item for the hub's "Browse" menu, by web.write_menu), sites/<id>.json, sites/index.json, blocks/<id>.bin, figures/<id>.jpg; output/web_maplibre/: the MapLibre page of 2026-12-22 (its sources and its site); output/web_sheets/: the review's contact sheets
 ```
 
 ## Decisions
@@ -1205,7 +1206,7 @@ output/web/                          the pages, vendor/, menu.html (the navbar's
       links with an `<i class="fa...">`); the footer fixed, 25 px; the itinerary's map is placed absolutely
       between them. No 3D library and no ES module on the public pages.
     - What "easily ported" was read as (the agent's): the hub's developer copies one folder, writes one page with
-      two lines, pastes one `<li>` into the navbar; nothing to build, nothing from another host, nothing that
+      two lines, pastes one line into a menu of the navbar; nothing to build, nothing from another host, nothing that
       meets the hub's Bootstrap or jQuery. So:
       - **One element.** `web/block.js` defines `<trec-block>`: its markup (the list, the block, the notes: one
         template) and `block.css` live in a shadow tree, so the hub's styles do not reach in (`h1`, `p`, `label`,
@@ -1227,13 +1228,19 @@ output/web/                          the pages, vendor/, menu.html (the navbar's
         takes the hub's typeface (looked at: it reads well in it).
       - **`.js`, not `.mjs`**: older Apache `mime.types` have no entry for `.mjs`, and a browser refuses a module
         that is not served as JavaScript. Not tested on the hub; the cost of the rename is nothing.
-      - **The menu.** `web.write_menu` writes `menu.html` with the pages: a `<li class="nav-item dropdown">`
-        "3D Maps" in the hub's own markup: "All transects" with the count, then one entry a country with its
-        count (20), linking to `hub.page` (`/maps3d.cgi`) and `...?country=<name>`, which the element's list
-        answers. 115 transects are too many for a dropdown; by country the longest list is 18 (Italy, Spain).
-        Label, icon (`fad fa-cube`, in the hub's Font Awesome) and address are `hub` in `web.yml`.
-      - **A mock-up**, `web/hub.html`: the hub's navbar and footer as its home page serves them, `menu.html`
-        fetched into the navbar after "Browse", the element between navbar and footer, in Plex. It loads the
+      - **The menu: one item in "Browse", below "Map search"** (the user, the same day, shown the first
+        version: "the 3D maps will be in browse below map search not top bar."). `web.write_menu` writes
+        `menu.html` with the pages: one line, `<a class="dropdown-item" href="/maps3d.cgi"><i class="fal
+        fa-cube"></i> 3D Maps</a>`, written like its neighbours there (the group of "TREC Metadata", "External
+        samples" and "Map search" has light icons, `fal`). It opens the page with the list of the transects.
+        Address, label and icon are `hub` in `web.yml`. The first version was the agent's reading of "a 3D Maps
+        dropdown menu": a dropdown of its own in the top bar after "Browse" ("All transects", then the 20
+        countries with their counts, linking to `?country=<name>`); gone. The list still answers `?country=`
+        (and `?q=`), which nothing links to now: kept for links from elsewhere (the hub's map search could
+        carry one), the list's filter does the same by hand. Bootstrap 4 has no submenu, so the countries did
+        not go into "Browse" with the item.
+      - **A mock-up**, `web/hub.html`: the hub's navbar and footer as its home page serves them, the item of
+        `menu.html` fetched into "Browse" below "Map search", the element between navbar and footer, in Plex. It loads the
         hub's Bootstrap, jQuery and three stylesheets from trec.embl.de (the one page that needs the network);
         the icons are missing because the hub's icon font is not served to other origins (seen: its faces end
         in "error").
@@ -1242,8 +1249,8 @@ output/web/                          the pages, vendor/, menu.html (the navbar's
     - Checked (Firefox 162, headless, Marionette; `block.html`, `hub.html`, and once a copy of `hub.html` with the
       whole head of the hub's home page, 32 lines of scripts and stylesheets): all 115 blocks open, the same label
       counts as on 2026-12-23 (four on 92 pages, three on 19, two on 2, five on 2), every request to
-      localhost, no console error but the expected one for a site that does not exist; the menu opens (the
-      hub's own Bootstrap script) and its links filter the list; a drag turns the block, the wheel zooms, a click
+      localhost, no console error but the expected one for a site that does not exist; the menu (the first version's, a
+      dropdown of its own) opens by the hub's own Bootstrap script and its links filter the list; a drag turns the block, the wheel zooms, a click
       selects a class (WebDriver actions, so real pointer events through the shadow tree); the four views, the
       band, the climb and its stop, the cut, the profile, a class isolated, a sample chosen, water and contours,
       the scale, the field notes (a `dialog` in the shadow tree); computed styles inside the element are its own
@@ -1255,8 +1262,11 @@ output/web/                          the pages, vendor/, menu.html (the navbar's
       search would be the place: a site's popup linking to `/maps3d.cgi?id=...`; it could not be read), the TREC
       visual tag on the pages, minified three.js (0.188.0 ships none; 2.2 MB before the server's compression),
       any change to the blocks themselves.
-    - Seen, left: the "3D Maps" menu is 20 countries long (it scrolls on a low window); `window.trecBlock` is the
-      one global besides the element's name; the mock-up's navbar has no icons.
+    - Seen, left: `window.trecBlock` is the one global besides the element's name; the mock-up's navbar has no
+      icons.
+    - Checked again after the menu's move (Firefox, the mock-up): "Browse" lists "... External samples, Map search,
+      3D Maps, ---, Taxonomy search, Documents", the top bar is the hub's own again (Browse, Data upload, Help), the
+      item opens the list of 115, the filter "norway" leaves Bergen 1 and 2, `?country=Norway` the same two.
   - The MapLibre page of 2026-12-22 (replaced; `output/web_maplibre/source` and `/site`): the first reading of
     "a demo", after the user's research report "Open LiDAR and Interactive Web 3D for the 115 TREC Coastal
     Sites_ What to Use and How.md" (repository root, untracked): terrain as Terrarium PNG tiles in PMTiles
@@ -1572,9 +1582,9 @@ make site-report T=st_abbs_lsi_1 V=section Q=final F="--habitats --lidar"   # "l
 make site-reports-lidar Q=final J=5 F=--habitats   # 70 "done", "failed:" empty; from the saved lidar renders 10 min (a first time, tracing: J=2, 32 min); no WARNING in output/logs/section_final_site-reports_habitats_lidar_<t>.log
 make web T=bilbao_lsi_1 F="--set paths.web_dir=/tmp/web"   # (into a folder of its own: output/web is the site of before) "lidar block: es_euskadi, every cell split into 7 x 7: 2793 x 1260 cells of 1.43 m", "block through shoreline and TE_086: front 3.99 km, 1.80 km deep, 2793 x 1260 cells of 1.43 m, seen looking towards 188 deg; heights -15.7 to 276.6 m, base -60 m, x2, steps of 10 m", "mesh 931 x 420 (every 3. cell), 1.9 MiB; 22 classes", "6 samples in the block"; 15 s
 make web-vendor                              # nine "have ..., skipped" lines (the first time: nine downloads, 2.5 MB into data/raw/web_vendor)
-make web-all J=6                             # (last run by the user on 2026-12-23 20:28, after the lidar windows: 70 blocks from lidar) 115 "done", no "FAILED", "sites/index.json: 115 sites; the pages, the libraries and the menu copied again"; no Traceback or WARNING in output/logs/web_<t>.log
-python scripts/60_web_3d.py --index          # the list, the pages, vendor/ and menu.html again, no block built: "sites/index.json: 115 sites; the pages, the libraries and the menu copied again"; grep -c dropdown-item output/web/menu.html: 21
-make web-serve                               # "http://localhost:8000/block.html?id=..." for every site; block.html: "115 of 115 land-sea transects"; ?country=France: "14 of 14 ... in France"; ?id=018-01_st_abbs: the block with four labels; ...&view=notes: the figure; hub.html: the hub's green navbar, "3D Maps" opens with 20 countries (needs the network); in the browser's network panel block.html asks localhost only
+make web-all J=6                             # (last run by the user on 2026-12-23 20:28, after the lidar windows: 70 blocks from lidar) 115 "done", no "FAILED", "sites/index.json: 115 sites; the pages, the libraries and the menu's item copied again"; no Traceback or WARNING in output/logs/web_<t>.log
+python scripts/60_web_3d.py --index          # the list, the pages, vendor/ and menu.html again, no block built: "sites/index.json: 115 sites; the pages, the libraries and the menu's item copied again"; tail -1 output/web/menu.html: <a class="dropdown-item" href="/maps3d.cgi"><i class="fal fa-cube"></i> 3D Maps</a>
+make web-serve                               # "http://localhost:8000/block.html?id=..." for every site; block.html: "115 of 115 land-sea transects"; ?country=France: "14 of 14 ... in France"; ?id=018-01_st_abbs: the block with four labels; ...&view=notes: the figure; hub.html: the hub's green navbar, "Browse" has "3D Maps" below "Map search" and it opens the list (needs the network); in the browser's network panel block.html asks localhost only
 ```
 
 ## Status and next steps (2026-12-25)
@@ -1584,22 +1594,22 @@ make web-serve                               # "http://localhost:8000/block.html
   the mock-up `hub.html` and `README.md` with the steps for the hub; `make web-serve`, then
   `http://localhost:8000/hub.html`. The blocks, records and figures in `output/web` are the user's build of
   2026-12-23 20:28 (70 from lidar, 45 from the grid; 121 MB): none was built again, only the pages, the libraries
-  and the menu were copied (`--index`). `output/web/hub_screenshot.png` is the mock-up with the menu open over
+  and the menu were copied (`--index`). `output/web/hub_screenshot.png` is the mock-up with "Browse" open over
   Bergen 1. The user has not seen it. Open, said to the user:
   - `mapSearch.cgi` and the hub's other data pages need a sign-in and were not read: the hub's technology is that
     of its public pages. Nothing was tried on the hub itself; the mock-up runs under the hub's own stylesheets
     and scripts on localhost.
-  - Where "3D Maps" stands in the navbar (after "Browse" in the mock-up), its entries (all, then by country), its
-    icon and the page's name (`/maps3d.cgi`) are the agent's; `hub` in `web.yml`.
+  - (Settled 2026-12-25: "3D Maps" is one item of "Browse", below "Map search"; the user's.) Its icon
+    (`fal fa-cube`) and the page's name (`/maps3d.cgi`) are the agent's; `hub` in `web.yml`. The list's
+    `?country=` has no link to it any more.
   - Who may see the blocks on the hub is the consortium's to say; behind the sign-in the folder needs the
     protection too (`web/README.md`, step 4).
   - Typeface in the hub: the hub's own unless its page adds `fonts.css` (the mock-up shows Plex).
   - `notes.html?id=` is now `block.html?id=...&view=notes` (the old address still answers); `block.mjs` is
     `block.js`.
-  - Not committed: `config/web.yml`, `trecmaps/web.py`, `scripts/60_web_3d.py`, `scripts/07_get_web_vendor.py`
-    (new), `web/block.js` (new; `web/block.mjs` deleted: a rename), `web/block.css`, `block.html`, `notes.html`,
-    `fonts.css`, `hub.html`, `README.md` (new), `Makefile`, `README.md`, `data/README.md`, this file.
-
+  - The user committed the element and its pages on 2026-12-25 (86e2c97 "make the web of 3d maps similar to trec data
+    hub"). Not committed: the menu's move into "Browse" (`trecmaps/web.py`, `scripts/60_web_3d.py`, `config/web.yml`,
+    `web/hub.html`, `web/README.md`, `README.md`, this file).
 - Lidar terrain (2026-12-23, see Lidar terrain in the blocks under Decisions and the log): 70 transects have a
   lidar window (`data/raw/lidar` -> `/mnt/data/datasets/spatial_data/lidar`, 2.0 GB), and their site reports
   are drawn from it under the names they had: `<id>_block_final_section_site-reports` and
@@ -3316,3 +3326,16 @@ On the way: the rename was first made with `git mv`, which stages; unstaged agai
 index is as the user left it. This file's Status and Verify said the web site had not been built since the lidar
 windows: it had, by the user, on 2026-12-23 at 20:28 (corrected). A `page.css` for the standalone pages became
 `fonts.css` and two lines of style in the pages, so that the hub's page can take the typeface alone.
+
+### 2026-12-25 — "3D Maps" into the hub's "Browse" menu
+
+Request: "the 3D maps will be in browse below map search not top bar."
+
+Done: `web.write_menu` writes one `dropdown-item` (no list of countries, no counts; it no longer reads
+`sites/index.json`); `hub.icon` is `fal fa-cube`; `web/hub.html` has the item in "Browse" below "Map search" and
+no menu of its own in the top bar; `web/README.md` (step 3), README, the comments of `web.yml`. `output/web`:
+`menu.html`, the pages and `hub_screenshot.png` again (`--index`); no block built.
+
+Checked: see Decisions (the mock-up in Firefox: the order of "Browse", the top bar, the item's link, the filter).
+
+Left as it is: the element (its list still answers `?country=`); said to the user.

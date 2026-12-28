@@ -266,13 +266,14 @@ when the block is built; the site in `output/web` has 70 blocks from lidar and 4
 
 The viewer is one custom element, `<trec-block>`, and the site one folder that asks nothing of another host, so
 that another site's page can hold it: [`web/README.md`](web/README.md) has the steps for the TREC Data Hub
-(trec.embl.de), where it would be a "3D Maps" menu of the navbar, and `hub.html` shows that in a mock-up.
+(trec.embl.de), where it is to be "3D Maps" in the "Browse" menu, below "Map search", and `hub.html` shows that in a
+mock-up.
 
 ```bash
 make web-vendor                  # three.js and the typeface into data/raw/web_vendor (once; the workflow's only network step)
 make lidar-grid T=bilbao_lsi_1   # the lidar window over the transect's grid (config/rem.yml; once; make lidar-all for every transect)
 make web T=bilbao_lsi_1          # one block's files and the pages in output/web (3 to 10 s; no GPU)
-make web-all J=6                 # every transect, six at a time (1 min), then the list of the sites, the pages, vendor/ and the menu; logs in output/logs/web_<t>.log
+make web-all J=6                 # every transect, six at a time (1 min), then the list of the sites, the pages, vendor/ and the menu's item; logs in output/logs/web_<t>.log
 make web-serve                   # http://localhost:8000/block.html (the list), ...?id=024-01_bilbao, .../hub.html (the mock-up)   (Ctrl-C stops it)
 ```
 
@@ -305,8 +306,9 @@ make web-serve                   # http://localhost:8000/block.html (the list), 
   `<trec-block></trec-block>` on a page of that site. The element keeps its markup and styles in a shadow tree
   (the site's Bootstrap and its own styles do not meet), follows its own width instead of the window's, finds
   its files beside `block.js` (or under its `base` attribute) and makes its links to the page it is on.
-  `menu.html` is the menu for the site's navbar: all transects, then one entry a country, in Bootstrap 4
-  markup as the TREC Data Hub's own menus (`hub` in `config/web.yml`: the page's address, the label, the icon).
+  `menu.html` is the item for that site's menu: one `dropdown-item`, "3D Maps", written like the entries of the
+  TREC Data Hub's "Browse" menu, where it goes below "Map search" (`hub` in `config/web.yml`: the page's address,
+  the label, the icon). It opens the list.
 - **Vertical scale:** a block opens at the largest of 1, 2, 4 and 8 times that keeps it under a fifth of its
   front's length: 8 times for 72 of the 115, 4 for 27, 2 for 9, 1 for 7 (high relief or deep water).
 - **Files:** `output/web/block.js` and `block.css` (the element), `block.html`, `notes.html`, `hub.html`,

@@ -5,7 +5,7 @@ turned, cut from its front and read by elevation band. The viewer is one element
 block.css; three.js), which the site's own pages hold (web/block.html, notes.html) and another site's can
 (web/README.md, web/hub.html: the TREC Data Hub).
 This module makes what the element reads: the block's heights, classes and light as one binary file, the record of
-a site (its classes, samples, scales, texts), the list of the sites, and the menu of that list for a navbar. No
+a site (its classes, samples, scales, texts), the list of the sites, and the item for another site's menu. No
 coordinates leave it: the samples stand at places of the block.
 Nothing here goes online, and nothing here downloads (the libraries: scripts/07_get_web_vendor.py); `serve` is a
 local server for looking at the result.
@@ -267,7 +267,7 @@ def write_index(root: Path) -> int:
 
 def copy_pages(cfg: dict, root: Path, log=print) -> None:
     """The pages of `web/` into the site, as they are; the libraries of `paths.vendor` into its vendor/ (in their .js
-    files the texts of `vendor.rewrite` replaced: a bare module name by a path beside the file); and the menu."""
+    files the texts of `vendor.rewrite` replaced: a bare module name by a path beside the file); and the menu's item."""
     import shutil
     root = Path(root)
     for page in sorted(Path(cfg["paths"]["pages"]).iterdir()):
@@ -294,33 +294,16 @@ def copy_pages(cfg: dict, root: Path, log=print) -> None:
 
 
 def write_menu(root: Path, H: dict) -> None:
-    """menu.html: the sites as a menu for the navbar of another site (Bootstrap 4 markup, as the TREC Data Hub's own
-    menus): all transects, then one entry a country. The links go to `hub.page`, the page that holds the element there."""
-    from collections import Counter
+    """menu.html: the item that opens the 3D blocks from another site's menu, in Bootstrap 4 markup as the TREC Data
+    Hub's own: one `dropdown-item` for its "Browse" menu, below "Map search" (the user, 2026-12-25). Its link goes to
+    `hub.page`, the page that holds the element there, which opens with the list of the transects."""
     from html import escape
-    from urllib.parse import quote
-    from .config import read_json
-    index = Path(root) / "sites" / "index.json"
-    if not index.exists():
-        return
-    sites_ = read_json(index)
-    page, count = escape(str(H["page"])), '<span class="badge badge-light ml-3">{}</span>'
-    item = 'class="dropdown-item d-flex justify-content-between align-items-center"'   # the name left, the number of transects right
-    rows = [f'      <a {item} href="{page}?country={quote(c)}"><span>{escape(c)}</span>{count.format(n)}</a>'
-            for c, n in sorted(Counter(s["place"] for s in sites_).items())]
-    menu = f"""<!-- The menu of the TREC 3D blocks for a Bootstrap 4 navbar: one <li> to put among the navbar's own (web/README.md).
-     Written by scripts/60_web_3d.py from sites/index.json; its links go to "{page}", the page that holds <trec-block>. -->
-<li class="nav-item dropdown">
-  <a class="nav-link dropdown-toggle" href="#" id="maps3dDropdown" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false"><i class="{escape(str(H["icon"]))}"></i> {escape(str(H["label"]))}</a>
-  <div class="dropdown-menu dropdown-menu-right" aria-labelledby="maps3dDropdown" style="max-height: calc(100vh - 60px); overflow-y: auto">
-      <a {item} href="{page}"><span><i class="far fa-th-list"></i> All transects</span>{count.format(len(sites_))}</a>
-      <div class="dropdown-divider"></div>
-      <h6 class="dropdown-header">By country</h6>
-{chr(10).join(rows)}
-  </div>
-</li>
+    page, label, icon = (escape(str(H[k])) for k in ("page", "label", "icon"))
+    item = f"""<!-- "{label}" for the TREC Data Hub's "Browse" menu: one item, to put below "Map search" (web/README.md).
+     Written by scripts/60_web_3d.py (hub in config/web.yml); its link goes to "{page}", the page that holds <trec-block>. -->
+<a class="dropdown-item" href="{page}"><i class="{icon}"></i> {label}</a>
 """
-    (Path(root) / "menu.html").write_text(menu, encoding="utf-8")
+    (Path(root) / "menu.html").write_text(item, encoding="utf-8")
 
 
 # ----------------------------------------------------------------------------- looking at it

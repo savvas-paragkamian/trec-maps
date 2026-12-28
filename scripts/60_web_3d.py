@@ -31,7 +31,7 @@ def main() -> None:
     if args.index:
         n = web.write_index(root)
         web.copy_pages(cfg, root, log)
-        log(f"sites/index.json: {n} sites; the pages, the libraries and the menu copied again")
+        log(f"sites/index.json: {n} sites; the pages, the libraries and the menu's item copied again")
         return
     if args.serve:
         pages = sorted(p.stem for p in (root / "sites").glob("*.json") if p.stem != "index")

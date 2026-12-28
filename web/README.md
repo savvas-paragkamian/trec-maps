@@ -3,7 +3,8 @@
 This folder is the source of the pages in `output/web` (`scripts/60_web_3d.py` copies it there, this file
 included). The built site is one static folder: nothing in it is computed on a server and no file comes from
 another host. The viewer is one custom element, `<trec-block>`, so a page of another site can hold it. This
-file says how, with the TREC Data Hub (trec.embl.de) as the case: a "3D Maps" menu in its navbar.
+file says how, with the TREC Data Hub (trec.embl.de) as the case: "3D Maps" in its "Browse" menu, below
+"Map search".
 
 ## What the built folder holds (`output/web`, 121 MB for the 115 transects)
 
@@ -17,9 +18,9 @@ file says how, with the TREC Data Hub (trec.embl.de) as the case: a "3D Maps" me
 | `sites/<id>.json` | a transect's classes, samples (as places of the block: no coordinates), scales and texts |
 | `blocks/<id>.bin` | the block: heights, classes and light, gzipped (94 MB in all, 0.02 to 3.4 MB each) |
 | `figures/<id>.jpg` | the site-report figure of the notes view (23 MB in all) |
-| `menu.html` | the "3D Maps" dropdown: one `<li>` in Bootstrap 4 markup, for a navbar |
+| `menu.html` | "3D Maps" as one item (`<a class="dropdown-item">`) for the hub's "Browse" menu |
 | `block.html`, `notes.html` | the element on a page of its own |
-| `hub.html` | a mock-up: the hub's navbar with the menu, and the element under it |
+| `hub.html` | a mock-up: the hub's navbar with "3D Maps" in "Browse", and the element under it |
 
 ## The element
 
@@ -33,7 +34,7 @@ What it shows it takes from the address of the page it is on:
 | address | view |
 |---|---|
 | `page` | the list of all transects, with a filter |
-| `page?country=France` | the list of a country (`?q=word` fills the filter) |
+| `page?country=France` | the list of a country (`?q=word` fills the filter); for links from elsewhere, the menu has none |
 | `page?id=018-01_st_abbs` | the block of that transect |
 | `page?id=018-01_st_abbs&view=notes` | its figure, how to read it, the sources |
 
@@ -59,7 +60,7 @@ What it does to the page that holds it: it defines the custom element `trec-bloc
 style or id outside its shadow tree, no request to another host. While a block is turned, three.js listens
 for the pointer on the document, as any drag does.
 
-## Into the TREC Data Hub as a "3D Maps" menu
+## Into the TREC Data Hub: "3D Maps" in the "Browse" menu
 
 Read from the hub's public pages on 2026-12-25 (the home page, `itinerary.cgi`, `about.cgi`; `mapSearch.cgi`
 and the other data pages answer with the sign-in page and could not be read): Apache 2.4.29, pages written by
@@ -84,11 +85,17 @@ between them (`top: 40px; bottom: 25px`). The steps follow from that.
 
    Inside the hub's usual `<div class="container">` it works as well, without the style: the element is then
    as wide as the container and as long as its content.
-3. **The menu**: put the `<li>` of `menu.html` among the navbar's (`<ul class="navbar-nav mr-auto ...">`), for
-   instance after "Browse". It is written in the hub's own markup (`nav-item dropdown`, `dropdown-item`, a
-   Font Awesome icon) and needs no script of its own. Its links go to `/maps3d.cgi` and
-   `/maps3d.cgi?country=...`; another address is `hub.page` in `config/web.yml` (label and icon are there
-   too), and the menu is written again by `make web-all` or `python scripts/60_web_3d.py --index`.
+3. **The menu**: in the navbar's "Browse" menu, put the line of `menu.html` below "Map search":
+
+   ```html
+   <a class='dropdown-item'    href="/mapSearch.cgi"><i class="fal fa-map-marked-alt"></i> Map search</a>
+   <a class="dropdown-item" href="/maps3d.cgi"><i class="fal fa-cube"></i> 3D Maps</a>
+   ```
+
+   It is written like its neighbours (a `dropdown-item` with a light Font Awesome icon) and opens the page of
+   step 2 with the list of the transects, which a reader filters by site, country or station. The address,
+   the label and the icon are `hub` in `config/web.yml`; the line is written again by `make web-all` or
+   `python scripts/60_web_3d.py --index`.
 4. **Who may see it.** The files hold no coordinates, but a block shows where the samples were taken. On the
    hub the data pages are behind the sign-in; if the 3D maps should be too, the folder of step 1 must be
    behind it as well as the page (a static folder is not covered by a page's session check). The element
@@ -125,13 +132,14 @@ Plex Sans, the typeface of EMBL's and TREC's materials and of `block.html`, the 
 ## The mock-up (`hub.html`)
 
 `make web-serve`, then `http://localhost:8000/hub.html`: the hub's navbar and footer as its home page serves
-them, the menu of `menu.html` after "Browse", and the element between navbar and footer. It loads the hub's
+them, the item of `menu.html` in "Browse" below "Map search", and the element between navbar and footer. It loads the hub's
 own Bootstrap, jQuery and stylesheets from trec.embl.de, so it needs the network (no other page here does),
 and it shows no icons: the hub's icon font is not served to other sites. It is a picture of the result and a
 test of the element under the hub's styles, not a page to install.
 
 Checked on 2026-12-25 in Firefox 162, under the hub's stylesheets and, once, under its whole head as served (every
-script and stylesheet of its home page): the menu opens and its links filter the list; a block loads, turns
+script and stylesheet of its home page): "Browse" opens with "3D Maps" below "Map search" and the item opens the
+list, whose filter narrows it; a block loads, turns
 by a drag, zooms by the wheel, a click selects a class; the views, the elevation band, the climb, the cut,
 the profile, a class isolated, a sample chosen, the field notes; the element 720 px wide and on a window of
 430 px; inside a Bootstrap container in the hub's typeface. The hub's styles change nothing inside the element

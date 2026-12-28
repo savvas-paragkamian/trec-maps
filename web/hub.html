@@ -1,7 +1,7 @@
 <!doctype html>
 <!-- A mock-up, not the hub. The navbar and the footer are those of the TREC Data Hub's public home page (trec.embl.de,
-     as served on 2026-12-25), with the "3D Maps" menu (menu.html) put in after "Browse", and <trec-block> stands where
-     the hub's map pages have their map: between the fixed navbar (40 px) and the fixed footer (25 px). The hub's own
+     as served on 2026-12-25), with "3D Maps" (menu.html) put into its "Browse" menu below "Map search", and <trec-block>
+     stands where the hub's map pages have their map: between the fixed navbar (40 px) and the fixed footer (25 px). The hub's own
      stylesheets and scripts are loaded from trec.embl.de, so the element is seen under them (Bootstrap 4.6.2 and
      jQuery 3.5.1, the hub's trec.css, biocean.css and nav.css); looking at this page so needs the network, as no other
      page here does. The icons are missing: the hub's icon font is not served to other sites. README.md has the steps
@@ -44,12 +44,12 @@
               <a class="dropdown-item" href="https://trec.embl.de/metadata.cgi"><i class="fal fa-database"></i> TREC Metadata</a>
               <a class="dropdown-item" href="https://trec.embl.de/externalSamples.cgi"><i class="fal fa-vial"></i> External samples</a>
               <a class="dropdown-item" href="https://trec.embl.de/mapSearch.cgi"><i class="fal fa-map-marked-alt"></i> Map search</a>
+              <a id="maps3dItem" class="dropdown-item" href="hub.html">3D Maps</a>   <!-- menu.html takes this place (the script below) -->
               <div class="dropdown-divider"></div>
               <a class="dropdown-item" href="https://trec.embl.de/taxSearch.cgi"><i class="fal fa-search"></i> Taxonomy search</a>
               <a class="dropdown-item" href="https://trec.embl.de/documents.cgi"><i class="fal fa-book"></i> Documents</a>
             </div>
           </li>
-          <li id="maps3dMenu" class="nav-item"><a class="nav-link" href="hub.html">3D Maps</a></li>   <!-- menu.html takes this place (the script below) -->
           <li class="nav-item"><a class="nav-link" href="https://trec.embl.de/upload.cgi"><i class="fad fa-upload"></i> Data upload</a></li>
           <li class="nav-item dropdown">
             <a class="nav-link dropdown-toggle" href="#" id="helpDropdown" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false"><i class="fad fa-users-cog"></i> Help</a>
@@ -74,14 +74,14 @@
                      font-family: 'IBM Plex Sans', Helvetica, Arial, sans-serif;"></trec-block>
 
   <footer id="mainFooter" class="footer" style="text-align: center">
-    <div style="margin-left:10px" class="small text-muted float-left">Mock-up of the TREC Data Hub's page with the 3D Maps menu: the hub's own styles and scripts, loaded from trec.embl.de. Not the hub.</div>
+    <div style="margin-left:10px" class="small text-muted float-left">Mock-up of the TREC Data Hub's page with 3D Maps in the Browse menu: the hub's own styles and scripts, loaded from trec.embl.de. Not the hub.</div>
   </footer>
 
   <script>
-    // only the mock-up needs this: the hub's navbar is written by its server, which puts menu.html's <li> in as it is
+    // only the mock-up needs this: the hub's menus are written by its server, which puts menu.html's item in as it is
     fetch("menu.html").then((r) => r.text()).then((menu) => {
-      const page = (menu.match(/links go to "([^"]+)"/) || [])[1] || "maps3d.cgi";   // the hub's page in the menu's links -> this page
-      document.getElementById("maps3dMenu").outerHTML = menu.replace(/<!--[\s\S]*?-->/, "").split(`href="${page}`).join(`href="${location.pathname}`);
+      const item = menu.replace(/<!--[\s\S]*?-->/, "").trim();               // the item without its comment
+      document.getElementById("maps3dItem").outerHTML = item.replace(/href="[^"]*"/, `href="${location.pathname}"`);   // the hub's page -> this page
     });
   </script>
 </body>
