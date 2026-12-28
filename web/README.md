@@ -14,8 +14,9 @@ file says how, with the TREC Data Hub (trec.embl.de) as the case: "3D Maps" in i
 | `block.css` | the element's styles, read inside its shadow tree only |
 | `vendor/three/` | three.js 0.188.0 and its OrbitControls (MIT), 2.2 MB before the server's compression |
 | `vendor/plex/`, `fonts.css` | IBM Plex Sans (SIL OFL 1.1) and its `@font-face` rules: optional, see The typeface |
-| `sites/index.json` | the list of the transects: id, title, country, stations, length, terrain |
-| `sites/<id>.json` | a transect's classes, samples (as places of the block: no coordinates), scales and texts |
+| `sites/index.json` | the list: a row per block that is the home of a site, with the sites joined in it (ID, name, type, events, samples) |
+| `sites/<id>.json` | a block's map types and their classes, the events in it (as places of the block: no coordinates), scales and texts |
+| `samples/<id>.json` | the names and accessions of the samples of the block's events, read when an event is chosen |
 | `blocks/<id>.bin` | the block: heights, classes and light, gzipped (94 MB in all, 0.02 to 3.4 MB each) |
 | `figures/<id>.jpg` | the site-report figure of the notes view (23 MB in all) |
 | `menu.html` | "3D Maps" as one item (`<a class="dropdown-item">`) for the hub's "Browse" menu |
@@ -33,22 +34,28 @@ What it shows it takes from the address of the page it is on:
 
 | address | view |
 |---|---|
-| `page` | the list of all transects, with a filter |
+| `page` | the list: a row per block with the sites joined in it (a land site, its Tara station, the other sites its block shows), with a filter |
 | `page?country=France` | the list of a country (`?q=word` fills the filter); for links from elsewhere, the menu has none |
-| `page?id=018-01_st_abbs` | the block of that transect |
+| `page?id=018-01_st_abbs` | that block, with every event in it |
+| `page?id=018-01_st_abbs&site=018-06` | the block with the events of one site alone (a Tara station in its land site's block) |
+| `page?site=018-06` | the same, by the site's ID alone: the element looks up the block the site is listed under (a link from the hub's own site or sample pages needs no more than the site ID) |
 | `page?id=018-01_st_abbs&view=notes` | its figure, how to read it, the sources |
 
 Attributes, all optional:
 
 | attribute | meaning | default |
 |---|---|---|
-| `base` | the folder of `sites/`, `blocks/` and `figures/` | the folder of `block.js` |
+| `base` | the folder of `sites/`, `blocks/`, `samples/` and `figures/` | the folder of `block.js` |
+| `sample-url` | where a sample's name links to; `{id}` is its accession, `{name}` its name (the hub's own sample page can stand here) | the block's own (`events.sample_url` of `config/web.yml`: BioSamples) |
 | `page` | the address its own links go to | the page it is on (`location.pathname`) |
 | `site`, `view` | what to show, instead of `?id=` and `?view=` | the page's address |
 | `standalone` | the page is the element's own: it sets the page's title | off |
 
 Styling from outside, on the element itself:
 
+- `--trec3d-top`: the height of what covers the top of the scrolling page (a fixed navbar: `40px`; default 0): the
+  pane of the classes and the events stays in view under it beside the block. Not needed where the element is its
+  own scrolling box, as in the mock-up.
 - `--trec3d-height`: the height the block view fills at least (default: the window's). Under a fixed navbar
   and footer: `calc(100vh - 65px)`.
 - The colours of the head of `block.css` (`--paper`, `--ink`, `--trec`, `--deep`, `--soft`, `--line`, ...).
@@ -70,7 +77,7 @@ between them (`top: 40px; bottom: 25px`). The steps follow from that.
 
 1. **Copy the built folder** to the hub's web root under a name of its own, for instance `/maps3d/`
    (`rsync -a output/web/ <hub>:/.../maps3d/`). Its pages, `hub.html` and this file need not go with it;
-   `block.js`, `block.css`, `vendor/`, `sites/`, `blocks/`, `figures/` do.
+   `block.js`, `block.css`, `vendor/`, `sites/`, `blocks/`, `samples/`, `figures/` do.
 2. **One page**, for instance `maps3d.cgi`, written like the hub's other pages (its head, navbar and footer),
    with two lines of its own:
 

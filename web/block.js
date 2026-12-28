@@ -1,10 +1,15 @@
 // <trec-block>: the interactive 3D block of a TREC transect, as one element that any page can hold.
 //   <script type="module" src=".../block.js"></script>  <trec-block></trec-block>
 // It reads sites/<id>.json and blocks/<id>.bin, written by scripts/60_web_3d.py, and draws the block with three.js.
-// What it shows it takes from the address of the page that holds it: nothing = the list of the transects (?country=,
-// ?q= narrow it), ?id=<site id>_<site> = that block, ?id=...&view=notes = its figure, how to read it and the sources.
-// Attributes (all optional): base = the folder of sites/, blocks/ and figures/ (default: this file's own folder);
-// page = the address its links go to (default: the page it is on); site, view = instead of ?id= and ?view=;
+// What it shows it takes from the address of the page that holds it: nothing = the list of the blocks, each with the
+// sites joined in it (?country=, ?q= narrow it), ?id=<site id>_<site> = that block with every event in it
+// (&site=<site id>: the events of that site alone), ?site=<site id> = the block that site is listed under, with its
+// events alone, ?id=...&view=notes = its figure, how to read it and the sources.
+// A block shows every sampling event that falls in it, at its place: the event types are switches, the list gives each
+// event with the names of its samples, which link to the samples' records; "Map type" changes what colours the land.
+// Attributes (all optional): base = the folder of sites/, blocks/, samples/ and figures/ (default: this file's own
+// folder); page = the address its links go to (default: the page it is on); site, view = instead of ?id= and ?view=;
+// sample-url = where a sample's name links to, with {id} for its accession (default: the block's own, BioSamples);
 // standalone = the page is the element's own (it then sets the page's title).
 // Everything it needs lies beside this file (block.css, vendor/): no import map, no request to another host. Its
 // markup and styles live in a shadow tree, so the holder's styles and scripts and its own do not meet.
@@ -30,10 +35,10 @@ const metres = (m) => (Math.abs(m) < 0.05 ? "0" : fmt(m, Number.isInteger(m) ? 0
 
 const MARKUP = `
   <header>
-    <a id="home">←&nbsp; TREC transects in 3D</a>
+    <a id="home">←&nbsp; TREC sites in 3D</a>
     <span id="kicker"></span>
     <button type="button" id="info">Field notes</button>
-    <a id="every" hidden>All transects</a>
+    <a id="every" hidden>All sites</a>
   </header>
   <main>
     <section>
@@ -53,7 +58,7 @@ const MARKUP = `
         <select id="scale"></select>
       </div>
       <div id="stage">
-        <canvas id="terrain" tabindex="0" aria-label="The block of the transect. Drag or use the arrow keys to turn it. Use plus and minus to zoom. Select a patch to see its class."></canvas>
+        <canvas id="terrain" tabindex="0" aria-label="The block of the site. Drag or use the arrow keys to turn it. Use plus and minus to zoom. Select a patch to see its class."></canvas>
         <div role="status" id="message">Loading the block…</div>
         <div id="labels" aria-hidden="true"><svg id="marks"></svg></div>
         <span id="pin" hidden></span>
@@ -61,10 +66,10 @@ const MARKUP = `
         <span class="hint">Drag to turn · Select a patch or the cut face</span>
       </div>
       <div class="mapkey">
-        <span id="samplekey"></span>
+        <div id="types" role="group" aria-label="Event types: select which are shown"></div>
         <button type="button" id="water" aria-pressed="true">Water</button>
         <button type="button" id="contours" aria-pressed="false">Contours</button>
-        <button type="button" id="names" aria-pressed="true">Sample names</button>
+        <button type="button" id="names" aria-pressed="true">Labels</button>
       </div>
       <div class="climb">
         <button type="button" id="play">Play climb</button>
@@ -84,6 +89,8 @@ const MARKUP = `
       <div class="ends"><span id="left"></span><span id="span"></span><span id="right"></span></div>
     </section>
     <aside>
+      <div class="jump"><button type="button" data-to=".maptype">Classes</button><button type="button" data-to="#eventshead">Events and samples</button></div>
+      <div class="maptype"><label for="layer">Map type</label><select id="layer"></select></div>
       <div class="specimen">
         <span id="plate"></span>
         <div>
@@ -101,9 +108,10 @@ const MARKUP = `
       <div id="axis"><span>Metres</span><div></div><span id="column">Block</span></div>
       <div id="ladder" role="group" aria-label="Choose a class"></div>
       <p class="guide" id="key"></p>
-      <h3>Samples</h3>
-      <p class="guide">Select a sample to see where it stands and the class under it.</p>
-      <div id="samples" role="group" aria-label="Choose a sample"></div>
+      <h3 id="eventshead">Events and samples</h3>
+      <p class="guide" id="eventsguide"></p>
+      <select id="siteof" aria-label="Show the events of one site" hidden></select>
+      <div id="samples" role="group" aria-label="Choose an event"></div>
     </aside>
   </main>
   <article hidden>
@@ -147,7 +155,8 @@ async function start(host) {
 
   // what to show and where things are: the holder's attributes, else the page's address and this file's folder
   const ask = new URLSearchParams(location.search);
-  const id = host.getAttribute("site") ?? ask.get("id"), view = host.getAttribute("view") ?? ask.get("view");
+  let id = host.getAttribute("site") ?? ask.get("id");
+  const view = host.getAttribute("view") ?? ask.get("view");
   const base = host.hasAttribute("base") ? new URL(host.getAttribute("base").replace(/\/?$/, "/"), document.baseURI) : HOME;
   const here = host.getAttribute("page") || location.pathname;
   const link = (site, of) => here + (site ? `?id=${encodeURIComponent(site)}${of ? "&view=" + of : ""}` : "");
@@ -160,6 +169,10 @@ async function start(host) {
   $("#home").href = $("#every").href = link();
   $("#info").onclick = () => $("dialog").showModal();
   try {
+    if (!id && ask.get("site")) {                              // a site by its ID alone: the block it is listed under
+      const at = (await json("sites/index.json")).find((b) => b.sites.some((q) => q.site === ask.get("site")));
+      if (at) id = at.id;
+    }
     if (!id) await list();
     else if (view === "notes") notes(await json(`sites/${encodeURIComponent(id)}.json`));
     else {
@@ -167,43 +180,54 @@ async function start(host) {
       const response = await fetch(new URL(site.block.file, base));
       if (!response.ok) throw new Error(`${site.block.file}: ${response.status}`);
       const bytes = await new Response(response.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
-      block(site, bytes, { host, root, $, link, titled });
+      block(site, bytes, { host, root, $, link, titled, json, ask });
       $("#message").textContent = "";
     }
   } catch (error) {
     console.error(error);
     $("article").hidden = true;
     $("main").hidden = false;
-    $("#message").textContent = id ? "Could not load this block." : "Could not load the list of the transects.";
-    $("#message").append(" ", el("a", { href: link(), textContent: "All transects →", style: "text-decoration:underline;pointer-events:auto" }));
+    $("#message").textContent = id ? "Could not load this block." : "Could not load the list of the sites.";
+    $("#message").append(" ", el("a", { href: link(), textContent: "All sites →", style: "text-decoration:underline;pointer-events:auto" }));
   }
 
-  // the list of the sites there are: all, or a country's (?country=), narrowed by the words of the filter (?q= fills it)
+  // the list: a row a block, with the sites joined in it (sites/index.json; the join is made when the site is built:
+  // a site is listed under the block that shows all its events, a land site's first). All, or a country's
+  // (?country=), narrowed by the words of the filter (?q= fills it), which are looked for in every joined site too
   async function list() {
-    const sites = await json("sites/index.json");
+    const blocks = await json("sites/index.json");
     const country = ask.get("country");
-    const mine = country ? sites.filter((s) => s.place === country) : sites;
-    const rows = mine.map((s) => el("a", { href: link(s.id) }, el("small", { textContent: s.id.split("_")[0] }),
-      el("b", { textContent: s.title }), el("span", { textContent: s.place }),
-      el("span", { textContent: (s.stations || []).join(", ") || "no station" }),
-      el("span", { textContent: [s.length_km ? `${s.length_km} km` : "", s.terrain || ""].filter(Boolean).join(" · ") })));
-    const filter = el("input", { type: "search", placeholder: "Filter by site, country or station", ariaLabel: "Filter the transects", value: ask.get("q") || "" });
+    const mine = country ? blocks.filter((s) => s.place === country) : blocks;
+    const some = (n, word) => `${fmt(n)} ${word}${n === 1 ? "" : "s"}`;
+    const rows = mine.map((s) => {
+      const others = s.sites.filter((q) => q.site !== s.site);
+      const row = el("a", { href: link(s.id) }, el("small", { textContent: s.site }),
+        el("b", { textContent: s.title }), el("span", { textContent: s.place }),
+        el("span", { textContent: others.length ? "with " + others.map((q) => q.title).join(", ") : "" }),
+        el("span", { textContent: [some(s.events, "event"), `${fmt(s.samples)} samples`, s.length_km ? `${s.length_km} km` : "", s.terrain || ""].filter(Boolean).join(" · ") }));
+      row.dataset.words = [row.textContent, s.type, ...s.sites.flatMap((q) => [q.site, q.title, q.title.replace(/ /g, "_"), q.type])].join(" ").toLowerCase();
+      return row;
+    });
+    const filter = el("input", { type: "search", placeholder: "Filter by site (also a joined one: TE 067), site ID, country or type (LSI, TARA, SMS, AML, Paleocore)", ariaLabel: "Filter the blocks", value: ask.get("q") || "" });
     const count = el("p", { className: "guide" });
     const show = () => {
       const words = filter.value.toLowerCase().split(/\s+/).filter(Boolean);
-      let n = 0;
-      rows.forEach((row) => {
-        row.hidden = !words.every((word) => row.textContent.toLowerCase().includes(word));
+      let n = 0, held = 0;
+      rows.forEach((row, k) => {
+        row.hidden = !words.every((word) => row.dataset.words.includes(word));
         n += !row.hidden;
+        held += row.hidden ? 0 : mine[k].sites.length;
       });
-      count.replaceChildren(`${n} of ${mine.length} land-sea transects${country ? " in " + country : ""}. Each opens as a block to turn, cut and read by elevation.`,
-        ...(country ? [" ", el("a", { className: "all", href: link(), textContent: `All ${sites.length} transects` })] : []));
+      count.replaceChildren(`${n} of ${mine.length} blocks${country ? " in " + country : ""}, with ${held} TREC sites: a land site with the Tara station and the other sites `
+        + "whose events its block shows; a site that no such block holds in a block of its own. Each opens with every sampling event in it, "
+        + "to turn, cut and read by elevation; the event types can be switched off there.",
+        ...(country ? [" ", el("a", { className: "all", href: link(), textContent: `All ${blocks.length} blocks` })] : []));
     };
     filter.oninput = show;
     show();
-    $("main").replaceChildren(el("div", { id: "list" }, el("h1", { textContent: "TREC transects in 3D" + (country ? ": " + country : "") }), count, filter, ...rows));
+    $("main").replaceChildren(el("div", { id: "list" }, el("h1", { textContent: "TREC sites in 3D" + (country ? ": " + country : "") }), count, filter, ...rows));
     $("#info").hidden = $("footer").hidden = true;
-    titled("TREC transects in 3D" + (country ? ": " + country : ""));
+    titled("TREC sites in 3D" + (country ? ": " + country : ""));
   }
 
   // the notes of a site: its figure, how to read it, the sources
@@ -233,10 +257,10 @@ async function start(host) {
   }
 }
 
-function block(site, bytes, { host, root, $, link, titled }) {
+function block(site, bytes, { host, root, $, link, titled, json, ask }) {
   const css = (name) => getComputedStyle(host).getPropertyValue(name).trim();   // the element's colours are block.css's
   // ------------------------------------------------------------------------- the block's numbers
-  const B = site.block, classes = site.classes;
+  const B = site.block, layers = site.layers;
   const w = B.w, h = B.h, tw = B.tw, th = B.th, stride = B.stride, off = stride >> 1;
   const KM = 0.001, BASE = B.exaggeration;                     // the scene is in kilometres, built at the opening scale
   const d = B.cell_m * stride * KM;                            // from one vertex to the next
@@ -245,8 +269,9 @@ function block(site, bytes, { host, root, $, link, titled }) {
   const Z = (j) => ((h - 1) / 2 - j) * d;                      // row 0 is the front, nearest the viewer
   const Y = (m) => m * KM * BASE;
   const heights = new Int16Array(bytes, 0, w * h);
-  const cover = new Uint8Array(bytes, 2 * w * h, tw * th);
-  const light = new Uint8Array(bytes, 2 * w * h + tw * th, tw * th);
+  const covers = layers.map((_, k) => new Uint8Array(bytes, 2 * w * h + k * tw * th, tw * th));   // the classes of every cell, map type after map type
+  const light = new Uint8Array(bytes, 2 * w * h + layers.length * tw * th, tw * th);
+  let layer = 0, cover = covers[0], classes = layers[0].classes;   // the map type in use
   const elevation = (i, j) => heights[j * w + i] / 10;
   const kind = (i, j) => cover[(j * stride + off) * tw + i * stride + off];
   const step = B.step_m, reach = B.step_m;                     // the slider's step; a band reaches this far either side of its centre
@@ -254,31 +279,43 @@ function block(site, bytes, { host, root, $, link, titled }) {
   const percent = (m) => (m - low) / (high - low) * 100 + "%";
   const whole_ = (m) => step < 2 ? Math.round(m * 10) / 10 : Math.round(m);   // a flat block is read to the decimetre
   const hectares = (B.cell_m * stride) ** 2 / 1e4;
-  const colors = classes.map((c) => new T.Color(c.color));
   const canvas = $("#terrain"), chart = $("#profile"), depth = $("#depth"), level = $("#level");
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-  const landSamples = site.samples.filter((p) => p.kind !== "station");
+  // the events: every one a place of the block; a type is shown or not (the switches), and so is a site
+  const events = site.events, types = site.types, typeOf = Object.fromEntries(types.map((t) => [t.kind, t]));
+  const on = new Set(types.map((t) => t.kind));
+  const asked = site.sites.some((q) => q.id === ask.get("site")) && site.sites.length > 1 ? ask.get("site") : "";   // &site=: one site's events
+  let only = asked;
+  const visible = (p) => on.has(p.kind) && (!only || p.site === only);
+  const pinned = (p) => typeOf[p.kind].mark === "pin" && p.z < 0;   // a cast from the ship: a ring at the surface, a line to the floor
+  const landEvents = events.filter((p) => p.z >= 0);
   const place = (p, m = p.z) => new T.Vector3(X((p.c - off) / stride), Y(m), Z((p.r - off) / stride));
   const rowOf = (p) => (p.r - off) / stride;
+  const classAt = (p) => cover[Math.min(th - 1, Math.max(0, Math.round(p.r))) * tw + Math.min(tw - 1, Math.max(0, Math.round(p.c)))];
 
-  // every class's samples, sorted by height; the counts of each class in each step of height
-  const groups = classes.map(() => []);
+  // every class's samples, sorted by height; the counts of each class in each step of height: of the map type in use
   const nbins = Math.round((high - low) / step);
-  const bins = classes.map(() => new Uint32Array(nbins));
-  for (let j = 0; j < h; j++) {
-    for (let i = 0; i < w; i++) {
-      const k = kind(i, j), m = elevation(i, j);
-      groups[k].push(m);
-      bins[k][Math.min(nbins - 1, Math.max(0, Math.floor((m - low) / step)))]++;
+  let colors, groups, bins, stats, order;
+  function count() {
+    colors = classes.map((c) => new T.Color(c.color));
+    groups = classes.map(() => []);
+    bins = classes.map(() => new Uint32Array(nbins));
+    for (let j = 0; j < h; j++) {
+      for (let i = 0; i < w; i++) {
+        const k = kind(i, j), m = elevation(i, j);
+        groups[k].push(m);
+        bins[k][Math.min(nbins - 1, Math.max(0, Math.floor((m - low) / step)))]++;
+      }
     }
+    stats = groups.map((g) => {
+      if (!g.length) return null;
+      const sorted = Float32Array.from(g).sort();
+      const q = (p) => sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))];
+      return { n: sorted.length, lo: q(0.1), hi: q(0.9), mean: sorted.reduce((a, b) => a + b, 0) / sorted.length };
+    });
+    order = classes.map((_, i) => i).filter((i) => stats[i]).sort((a, b) => stats[b].mean - stats[a].mean);
   }
-  const stats = groups.map((g) => {
-    if (!g.length) return null;
-    const sorted = Float32Array.from(g).sort();
-    const q = (p) => sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))];
-    return { n: sorted.length, lo: q(0.1), hi: q(0.9), mean: sorted.reduce((a, b) => a + b, 0) / sorted.length };
-  });
-  const order = classes.map((_, i) => i).filter((i) => stats[i]).sort((a, b) => stats[b].mean - stats[a].mean);
+  count();
   const inBand = (value) => bins.map((b) => {
     const first = Math.round((value - reach - low) / step);
     return (b[first] || 0) + (b[first + 1] || 0);
@@ -305,7 +342,8 @@ function block(site, bytes, { host, root, $, link, titled }) {
   };
   const bytesOf = (hex, alpha = 1) => [1, 3, 5].map((k) => parseInt(hex.slice(k, k + 2), 16)).concat(Math.round(alpha * 255));
   const palette = new Uint8Array(256 * 4);
-  classes.forEach((c, i) => palette.set(bytesOf(c.color), 4 * i));
+  const paint = () => classes.forEach((c, i) => palette.set(bytesOf(c.color), 4 * i));
+  paint();
   const sea = new Uint8Array(site.water.colors.flatMap((c, i) => bytesOf(c, site.water.alphas[i])));
   const waterMap = data(sea, site.water.colors.length, 1, T.RGBAFormat, true);
   const uniforms = {
@@ -443,22 +481,24 @@ function block(site, bytes, { host, root, $, link, titled }) {
 
   // ------------------------------------------------------------------------- the marks and labels over the block
   const marks = $("#marks");
-  const drawn = site.samples.map((p, n) => {
-    const item = { p, n, parts: [] };
-    if (p.kind === "station") {
-      item.cast = marks.appendChild(svg("path", { class: "cast", stroke: p.color }));
-      item.dots = (p.depths || []).map(() => marks.appendChild(svg("circle", { class: "mark", r: 3.4, fill: p.color })));
-      item.mark = marks.appendChild(svg("circle", { class: "mark ring", r: 5.5, stroke: p.color }));
+  const drawn = events.map((p, n) => {
+    const item = { p, n };
+    if (pinned(p)) {
+      item.cast = marks.appendChild(svg("path", { class: "cast", stroke: typeOf[p.kind].color }));
+      item.dots = (p.depths || []).map(() => marks.appendChild(svg("circle", { class: "mark", r: 3.4, fill: typeOf[p.kind].color })));
+      item.mark = marks.appendChild(svg("circle", { class: "mark ring", r: 5.5 }));
+      item.mark.style.stroke = typeOf[p.kind].color;             // in the style: the stylesheet's white edge of a mark outranks an attribute
     } else {
-      item.mark = marks.appendChild(svg("path", { class: "mark", fill: p.color }));
-    }
-    if (p.labelled) {
-      item.leader = marks.insertBefore(svg("path", { class: "leader", stroke: p.color }), marks.firstChild);
-      item.label = $("#labels").appendChild(el("span", { textContent: p.label }));
-      item.label.style.color = p.color;
+      item.mark = marks.appendChild(svg("path", { class: "mark", fill: typeOf[p.kind].color }));
     }
     return item;
   });
+  const named = Object.fromEntries(types.map((t) => {             // one label a type, over one of its events
+    const leader = marks.insertBefore(svg("path", { class: "leader", stroke: t.color }), marks.firstChild);
+    const label = $("#labels").appendChild(el("span", { textContent: t.label }));
+    label.style.color = t.color;
+    return [t.kind, { leader, label }];
+  }));
 
   function overlay() {
     const width = canvas.clientWidth, height = canvas.clientHeight;
@@ -486,12 +526,20 @@ function block(site, bytes, { host, root, $, link, titled }) {
       }
       return top;
     };
-    const named = [];
+    const labels = [], best = {};
+    for (const t of types) {
+      named[t.kind].label.hidden = true;
+      named[t.kind].leader.setAttribute("d", "");
+    }
     for (const item of drawn) {
-      const p = item.p, at = screen(place(p, p.kind === "station" ? 0 : p.z));
-      const shown = at.on && rowOf(p) >= cutRow();
+      const p = item.p, at = screen(place(p, Math.max(p.z, 0)));
+      const shown = at.on && rowOf(p) >= cutRow() - 0.5 && visible(p);
       const big = item.n === picked ? 1.5 : 1;
-      if (p.kind === "station") {
+      if (shown) {                                             // the type's label: over the chosen event, else the one in the middle of its columns
+        const b = best[p.kind];
+        if (!b || item.n === picked || (p.labelled && b.item.n !== picked)) best[p.kind] = { item, at };
+      }
+      if (item.cast) {
         const floor = screen(place(p, Math.min(p.z, 0)));
         item.cast.setAttribute("d", shown ? `M${at.x},${at.y} L${floor.x},${floor.y}` : "");
         item.dots.forEach((dot, k) => {
@@ -507,30 +555,48 @@ function block(site, bytes, { host, root, $, link, titled }) {
       } else {
         item.mark.setAttribute("d", shown ? `M${at.x},${at.y} l${-5.5 * big},${-10 * big} l${11 * big},0 z` : "");
       }
-      if (item.label) {
-        item.label.hidden = true;
-        item.leader.setAttribute("d", "");
-        if (shown) named.push({ item, at, x: at.x, half: item.label.textContent.length * 3.6 + 9 });
+    }
+    for (const [kind_, { item, at }] of Object.entries(best)) {
+      labels.push({ item, at, x: at.x, half: named[kind_].label.textContent.length * 3.6 + 9, ...named[kind_] });
+    }
+    // labels above the block, each as near its place as its neighbours allow: labels that would touch form a row that
+    // is centred on its labels' places and kept on the canvas (less the north arrow's corner); rows that meet are
+    // joined. Where one line cannot hold them all they stand in lines one over the other, taking turns
+    labels.sort((a, b) => a.x - b.x);
+    const room = width - 48;
+    const tiers = Math.max(1, Math.min(6, Math.ceil(labels.reduce((sum, n) => sum + 2 * n.half + 6, 0) / room)));
+    for (let tier = 0; tier < tiers; tier++) {
+      const rowsOf = [];
+      for (const n of labels.filter((_, k) => k % tiers === tier)) {
+        n.tier = tier;
+        let row = { items: [n], wide: 2 * n.half + 6 };
+        const settle = (q) => {                                // the row's left end: the mean of what each label asks for
+          let at = 0, sum = 0;
+          for (const item of q.items) { sum += item.x - (at + item.half + 3); at += 2 * item.half + 6; }
+          q.left = Math.max(2, Math.min(room - q.wide, sum / q.items.length));
+        };
+        settle(row);
+        while (rowsOf.length && rowsOf[rowsOf.length - 1].left + rowsOf[rowsOf.length - 1].wide > row.left) {
+          const before = rowsOf.pop();
+          row = { items: before.items.concat(row.items), wide: before.wide + row.wide };
+          settle(row);
+        }
+        rowsOf.push(row);
+      }
+      for (const row of rowsOf) {
+        let at = row.left;
+        for (const item of row.items) { item.x = at + item.half + 3; at += 2 * item.half + 6; }
       }
     }
-    // labels side by side above the block, pushed apart where they would touch
-    named.sort((a, b) => a.x - b.x);
-    for (let pass = 0; pass < 40; pass++) {
-      for (let k = 1; k < named.length; k++) {
-        const a = named[k - 1], b = named[k], over = a.x + a.half + b.half + 6 - b.x;
-        if (over > 0) { a.x -= over / 2; b.x += over / 2; }
-      }
-      for (const n of named) n.x = Math.min(width - n.half - 2, Math.max(n.half + 2, n.x));
-    }
-    for (const n of named) {
-      const top = Math.max(13, Math.min(n.at.y, roof(n.x), roof(n.at.x)) - Math.max(26, height * 0.07));
-      if (n.x > width - 80 && top < 64) continue;              // the north arrow's corner
-      n.item.label.hidden = false;
-      n.item.label.style.left = n.x + "px";
-      n.item.label.style.top = top + "px";
-      const tip = n.item.p.kind === "station" ? 6 : 10;
-      n.item.leader.setAttribute("d", `M${n.x},${top + 9} L${n.at.x},${n.at.y - tip}`);
-    }
+    const frees = labels.map((n) => Math.min(n.at.y, roof(n.x), roof(n.at.x)) - Math.max(26, height * 0.07));
+    const level = Math.min(...frees);                          // several lines of labels stand level, over the highest of the block
+    labels.forEach((n, k) => {                                 // one line: each label as low as the block under it allows
+      const top = tiers > 1 ? Math.max(13 + 22 * (tiers - 1 - n.tier), level - 22 * n.tier) : Math.max(13, frees[k]);
+      n.label.hidden = false;
+      n.label.style.left = n.x + "px";
+      n.label.style.top = top + "px";
+      n.leader.setAttribute("d", `M${n.x},${top + 9} L${n.at.x},${n.at.y - (n.item.cast ? 6 : 10)}`);
+    });
     const north = new T.Vector3(B.north[0], 0, B.north[1]).transformDirection(camera.matrixWorldInverse);
     $("#north i").style.transform = `rotate(${Math.atan2(north.x, north.y)}rad)`;
   }
@@ -557,8 +623,8 @@ function block(site, bytes, { host, root, $, link, titled }) {
     let zoom = 1, from = [canvas.clientWidth < 490 ? -1.04 : -0.5, 0.83, 1.19];
     if (name === "edge") from = [0, 0.085, 1.56];
     if (name === "overhead") from = [0, 1.56, 0.0001];
-    if (name === "transect" && landSamples.length) {           // over the land team's positions, close
-      const points = landSamples.map((p) => place(p));
+    if (name === "transect" && landEvents.length) {            // over the events on land, close
+      const points = landEvents.map((p) => place(p));
       target.set(0, 0, 0);
       for (const v of points) target.addScaledVector(v, 1 / points.length);
       const spread = Math.max(...points.map((v) => v.distanceTo(target)));
@@ -578,7 +644,7 @@ function block(site, bytes, { host, root, $, link, titled }) {
   // ------------------------------------------------------------------------- the cut and its faces
   function cut() {
     const j = cutRow();
-    const through = site.samples.filter((p) => Math.abs(rowOf(p) - j) <= 0.75).map((p) => p.name.split(",")[0]);
+    const through = j > 0 ? events.filter((p) => visible(p) && Math.abs(rowOf(p) - j) <= 0.75).map((p) => typeOf[p.kind].label.toLowerCase()) : [];
     $("#distance").textContent = `${fmt(j * d * 1000)} m into the block` + (through.length ? ` · through ${[...new Set(through)].join(", ")}` : "");
     ground.geometry.setDrawRange(j * (w - 1) * 6, (h - 1 - j) * (w - 1) * 6);
     const bottom = Y(B.base_m), top = Y(B.z_max), front = new T.Color(site.colours.ground), back = front.clone().multiplyScalar(0.72);
@@ -706,23 +772,107 @@ function block(site, bytes, { host, root, $, link, titled }) {
     }
   }
 
-  function buildSamples() {
-    const kinds = [];
-    for (const p of site.samples) if (!kinds.some((k) => k.kind === p.kind)) kinds.push(p);
-    $("#samplekey").replaceChildren(...kinds.map((p) => el("span", {}, el("i", { className: p.kind,
-      style: p.kind === "station" ? `border-color:${p.color}` : `background:${p.color}` }), p.kind === "station" ? "Tara station" : p.label)));
-    site.samples.forEach((p, n) => {
-      const b = el("button", { type: "button" }, el("i", { className: p.kind, style: p.kind === "station" ? `border-color:${p.color}` : `background:${p.color}` }),
-        el("span", { textContent: p.name }), el("small", { textContent: p.text.join(" · ") }));
-      b.onclick = () => {
-        picked = picked === n ? -1 : n;
-        sampleRows.forEach((r, k) => r.setAttribute("aria-pressed", String(k === picked)));
-        if (picked >= 0) select(p.class);
-        else draw();
-      };
-      sampleRows.push(b);
-      $("#samples").append(b);
+  const typeButtons = {}, groupsOf = {};
+  let sampleNames;                                             // the names of every event's samples: fetched when one is first asked for
+  const sampleUrl = host.getAttribute("sample-url") || site.sample_url || "";
+  function refresh() {                                         // after a switch: the buttons, the list, the marks
+    const all = on.size === types.length;
+    $("#alltypes").setAttribute("aria-pressed", String(all));
+    for (const r of sampleRows) r.row.hidden = Boolean(only) && r.p.site !== only;
+    for (const t of types) {
+      typeButtons[t.kind].setAttribute("aria-pressed", String(on.has(t.kind)));
+      groupsOf[t.kind].hidden = !on.has(t.kind) || !sampleRows.some((r) => r.kind === t.kind && !r.row.hidden);
+    }
+    const shown = events.filter(visible);
+    $("#eventsguide").textContent = `${shown.length} of ${events.length} events shown, ${fmt(shown.reduce((a, p) => a + p.n, 0))} samples. `
+      + "A type under the block switches its events off and on (twice: that type alone). Select an event to see where it stands, the class under it and "
+      + "the names of its samples; a name opens the sample's record.";
+    if (picked >= 0 && !visible(events[picked])) pick(-1);
+    cut();
+  }
+  function chooseType(kind_, alone) {                          // a type switched off or on again; alone (a double click): that type only; null: all
+    if (kind_ === null) types.forEach((t) => on.add(t.kind));
+    else if (alone) { on.clear(); on.add(kind_); }
+    else if (on.has(kind_)) on.delete(kind_);
+    else on.add(kind_);
+    refresh();
+  }
+  async function pick(n) {
+    picked = picked === n ? -1 : n;
+    sampleRows.forEach((r, k) => {
+      r.row.setAttribute("aria-pressed", String(k === picked));
+      r.names.hidden = k !== picked;
     });
+    if (picked < 0) return draw();
+    const p = events[picked], box = sampleRows[picked].names;
+    select(classAt(p));
+    if (!box.childElementCount) {
+      box.textContent = p.n ? "Loading the samples' names…" : "No samples are recorded for this event.";
+      if (!p.n) return;
+      try {
+        sampleNames = sampleNames || await json(site.samples_file);
+        const list = sampleNames[p.id] || [];
+        box.replaceChildren(el("p", { textContent: `${list.length} sample${list.length === 1 ? "" : "s"} of ${p.id}` }),
+          ...list.map((name) => sampleUrl ? el("a", { href: sampleUrl.replace("{id}", encodeURIComponent(name.split("_").pop())).replace("{name}", encodeURIComponent(name)),
+            target: "_blank", rel: "noopener", textContent: name }) : el("span", { textContent: name })));
+      } catch (error) {
+        box.textContent = "Could not load the samples' names.";
+      }
+    }
+  }
+  function buildEvents() {
+    const sign = (t) => el("i", { className: t.mark === "pin" ? "pin" : "", style: t.mark === "pin" ? `border-color:${t.color}` : `background:${t.color}` });
+    const all = el("button", { type: "button", id: "alltypes", textContent: "All", title: "Show every event type" });
+    all.onclick = () => chooseType(null);
+    $("#types").replaceChildren(all, ...types.map((t) => {
+      const b = el("button", { type: "button", title: `${t.label}: ${t.events} event${t.events === 1 ? "" : "s"}, ${fmt(t.samples)} samples. Click: off or on; double click: this type alone` },
+        sign(t), t.label, el("small", { textContent: t.events }));
+      b.onclick = () => chooseType(t.kind);
+      b.ondblclick = () => chooseType(t.kind, true);
+      return (typeButtons[t.kind] = b);
+    }));
+    const several = site.sites.length > 1;
+    for (const t of types) {
+      const group = el("div", { className: "group" }, el("h4", {}, sign(t), t.label, el("small", { textContent: `${t.events} event${t.events === 1 ? "" : "s"} · ${fmt(t.samples)} samples` })));
+      groupsOf[t.kind] = group;
+      $("#samples").append(group);
+    }
+    events.forEach((p, n) => {
+      const text = [p.what, p.date, `${p.n} sample${p.n === 1 ? "" : "s"}`, p.z >= 0 ? `ground ${metres(Math.round(p.z * 10) / 10)} m` : `sea floor ${metres(Math.round(-p.z * 10) / 10)} m`,
+        p.depths && p.depths.length ? `cast to ${p.depths.map((v) => metres(v)).join(", ")} m` : "", p.moved ? `${p.moved} m in front of the cut, drawn in its face` : ""].filter(Boolean);
+      const row = el("button", { type: "button" }, el("span", { textContent: p.sdl + (several ? ` · ${p.alias.replace(/_/g, " ")}` : "") }), el("small", { textContent: text.join(" · ") }));
+      const names = el("div", { className: "names", hidden: true });
+      row.onclick = () => pick(n);
+      sampleRows.push({ row, names, kind: p.kind, p });
+      groupsOf[p.kind].append(row, names);
+    });
+    if (several) {
+      $("#siteof").replaceChildren(el("option", { value: "", textContent: `All ${site.sites.length} sites of the block` }),
+        ...site.sites.map((q) => el("option", { value: q.id, textContent: `${q.alias.replace(/_/g, " ")} (${q.id}, ${q.type}): ${q.events} event${q.events === 1 ? "" : "s"}` })));
+      $("#siteof").value = only;
+      $("#siteof").hidden = false;
+      $("#siteof").onchange = () => { only = $("#siteof").value; refresh(); };
+    }
+  }
+
+  // ------------------------------------------------------------------------- the map type: what colours the land
+  function useLayer(k) {
+    layer = k;
+    cover = covers[k];
+    classes = layers[k].classes;
+    count();
+    paint();
+    uniforms.paletteMap.value.needsUpdate = true;
+    classMap.image.data = cover;
+    classMap.needsUpdate = true;
+    rows.length = 0;
+    $("#ladder").replaceChildren();
+    $("#axis div").replaceChildren();
+    buildLadder();
+    focus = false;
+    selected = order[0];
+    cut();
+    showBand(uniforms.band.value > -1e5 ? uniforms.band.value : -1e6);
   }
 
   function showBand(value) {
@@ -767,7 +917,7 @@ function block(site, bytes, { host, root, $, link, titled }) {
     }
     selected = i;
     const c = classes[i], s = stats[i], rank = order.filter((k) => classes[k].group === c.group);
-    $("#number").textContent = `${c.group === "sea" ? "Seabed habitat" : "Land cover"} ${String(rank.indexOf(i) + 1).padStart(2, "0")} / ${rank.length}`;
+    $("#number").textContent = `${c.group === "sea" ? "Seabed habitat" : layer ? layers[layer].title : "Land cover"} ${String(rank.indexOf(i) + 1).padStart(2, "0")} / ${rank.length}`;
     $("#plate").style.background = c.color;
     $("#classname").textContent = cap(c.label);
     $("#about").textContent = c.source ? `${c.source}${c.group === "sea" ? ", the habitat of the sea floor" : ""}` : "";
@@ -868,10 +1018,13 @@ function block(site, bytes, { host, root, $, link, titled }) {
     level.step = step;
     chart.setAttribute("aria-valuemax", w - 1);
     buildLadder();
-    buildSamples();
+    buildEvents();
+    $("#layer").replaceChildren(...layers.map((q, k) => el("option", { value: String(k), textContent: q.title })));
+    $(".maptype").hidden = layers.length < 2;
+    $("#layer").onchange = () => useLayer(+$("#layer").value);
 
     views.forEach((b) => { b.onclick = () => setView(b.id); });
-    if (!landSamples.length) $("#transect").hidden = true;
+    if (!landEvents.length) $("#transect").hidden = true;
     $("#scale").onchange = () => setScale(+$("#scale").value);
     $("#water").onclick = () => setWater(!surface.visible);
     $("#contours").onclick = () => {
@@ -892,7 +1045,10 @@ function block(site, bytes, { host, root, $, link, titled }) {
       focus = false;
       inspecting = false;
       picked = -1;
-      sampleRows.forEach((r) => r.setAttribute("aria-pressed", "false"));
+      sampleRows.forEach((r) => { r.row.setAttribute("aria-pressed", "false"); r.names.hidden = true; });
+      types.forEach((t) => on.add(t.kind));
+      only = $("#siteof").value = asked;                       // the sites as the page opened: all, or the one its address names
+      refresh();
       selected = order[0];
       scene.scale.y = 1;
       $("#scale").value = String(BASE);
@@ -960,6 +1116,12 @@ function block(site, bytes, { host, root, $, link, titled }) {
       draw();
     });
     new ResizeObserver(resize).observe(canvas);
+    for (const a of root.querySelectorAll(".jump button")) {   // to a part of the pane beside the block (the pane scrolls, not the page)
+      a.onclick = () => {
+        const pane = $("aside");
+        pane.scrollTo({ top: pane.scrollTop + $(a.dataset.to).getBoundingClientRect().top - pane.getBoundingClientRect().top - 40, behavior: "smooth" });
+      };
+    }
   }
 
   bind();

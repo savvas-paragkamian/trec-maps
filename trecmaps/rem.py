@@ -38,7 +38,11 @@ def load_cfg(path: Path | str | None = None) -> dict:
 
 
 def land_points(params: dict, tcfg: dict) -> tuple[pd.DataFrame, list[dict]]:
-    """The land positions of the transect's site and the shallow water samples' place: the points the box holds."""
+    """The land positions of the transect's site and the shallow water samples' place: the points the box holds.
+    For a site's own block (events.py): the middle of its events."""
+    if tcfg.get("site"):
+        from . import events
+        return pd.DataFrame(columns=sites.LAND_COLUMNS), [{"lon": q["lon"], "lat": q["lat"]} for q in events.site_points(params, tcfg)[:1]]
     land = sites.load_land_positions(params, tcfg["land_site"])
     points = [{"lon": float(r.lon), "lat": float(r.lat)} for r in land.itertuples()]
     shallow = sites.load_shoreline_water(params, tcfg["land_site"])
@@ -335,18 +339,22 @@ def lidar_grid(params: dict, tcfg: dict, cfg: dict, grid: dict, log=print, with_
 # ----------------------------------------------------------------------------- the samples
 
 def sample_rows(params: dict, site_id: str) -> pd.DataFrame:
-    """One row per land sample of the site: ID, context, zone, medium, shore distance, lon/lat (the event's, else the site's)."""
-    df = sites.read_export(params, "samples_xlsx")
-    rows = df[df["Site ID"] == site_id].copy()
-    attrs = rows["Event specific attributes"].map(sites.parse_attributes)
+    """One row per land sample of the site (the samples of its soil and sediment events, `events.land`): ID, context, zone,
+    medium, shore distance, lon/lat (the event's, else the site's)."""
+    ev = sites.read_all_events(params)
+    ev = ev[(ev["Site ID"] == site_id) & ev["kind"].isin(list(params["events"]["land"]))].set_index("Event ID")
+    df = sites.read_samples(params)
+    rows = df[df["Event ID"].isin(set(ev.index))].copy()
+    of = lambda column: rows["Event ID"].map(ev[column])     # the event's own fields (the sample export repeats only some)
+    attrs = of("Specific attributes").map(sites.parse_attributes)
     out = pd.DataFrame({
         "sample_id": rows["Sample ID"].astype(str),
         "site_id": site_id,
         "context": rows["Local environmental context"].astype(str).str.strip(),
         "medium": rows["Environmental medium"].astype(str).str.strip(),
         "shore_distance_m": attrs.map(lambda a: sites.to_float(a.get("shore_distance"))),
-        "lat": sites._numeric(rows, "Event latitude start (DD)").fillna(sites._numeric(rows, "Site latitude (DD)")),
-        "lon": sites._numeric(rows, "Event longitude start (DD)").fillna(sites._numeric(rows, "Site longitude (DD)")),
+        "lat": pd.to_numeric(of("Latitude start (DD)"), errors="coerce").fillna(sites._numeric(rows, "Site latitude (DD)")),
+        "lon": pd.to_numeric(of("Longitude start (DD)"), errors="coerce").fillna(sites._numeric(rows, "Site longitude (DD)")),
     })
     out["zone"] = out["context"].str.split().str[0]
     return out.reset_index(drop=True)

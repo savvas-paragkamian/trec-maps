@@ -19,7 +19,7 @@ def main() -> None:
     meta = grid["meta"]
     # the DEM at the land site against the elevation recorded in the site export, when there is one
     site = sites.load_sites(params).loc[tcfg["land_site"]]
-    if np.isfinite(site["elevation_m"]):
+    if np.isfinite(site["elevation_m"]) and not tcfg.get("site"):
         from pyproj import Transformer
         x, y = Transformer.from_crs("EPSG:4326", meta["crs"], always_xy=True).transform(site["lon"], site["lat"])
         row, col = terrain.xy_to_rowcol(x, y, meta)

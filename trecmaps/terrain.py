@@ -131,6 +131,11 @@ def dem_paths(params: dict, name: str) -> list[Path]:
     return sorted((params["paths"]["raw_dir"] / "dem").glob(f"glo30_{name}_*.tif"))
 
 
+def dem_all_sea(params: dict, name: str) -> Path:
+    """The note scripts/00_get_dem.py leaves where no GLO-30 tile is published over a grid box (open sea)."""
+    return params["paths"]["raw_dir"] / "dem" / f"glo30_{name}.all_sea.txt"
+
+
 def bathy_path(params: dict, name: str) -> Path:
     return params["paths"]["raw_dir"] / "bathy" / f"emodnet_mean_{name}.tif"
 
@@ -146,9 +151,11 @@ def seabed_habitats_path(params: dict, name: str) -> Path:
 
 
 def gpkg_features(path: Path, layer: str, lonlat: tuple, fields: list[str]) -> list[dict]:
-    """The features of a GeoPackage layer (EPSG:4326) whose boxes touch a lon/lat box, as
-    {"properties": {field: value}, "geometry": shapely geometry}. Read with sqlite3 through the layer's
-    R-tree: a GeoPackage is an SQLite file, and the environment has no OGR reader for Python."""
+    """The features of a GeoPackage layer whose boxes touch a lon/lat box, as {"properties": {field: value},
+    "geometry": shapely geometry in EPSG:4326}. Read with sqlite3 through the layer's R-tree: a GeoPackage is an
+    SQLite file, and the environment has no OGR reader for Python. A layer in another CRS (Coastal Zones: EPSG:3035)
+    is asked for the box in its own, and each geometry is cut to the box there, a little wider, before it is brought
+    to lon/lat: its sea polygons span whole basins."""
     import sqlite3
 
     import shapely
@@ -156,33 +163,49 @@ def gpkg_features(path: Path, layer: str, lonlat: tuple, fields: list[str]) -> l
     con = sqlite3.connect(f"{Path(path).as_uri()}?mode=ro", uri=True)
     try:
         geom, srs = con.execute("select column_name, srs_id from gpkg_geometry_columns where table_name = ?", (layer,)).fetchone()
+        box, rect, back = tuple(lonlat), None, None
         if int(srs) != 4326:
-            raise SystemExit(f"{Path(path).name}: layer {layer} is in SRS {srs}, expected EPSG:4326")
+            there = Transformer.from_crs("EPSG:4326", f"EPSG:{int(srs)}", always_xy=True)
+            back = Transformer.from_crs(f"EPSG:{int(srs)}", "EPSG:4326", always_xy=True)
+            t = np.linspace(0.0, 1.0, 21)                    # the lon/lat box's outline in the layer's CRS (its sides curve)
+            lon = np.r_[lonlat[0] + t * (lonlat[2] - lonlat[0]), np.full(21, lonlat[2]), lonlat[2] - t * (lonlat[2] - lonlat[0]), np.full(21, lonlat[0])]
+            lat = np.r_[np.full(21, lonlat[1]), lonlat[1] + t * (lonlat[3] - lonlat[1]), np.full(21, lonlat[3]), lonlat[3] - t * (lonlat[3] - lonlat[1])]
+            rect = shapely.Polygon(np.column_stack(there.transform(lon, lat))).buffer(100.0)
+            box = rect.bounds
         key = next(r[1] for r in con.execute(f'pragma table_info("{layer}")') if r[5])        # the primary key: the R-tree's id
         columns = ", ".join(f't."{f}"' for f in fields)
         rows = con.execute(
             f'select t."{geom}", {columns} from "{layer}" t join "rtree_{layer}_{geom}" r on t."{key}" = r.id '
             "where r.maxx >= ? and r.minx <= ? and r.maxy >= ? and r.miny <= ?",
-            (lonlat[0], lonlat[2], lonlat[1], lonlat[3])).fetchall()
+            (box[0], box[2], box[1], box[3])).fetchall()
     finally:
         con.close()
     out = []
     for blob, *values in rows:      # GeoPackage binary: "GP", version, flags, SRS id, an envelope of 0, 32, 48 or 64 bytes, then WKB
         wkb = blob[8 + {0: 0, 1: 32, 2: 48, 3: 48, 4: 64}[(blob[3] >> 1) & 7]:]
-        out.append({"properties": dict(zip(fields, values)), "geometry": shapely.from_wkb(wkb)})
+        g = shapely.from_wkb(wkb)
+        if back is not None:
+            try:
+                g = g.intersection(rect)
+            except shapely.errors.GEOSException:             # an outline that crosses itself
+                g = shapely.make_valid(g).intersection(rect)
+            if g.is_empty:
+                continue
+            g = shapely.transform(g, lambda xy: np.column_stack(back.transform(xy[:, 0], xy[:, 1])))
+        out.append({"properties": dict(zip(fields, values)), "geometry": g})
     return out
 
 
 def wcs_request(lonlat: tuple, cfg: dict) -> dict:
-    """EMODnet WCS GetCoverage snapped to the native grid (1/960 degree), so nothing is resampled server side."""
+    """EMODnet WCS GetCoverage (WCS 2.0.1: the box as two `subset`s) snapped to the native grid (1/960 degree), so
+    nothing is resampled server side."""
     per_deg = int(round(1.0 / float(cfg["native_deg"])))
     pad = int(cfg.get("margin_cells", 0))
     i0, i1 = math.floor(lonlat[0] * per_deg) - pad, math.ceil(lonlat[2] * per_deg) + pad
     j0, j1 = math.floor(lonlat[1] * per_deg) - pad, math.ceil(lonlat[3] * per_deg) + pad
     bbox = (i0 / per_deg, j0 / per_deg, i1 / per_deg, j1 / per_deg)
-    query = {"service": "WCS", "version": "1.0.0", "request": "GetCoverage", "coverage": cfg["coverage"],
-             "crs": "EPSG:4326", "bbox": ",".join(f"{v:.10f}" for v in bbox), "width": i1 - i0, "height": j1 - j0,
-             "format": "GeoTIFF", "interpolation": "nearest"}
+    query = [("service", "WCS"), ("version", "2.0.1"), ("request", "GetCoverage"), ("coverageId", cfg["coverage"]),
+             ("format", "image/tiff"), ("subset", f"Lat({bbox[1]:.10f},{bbox[3]:.10f})"), ("subset", f"Long({bbox[0]:.10f},{bbox[2]:.10f})")]
     return {"url": cfg["wcs"] + "?" + urlencode(query), "bbox": bbox, "width": i1 - i0, "height": j1 - j0}
 
 
@@ -430,9 +453,13 @@ def build_grid(params: dict, tcfg: dict, points: list[dict], *, force: bool = Fa
     log(f"grid {bbox['width']} x {bbox['height']} cells of {bbox['cell_m']:g} m in {bbox['crs']} "
         f"({bbox['width'] * bbox['height'] / 1e6:.2f} M cells)")
     present = dem_paths(params, name)
-    if not present:
+    if not present and not dem_all_sea(params, name).exists():
         raise SystemExit(f"no DEM windows for {name} in data/raw/dem; run scripts/00_get_dem.py first")
-    dem = read_dem(present, bbox, G.get("dem_resampling", "bilinear"))
+    if present:
+        dem = read_dem(present, bbox, G.get("dem_resampling", "bilinear"))
+    else:                                                    # open sea: no land tile is published over the box
+        dem = np.zeros((bbox["height"], bbox["width"]), np.float32)
+        log("no GLO-30 tile over the box (open sea): the grid has no land")
     bpath = bathy_path(params, name)
     if not bpath.exists():
         raise SystemExit(f"missing {bpath.relative_to(ROOT)}; run scripts/01_get_bathymetry.py first")
@@ -525,7 +552,8 @@ def section_grid(grid: dict, a_xy, b_xy, keep_xy, cfg: dict, *, pivots=None) -> 
     `keep_xy` (the land positions, the shallow water). `pivots`: the points the cut may turn about (b when
     none is given); of two stations on the line the one that asks for the smaller turn, the other then
     stands further behind the cut. Where no turn gives that room (a station nearer to a point than the
-    room asked for) the line is moved towards the viewer instead, its points with it.
+    room asked for) the line is moved towards the viewer instead, its points with it; with `turn: false` it is
+    only ever moved (a site's own block: its events lie all round the pivot).
     The front runs on beyond the outermost point
     at either end (`margin_m`: one number or [before a, beyond b]; else `margin_frac` of the line's
     length, at least `margin_min_m`) and the rectangle reaches `depth_frac` of the front's length behind
@@ -563,7 +591,8 @@ def section_grid(grid: dict, a_xy, b_xy, keep_xy, cfg: dict, *, pivots=None) -> 
         pivot, u = len(pivots) - 1, u0
         for k, q in enumerate(pivots):
             cands = [u0]
-            for p, g in zip(pts, gap):                         # the lines through q that pass a point at just its distance
+            for p, g in zip(pts, gap) if cfg.get("turn", True) else ():   # the lines through q that pass a point at just its distance
+
                 r = float(np.linalg.norm(q - p))
                 if r > max(cell, abs(g)):
                     base = math.atan2(q[1] - p[1], q[0] - p[0])

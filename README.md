@@ -32,6 +32,36 @@ for `thrace_lsi_1` and `output/041-03_athens/` for `anavyssos` (the ID carries t
 | `output/<id>/<id>_block_<quality>[_side\|_section][_multiple]_habitats[_paper\|_site-reports].png`, `.pdf` | `--habitats`: a version of any block figure in which the sea, drawn as in every block (floor, water by depth, waves), takes a little of the colour of the seabed habitat under it (EUSeaMap 2025 of EMODnet Seabed Habitats, the MSFD benthic broad habitat types; the product's legend colours). The class is that of the floor under each point of the surface; the sea keeps its lightness and shifts its hue (`render.habitats.strength`, `fade`), so the classes show as patches of tinted water. The water column of a cut and sea the product does not cover (`not mapped`) are as in the other blocks. The ground of the cut faces is one solid light brown in every block (`render.habitats.ground`) and takes, just under the sea floor, the colour of the floor's class along the cut: a thin band that eases into the brown below it and from one class into the next along the cut (`render.habitats.band`). Under a shallow sea the block is drawn with less ground than its render has: down to the deepest floor and half that depth again, at least 30 reference pixels (`render.habitats.underground`; the axis, the scale bar and the depth bar move up with the base). The line of the sea floor in the cut, between the water and the ground, is smooth (`render.habitats.floor_line`: each pixel on it takes ground and water by its share under the line, where the render's wall mask gave whole pixels, a stair). The coastline is drawn as on a nautical chart, a fine solid grey line along the land's edge against the sea proper (IHO INT 1, C1; `render.habitats.coastline`). The classes over 1% of the block's sea stand in the legend beside the land's (`Seabed habitat`), each as a swatch in two halves: the band's colour and the colour the sea over the class has in the picture. Composed from the view's saved render (no new render); needs the transect's extract (`make seabed T=...`, `make seabed-all`). `make site-reports Q=final J=4 F=--habitats` and `make site-reports-multiple ... F=--habitats` for every transect |
 | `output/<id>/<id>_block_<quality>[_side]_worldcover.png`, `.pdf` | the blocks of the batches before 2026-11-20, with ESA WorldCover on land. To make one again: `python scripts/30_render_3d.py --transect <t> --quality final --set albedo.land_mode=landcover --tag _worldcover` (add `--recompose` to reuse the saved render) |
 
+## The four levels of output
+
+Since 2026-12-28 every sampling event of the two exports is on a map, and what is handed on lies in four folders:
+
+| level | folder | what |
+|---|---|---|
+| a) site reports | `output/site_reports/` | the site report of every land site in its final design (the section block with the seabed habitats, lidar terrain where there is some): `<site name>_site-report_<site ID>.png`, `.pdf`, and `..._multiple` for a cut with two stations. Copies of the figures in `output/<id>/`, made whenever one is composed; `make site-reports-collect` copies all again |
+| b) interactive | `output/web/` | the web site: every site in its 3D block with every event at its place, the event types as switches, the samples' names as links, four map types (see Interactive 3D blocks) |
+| c) event level | `output/events/<event type>/` | `<site name>_<event type>_<site ID>.png`: all the events of one type at one site on the site's block (the nine soil events of a land site on one map, the nets of a station on another). PNG at twice the page's pixels |
+| d) composites | `output/composite/` | `<site name>_composite_<site ID>.png`: every event of a block's sites together: a land site's own with those of the Tara station its cut runs to |
+
+An event stands at its own start position. Every row of the event export with a site ID is drawn (5 163 events at
+424 sites: 114 LSI, 188 Tara, 75 SMS, 32 AML, 15 Paleocore), with or without samples. The block of a site
+(`trecmaps/events.py`): an LSI site has its transect's; a Tara station the block of the transect whose cut runs to
+it; every other site (the other stations, SMS, AML, Paleocore: 219) a block of its own, 2.4 km of front cut through
+the middle of its events from the land towards the sea (`events.site_block` in `params.yml`; `make list-sites`,
+`make site-grids J=3` for their downloads and grids). A triangle marks an event on the ground or on the sea
+surface; an offshore event is a pin (a ring at the surface, a line to the floor, a dot at the cable's length where
+it has one). An event up to 1.5 km in front of the cut is drawn in the cut face; one outside the block is a hollow
+triangle on the block's nearest edge with its distance and direction on a map of the event level, and is left out
+of a composite. Over deep water a site's block is drawn flatter (the sea's vertical scale shrinks until the block is
+no taller than 0.3 of its front: x0.4 over 2 350 m). Types, labels, colours and marks: `events.types`; the files'
+names: `events.names`.
+
+```bash
+make event-maps T=st_abbs_lsi_1          # the event-level maps and the composite of the block's sites, from its saved render
+make event-maps-all J=3                  # every block (334); a job takes about 5 GB of memory: J=3 on a machine of 32 GB
+make web-all J=3                         # then the web site (its notes show the composites)
+```
+
 ## Site-report maps with seabed habitats: a description
 
 The figures of `make site-reports Q=final J=4 F=--habitats` (and `make site-reports-multiple ... F=--habitats`),
@@ -111,16 +141,15 @@ forge3d renders on the local GPU (Metal on Apple silicon); the 2D profile does n
 
 ## Data
 
-Put the TREC data-portal exports in `data/` (they are not committed, see `data/README.md`). The events
-drawn on the maps (soil, sediment, shoreline water, offshore) are read from the event export
-`TREC_event_data_export-events.csv` (`paths.events_csv`, `events` in `config/params.yml`; only events with a
-site ID and at least one sample); `python scripts/20_profile_2d.py --transect <t> --tables-only` writes a
-transect's tables from it without drawing the profile. The site table comes from the two sample exports:
-`TREC_sample_data_export-all-MetaBGT.xlsx` (the soil and sediment samples of every LSI site)
-and `TREC_site_data_export_all-sites_marine_matagenome.xlsx` (the seawater samples: Tara
-stations and the LSI shoreline water). Sites, positions, shore distances, sampling depths and
-the site-to-station relations are read from them (each export is cached as a pickle under
-`data/derived/_cache`, the marine one takes 11 s to parse). Everything else is downloaded by
+Put the two exports of the TREC data portal in `data/` (they are not committed, see `data/README.md`):
+`TREC_event_data_export.csv` (`paths.events_csv`: one row per event) and `TREC_sample_data_export.csv`
+(`paths.samples_csv`: one row per sample, with the columns of its site). Since 2026-12-28 they are the only
+sources of sites, events and samples for the whole pipeline; only rows with a site ID are read. The transects'
+positions and stations take the events with at least one sample (`events` in `config/params.yml`); the site
+table, the site-to-station relations, a soil position's elevation and the samples' names come from the sample
+export. `python scripts/20_profile_2d.py --transect <t> --tables-only` writes a transect's tables without
+drawing the profile. Coastal Zones 2018 is cut from the product on disk where it lies
+(`paths.coastal_zones_gpkg`), else read from the EEA's map service. Everything else is downloaded by
 the get-scripts (the first four per transect; `04_get_basemap.py` belongs to the Europe maps below, and its file is also the locator map of the paper panels):
 
 - **Land:** Copernicus DEM GLO-30; only the window over the grid is read from the 1° AWS
@@ -197,7 +226,7 @@ Steps, each a thin script over `trecmaps/`:
   (nearest first, at most `max_stations`), else the nearest station within
   `max_unrelated_km`, else none and the profile continues `profile.sea_extension_m`
   offshore. `auto.overrides` holds per-transect tweaks (wider `grid.margin_m` where the sea
-  route needs room). Coordinates come from the xlsx exports at run time.
+  route needs room). Coordinates come from the exports at run time.
 
 To tune a generated transect further (waypoints, camera), add it to `auto.overrides` or copy
 it as an explicit entry with the same `land_site`. A marine leg that would cross land follows the
@@ -259,7 +288,22 @@ inland) is pooled with soil 3, Tallinn 1's second sediment position with the sed
 
 A workflow of its own, apart from the figures (`config/web.yml`, `trecmaps/web.py`, `scripts/60_web_3d.py`, the
 pages in `web/`): a static web page on which the block of a transect's section view is a solid that can be
-turned, cut and read by elevation, and a notes view with the transect's figure. The pages follow Brian Busch's
+turned, cut and read by elevation, and a notes view with the transect's figure. Since 2026-12-28 a block shows
+every sampling event that falls in it at its own place (the nine soil events of a land site, each cast and net of a
+station): the event types are switches under the block, the list gives each event, and an event chosen opens the
+names of its samples, each a link to the sample's record (`events.sample_url` in `web.yml`: BioSamples by the
+accession for now; a page that holds the element can give another with its `sample-url` attribute). "Map type"
+changes what colours the land: the blocks' land cover / land use, CORINE Land Cover 2018 level 3, HILDA+ land use
+(2020) or anthropogenic impact (Global Human Modification v3, 2022), read from the rasters where they lie on the
+machine (`paths` and `layers` in `web.yml`). The list has a row per block, with the sites joined in it: 262 rows
+for the 424 sites. The join is a rule (`web.join`, made when the list is written): a site is listed under a block
+that shows every event its own block would show (events under way aside); a land site stays in its transect's
+block, any other site joins the transect's block with the most of its events, and the sites left are covered by
+the fewest of their own blocks. So "St abbs LSI 1" is listed "with TE 067, SMS St abbs 2 ...", and the filter
+finds a joined site by its name, ID or type. A block opens with every event in it; a type under the block
+switches its events off and on (double click: that type alone), the select beside the list narrows to one site.
+`?site=<site ID>` opens the block a site is listed under with its events alone. The block's column fills the first
+screen; the classes and the events are in a pane beside it that scrolls in itself. The pages follow Brian Busch's
 [Scent Strata](https://buschbrian.github.io/projects/scent-strata/) and its
 [notes](https://buschbrian.github.io/notes/grand-staircase-scent-strata/). Made for all 115 transects. A transect with a lidar window (70 have one, see Lidar terrain) gets its block from it
 when the block is built; the site in `output/web` has 70 blocks from lidar and 45 from the grid (121 MB).

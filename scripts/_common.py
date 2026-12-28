@@ -23,6 +23,7 @@ def setup(args) -> tuple[dict, dict]:
     return C.apply_transect_overrides(params, tcfg), tcfg
 
 
-if __name__ == "__main__":          # `python scripts/_common.py` lists the transects (explicit, then auto)
-    for name, cfg in C.all_transects(C.load_params()).items():
+if __name__ == "__main__":          # `python scripts/_common.py` lists the transects (explicit, then auto); `--sites` the sites' own blocks
+    P = C.load_params()
+    for name, cfg in (C.site_transects(P) if "--sites" in sys.argv else C.all_transects(P)).items():
         print(f"{name:<22} {cfg['land_site']}  {' '.join(cfg.get('marine_sites') or []) or '-':<14} {cfg.get('subtitle', '')}")

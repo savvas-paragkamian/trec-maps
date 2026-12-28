@@ -4,9 +4,10 @@ A static site after Brian Busch's "Scent Strata": the block of the figures' sect
 turned, cut from its front and read by elevation band. The viewer is one element, <trec-block> (web/block.js,
 block.css; three.js), which the site's own pages hold (web/block.html, notes.html) and another site's can
 (web/README.md, web/hub.html: the TREC Data Hub).
-This module makes what the element reads: the block's heights, classes and light as one binary file, the record of
-a site (its classes, samples, scales, texts), the list of the sites, and the item for another site's menu. No
-coordinates leave it: the samples stand at places of the block.
+This module makes what the element reads: the block's heights, classes and light as one binary file (the classes of
+every map type: land cover, CORINE, HILDA+, human modification), the record of a block (its classes, the events that
+fall in it, scales, texts), the names of the events' samples, the list of the sites, and the item for another site's
+menu. No coordinates leave it: an event is a place of the block.
 Nothing here goes online, and nothing here downloads (the libraries: scripts/07_get_web_vendor.py); `serve` is a
 local server for looking at the result.
 """
@@ -21,8 +22,14 @@ import pandas as pd
 import yaml
 from scipy import ndimage
 
-from . import profile, render, terrain
-from .config import ROOT
+from . import events, render, sites, terrain
+from .config import ROOT, output_stem
+
+
+def C_all(params: dict) -> dict:
+    """Every block there is, by its transect's name: the land-sea transects, then the sites' own blocks."""
+    from . import config
+    return {**config.all_transects(params), **config.site_transects(params)}
 
 WEB_FILE = ROOT / "config" / "web.yml"
 
@@ -30,9 +37,10 @@ WEB_FILE = ROOT / "config" / "web.yml"
 def load_cfg(path: Path | str | None = None) -> dict:
     with open(Path(path) if path else WEB_FILE) as f:
         cfg = yaml.safe_load(f)
-    for key, value in cfg["paths"].items():
-        p = Path(value)
-        cfg["paths"][key] = p if p.is_absolute() else ROOT / p
+    for key, value in cfg["paths"].items():                  # a list: the places a product may lie, the first that is there
+        places = [Path(v).expanduser() for v in (value if isinstance(value, list) else [value])]
+        places = [p if p.is_absolute() else ROOT / p for p in places]
+        cfg["paths"][key] = next((p for p in places if p.exists()), places[0])
     return cfg
 
 
@@ -139,6 +147,79 @@ def class_layer(g: dict, params: dict, K: dict) -> tuple[np.ndarray, list]:
     return index, classes
 
 
+def cell_xy(meta: dict, every: int = 1) -> tuple[np.ndarray, np.ndarray]:
+    """Map coordinates of the centres of a cut grid's cells, every `every`-th, the rows counted from the front."""
+    ax, cell, H, W = meta["axes"], float(meta["cell_m"]), int(meta["height"]), int(meta["width"])
+    c, r = np.meshgrid(np.arange(every // 2, W, every) + 0.5, (H - 1) - np.arange(every // 2, H, every) + 0.5)
+    return (ax["origin"][0] + ax["col"][0] * c * cell + ax["row"][0] * r * cell,
+            ax["origin"][1] + ax["col"][1] * c * cell + ax["row"][1] * r * cell)
+
+
+def raster_values(path: Path, g: dict, every_m: float) -> np.ndarray:
+    """A raster's values at the block's cells (nearest), NaN where it has none: read on a lattice `every_m` wide and
+    spread over the cells between. `g` has its front first."""
+    import rasterio
+    from pyproj import Transformer
+    meta = g["meta"]
+    H, W = g["z"].shape
+    every = max(1, int(round(float(every_m) / float(meta["cell_m"]))))
+    x, y = cell_xy(meta, every)
+    with rasterio.open(path) as src:
+        X, Y = Transformer.from_crs(meta["crs"], src.crs, always_xy=True).transform(x.ravel(), y.ravel())
+        rows, cols = (np.asarray(v, int) for v in rasterio.transform.rowcol(src.transform, X, Y))
+        r0, r1 = max(int(rows.min()), 0), min(int(rows.max()), src.height - 1)
+        c0, c1 = max(int(cols.min()), 0), min(int(cols.max()), src.width - 1)
+        values = np.full(len(rows), np.nan)
+        if r1 >= r0 and c1 >= c0:
+            window = src.read(1, window=((r0, r1 + 1), (c0, c1 + 1))).astype(float)
+            if src.nodata is not None:
+                window[window == src.nodata] = np.nan
+            ok = (rows >= r0) & (rows <= r1) & (cols >= c0) & (cols <= c1)
+            values[ok] = window[rows[ok] - r0, cols[ok] - c0]
+    lattice = values.reshape(x.shape)
+    wide = np.repeat(np.repeat(lattice, every, axis=0), every, axis=1)
+    return np.pad(wide, ((0, max(H - wide.shape[0], 0)), (0, max(W - wide.shape[1], 0))), mode="edge")[:H, :W]
+
+
+def map_layer(L: dict, values: np.ndarray, land: np.ndarray, base_index: np.ndarray, base_classes: list, K: dict, legend: list | None = None) -> tuple[np.ndarray, list]:
+    """A map type as one class per cell: on land the classes of the raster `values` (`kind: classes`: its numbers by
+    `L["classes"]` or the product's legend; `kind: steps`: a class for every step of `L["steps"]`, coloured along
+    `L["ramp"]`), land without a value apart; under the sea the classes the first layer has there (the seabed habitats)."""
+    index, classes = np.zeros(land.shape, np.uint8), []
+
+    def add(mask, label, colour, group, source):
+        if mask.any():
+            index[mask] = len(classes)
+            classes.append({"label": label, "color": colour, "group": group, "source": source, "cells": int(mask.sum())})
+
+    rest = land.copy()
+    known = np.isfinite(values)
+    if L["kind"] == "classes":
+        names = {int(k): v for k, v in (L.get("classes") or {}).items()} or {k + 1: v for k, v in enumerate(legend or [])}
+        codes = np.where(known, values, -1).astype(int)
+        codes[np.isin(codes, [int(v) for v in L.get("drop") or []])] = -1
+        present, counts = np.unique(codes[land & (codes >= 0)], return_counts=True)
+        for v in present[np.argsort(-counts)]:
+            if int(v) in names:
+                mask = land & (codes == v)
+                add(mask, names[int(v)][0], names[int(v)][1], "land", L["source"])
+                rest &= ~mask
+    else:
+        edges, ramp = [float(v) for v in L["steps"]], np.array([[int(c[i:i + 2], 16) for i in (1, 3, 5)] for c in L["ramp"]], float) / 255.0
+        step = np.where(known, np.clip(np.digitize(np.where(known, values, 0.0), edges[1:-1]), 0, len(edges) - 2), -1)
+        for k in range(len(edges) - 1):
+            at = k / max(len(edges) - 2, 1) * (len(ramp) - 1)
+            lo = int(min(math.floor(at), len(ramp) - 2))
+            mask = land & (step == k)
+            add(mask, str(L["name"]).format(lo=edges[k], hi=edges[k + 1]), to_hex(ramp[lo] + (ramp[lo + 1] - ramp[lo]) * (at - lo)), "land", L["source"])
+            rest &= ~mask
+    add(rest, "land without a value", K["other"], "land", "")
+    for i, c in enumerate(base_classes):                       # the sea as the first layer has it
+        if c["group"] == "sea":
+            add(~land & (base_index == i), c["label"], c["color"], "sea", c["source"])
+    return index, classes
+
+
 def relief_shade(z: np.ndarray, cell_m: float, exaggeration: float, P: dict) -> np.ndarray:
     """The block's light per cell, baked (uint8, 200 = flat open ground): how much sky a cell sees (the highest
     horizon in eight directions at `radii_cells`, as Scent Strata does per vertex) times a sun on its slope. `z` has
@@ -164,14 +245,15 @@ def relief_shade(z: np.ndarray, cell_m: float, exaggeration: float, P: dict) -> 
     return np.clip(np.rint(sky * light * 200.0), 0, 255).astype(np.uint8)
 
 
-def pack(z: np.ndarray, index: np.ndarray, shade: np.ndarray, stride: int) -> tuple[bytes, dict]:
+def pack(z: np.ndarray, indexes: list, shade: np.ndarray, stride: int) -> tuple[bytes, dict]:
     """The block as the page reads it, gzipped: the mesh's heights (int16 decimetres, every `stride`-th cell: the one
-    whose class the vertex takes), then the class and the light of every cell (uint8 each), row 0 at the front."""
+    whose class the vertex takes), then the classes of every cell, map type after map type, and its light (uint8 each),
+    row 0 at the front."""
     h, w = z.shape[0] // stride, z.shape[1] // stride
     crop = (slice(0, h * stride), slice(0, w * stride))
     heights = z[crop][stride // 2::stride, stride // 2::stride]
     assert heights.shape == (h, w)
-    raw = (np.rint(heights * 10.0).astype("<i2").tobytes() + np.ascontiguousarray(index[crop]).tobytes()
+    raw = (np.rint(heights * 10.0).astype("<i2").tobytes() + b"".join(np.ascontiguousarray(index[crop]).tobytes() for index in indexes)
            + np.ascontiguousarray(shade[crop]).tobytes())
     return gzip.compress(raw, 9, mtime=0), {"w": w, "h": h, "tw": w * stride, "th": h * stride, "stride": stride}
 
@@ -184,85 +266,152 @@ def water_ramp(water_cfg: dict, deepest_m: float, steps: int) -> dict:
     return {"max_depth_m": deepest_m, "colors": [to_hex(c) for c in rgb], "alphas": [round(float(a), 3) for a in alpha]}
 
 
-# ----------------------------------------------------------------------------- the samples
+# ----------------------------------------------------------------------------- the events
 
-def samples(g: dict, index: np.ndarray, land: pd.DataFrame, shallow_xy, shallow: dict | None, stations: pd.DataFrame,
-            colours: dict, log=print) -> list:
-    """The land team's positions, the shallow water's place and the stations as places of the block (`c`, `r`: column
-    and row of its cells, row 0 at the front; `z`: the block's height there), with what the page says of each.
-    A point outside the block is left out and logged."""
+def block_events(g: dict, params: dict, name: str, log=print) -> dict:
+    """Every event of the exports that falls in the block, as places of it (`c`, `r`: column and row of its cells, row 0
+    at the front; `z`: the block's height there, the sea floor under the sea): {events, types, sites, outside}.
+    An event up to `events.front_reach_m` in front of the cut stands in the cut face (`moved`: by how many metres).
+    `sites`: the sites with an event in the block, `home` where the block is the site's own; `outside`: what the
+    home sites have beyond the block, by type. `g` has its front first; `name`: the block's transect."""
+    from pyproj import Transformer
+    from scipy import ndimage
     meta, z = g["meta"], g["z"]
-    out = []
-
-    def place(x, y):
-        c, r = (float(v) for v in cell_of(meta, x, y))
-        if not (0 <= c <= meta["width"] - 1 and 0 <= r <= meta["height"] - 1):
-            return None
+    H, W = z.shape
+    t = events.table(params)
+    back = Transformer.from_crs(meta["crs"], "EPSG:4326", always_xy=True)
+    ax, cell = meta["axes"], float(meta["cell_m"])
+    corners = [(ax["origin"][k] + ax["col"][k] * c * cell + ax["row"][k] * r * cell for k in (0, 1)) for c in (0, W) for r in (0, H)]
+    lon, lat = (np.asarray(v) for v in back.transform(*zip(*[tuple(q) for q in corners])))   # where the block lies: only the events near it are placed
+    home = set(events.at_home(params, name))
+    near = t[((t.lon > lon.min() - 0.2) & (t.lon < lon.max() + 0.2) & (t.lat > lat.min() - 0.1) & (t.lat < lat.max() + 0.1)) | t.site_id.isin(home)]
+    x, y = Transformer.from_crs("EPSG:4326", meta["crs"], always_xy=True).transform(near.lon.to_numpy(), near.lat.to_numpy())
+    at = events.place(x, y, meta, float(params["events"]["front_reach_m"]))
+    inside = at.inside.to_numpy()
+    out, kinds = [], events.order(params, near.kind[inside].unique())
+    for i in np.flatnonzero(inside):
+        e, c, r = near.iloc[i], float(at["col"].iloc[i]), float((H - 1) - at.row.iloc[i])
         height = float(ndimage.map_coordinates(z, [[r], [c]], order=1, mode="nearest")[0])
-        return round(c, 2), round(r, 2), height, int(index[int(round(r)), int(round(c))])
+        out.append({"id": e.event_id, "kind": e.kind, "sdl": e.sdl, "site": e.site_id, "alias": e.alias, "c": round(c, 2), "r": round(r, 2),
+                    "z": round(height, 2), "depths": [min(d, max(-height, 0.0)) for d in e.depths if d > 0], "n": int(e.n), "what": e.what,
+                    "date": e.date, "moved": int(round(float(at.moved_m.iloc[i])))})
+    out.sort(key=lambda e: (kinds.index(e["kind"]), e["site"], e["sdl"], e["date"]))
+    for kind in kinds:                                         # one label a type: over the event in the middle of its columns
+        mine = [e for e in out if e["kind"] == kind]
+        middle = float(np.median([e["c"] for e in mine]))
+        min(mine, key=lambda e: abs(e["c"] - middle))["labelled"] = True
+    types = [{**events.style(params, k), "events": sum(e["kind"] == k for e in out), "samples": sum(e["n"] for e in out if e["kind"] == k)} for k in kinds]
+    S = sites.load_sites(params)
+    there = sorted({e["site"] for e in out}, key=lambda sid: (sid not in home, sid))
+    places = [{"id": sid, "alias": str(S.alias[sid]), "type": str(S.site_type[sid]), "home": sid in home,
+               "events": sum(e["site"] == sid for e in out), "samples": sum(e["n"] for e in out if e["site"] == sid)} for sid in there]
+    beyond = []
+    far = near[~inside & near.site_id.isin(home).to_numpy()]
+    off = at.off_m.to_numpy()[~inside & near.site_id.isin(home).to_numpy()]
+    for kind in events.order(params, far.kind.unique()):
+        d = off[(far.kind == kind).to_numpy()]
+        beyond.append({"label": events.style(params, kind)["label"], "events": int(len(d)), "nearest_km": round(float(d.min()) / 1000, 1)})
+    log(f"{len(out)} events in the block ({', '.join(str(k['events']) + ' ' + k['label'].lower() for k in types)}) of {len(places)} sites "
+        f"({', '.join(q['alias'] for q in places)}); {sum(e['moved'] > 0 for e in out)} of them stand in the cut face; "
+        + (f"outside the block: {', '.join(str(q['events']) + ' ' + q['label'].lower() for q in beyond)}" if beyond else "none of its sites' events lies outside"))
+    return {"events": out, "types": types, "sites": places, "outside": beyond}
 
-    ls = land.sort_values("shore_distance_m").reset_index(drop=True)
-    soil = [i for i, r in ls.iterrows() if str(r.medium) != "sediment"]
-    for i, r in ls.iterrows():
-        at = place(r.x, r.y)
-        kind = "sediment" if str(r.medium) == "sediment" else "soil"
-        name = f"{'Sediment' if kind == 'sediment' else 'Soil'}, {r.zone}"
-        if at is None:
-            log(f"{name} is outside the block: not shown")
+
+def sample_names(params: dict, event_ids) -> dict:
+    """The names of the samples of each event, as the sample export has them (a name ends with the sample's accession)."""
+    df = sites.read_samples(params)
+    df = df[df["Event ID"].isin(set(event_ids))]
+    return {e: sorted(rows) for e, rows in df.groupby("Event ID")["Sample name"]}
+
+
+def join(records: dict, params: dict) -> dict:
+    """site ID -> the id of the block the site is listed under: the join of the sites into as few blocks as the blocks
+    themselves allow. `records`: the blocks' records by id (each with the events that fall in it).
+    - E(s) are the events of site s that are not under way (an event under way lies along the ship's track), all of
+      its events where it has no others; own(s) is the block made for s (`events.homes`: a land site's transect, the
+      transect whose cut runs to a station, else the site's own block).
+    - A block holds s when it shows every event of E(s) that own(s) shows, and at least one: s loses nothing there.
+    - A land site stays in its transect's block. Every other site that a transect's block holds joins the one with
+      the most of its events (own(s) first among equals, then the lower id).
+    - The sites then left are covered by their own blocks, the fewest first: the block, among those of the sites
+      left, that holds the most of them takes them all (among equals the one with the most of their events, then the
+      lower id), until none is left. A site's own block holds it, so this ends.
+    A site without an event in any block has no entry."""
+    T = C_all(params)
+    stem_of = {name: output_stem(t) for name, t in T.items()}
+    transects = {stem_of[name] for name in T if name in stem_of and not T[name].get("site")}
+    own = {sid: stem_of[name] for sid, name in events.homes(params)[0].items() if stem_of.get(name) in records}
+    S = sites.load_sites(params)
+    still, every = {}, {}                                      # block -> site -> the ids of its events there
+    for b, r in records.items():
+        for e in r["events"]:
+            every.setdefault(b, {}).setdefault(e["site"], set()).add(e["id"])
+            if not e["kind"].endswith("underway"):
+                still.setdefault(b, {}).setdefault(e["site"], set()).add(e["id"])
+    table = events.table(params)
+    has_still = set(table.site_id[~table.kind.str.endswith("underway")])
+    of = lambda b, s: (still if s in has_still else every).get(b, {}).get(s, set())
+    count = lambda b, s: len(every.get(b, {}).get(s, ()))
+
+    def holds(b, s):
+        mine = of(b, s)
+        return bool(mine) and mine >= of(own.get(s), s)
+
+    home = {}
+    seen = sorted({s for b in every for s in every[b]})
+    for s in seen:                                             # a land site: its transect's block
+        if s in own and own[s] in transects and S.site_type[s] == "LSI":
+            home[s] = own[s]
+    for s in seen:                                             # held by a transect's block: the one with the most of its events
+        if s not in home:
+            held = [b for b in transects if b in own.values() and holds(b, s)]
+            if held:
+                home[s] = min(held, key=lambda b: (-count(b, s), b != own.get(s), b))
+    rest = [s for s in seen if s not in home]
+    while rest:                                                # the others: their own blocks, the fewest that hold them all
+        blocks = sorted({own[s] for s in rest if s in own})
+        if not blocks:
+            break
+        best = min(blocks, key=lambda b: (-sum(holds(b, s) for s in rest), -sum(count(b, s) for s in rest), b))
+        got = [s for s in rest if holds(best, s)]
+        if not got:                                            # (a block that shows none of its own site's events: the site stays out)
+            rest = [s for s in rest if own.get(s) != best]
             continue
-        text = [f"{r.shore_distance_m:g} m from the shore", f"{int(r.n_samples)} samples", f"ground {max(at[2], 0.0):.1f} m"]
-        recorded = r.get("elevation_m", math.nan)
-        if isinstance(recorded, (int, float)) and not math.isnan(recorded):
-            text.append(f"recorded elevation {recorded:g} m")
-        out.append({"kind": kind, "label": "Sediment" if kind == "sediment" else "Soil", "name": name, "c": at[0], "r": at[1],
-                    "z": round(max(at[2], 0.0), 2), "class": at[3], "color": colours[kind], "text": text,
-                    "labelled": kind == "sediment" or (bool(soil) and i == soil[len(soil) // 2])})
-    if shallow is not None and shallow_xy is not None:
-        at = place(*shallow_xy)
-        if at is None:
-            log("the shallow water's place is outside the block: not shown")
-        else:
-            out.append({"kind": "water", "label": "Shoreline water", "name": "Shoreline water", "c": at[0], "r": at[1],
-                        "z": round(max(at[2], 0.0), 2), "class": at[3], "color": colours["water"], "labelled": True,
-                        "text": [f"{shallow['depth_min_m']:g}-{shallow['depth_max_m']:g} m deep", f"{int(shallow['n_samples'])} samples",
-                                 "at its recorded place"]})
-    for r in stations.itertuples():
-        at = place(r.x, r.y)
-        if at is None:
-            log(f"{r.alias} is outside the block: not shown")
-            continue
-        name = str(r.station_name) if isinstance(r.station_name, str) and r.station_name != r.alias else ""
-        casts = [c for c in profile.casts_of(r.cast_depths_m) if c > 0]
-        text = [f"sea floor of the block {-at[2]:.1f} m" if at[2] < 0 else f"the block has land here ({at[2]:.1f} m)"]
-        if not math.isnan(float(r.bathymetry_m)):
-            text.append(f"recorded depth {float(r.bathymetry_m):g} m")
-        if casts:
-            text.append("sampling depths " + ", ".join(f"{c:g}" for c in casts) + " m")
-        text.append(f"{int(r.n_samples)} samples")
-        out.append({"kind": "station", "label": str(r.alias), "name": f"{r.alias}" + (f", {name}" if name else ""), "c": at[0],
-                    "r": at[1], "z": round(at[2], 2), "class": at[3], "color": colours["station"], "depths": casts, "text": text,
-                    "labelled": True})
-    return out
+        home.update({s: best for s in got})
+        rest = [s for s in rest if s not in got]
+    return home
 
 
-def write_index(root: Path) -> int:
-    """sites/index.json, the list the page shows without a site: id, title, country and stations of every site there is.
+def write_index(root: Path, params: dict) -> int:
+    """sites/index.json, the list the page shows without a site: one row per block that is the home of a site (`join`):
+    the block's id, its own site, country, cut and terrain, the events and samples it shows, and `sites`: the sites
+    listed under it (ID, name, type, their events and samples there), its own first. A land-sea transect that is no
+    site's home has a row too (a zoom). Returns the number of rows.
     Jobs that run side by side each write it from what they find, so a batch writes it once more at its end."""
     import json
     import os
     from .config import read_json
-    sites_ = []
-    for p in sorted((Path(root) / "sites").glob("*.json")):
-        if p.stem == "index":
+    records = {p.stem: read_json(p) for p in sorted((Path(root) / "sites").glob("*.json")) if p.stem != "index"}
+    home, S = join(records, params), sites.load_sites(params)
+    T = C_all(params)
+    rows = []
+    for b, r in records.items():
+        t = next((t for t in T.values() if output_stem(t) == b), None)
+        mine = sorted((s for s, at in home.items() if at == b), key=lambda s: (t is None or s != t["land_site"], s))
+        if not mine and (t is None or t.get("site")):
             continue
-        s = read_json(p)
-        sites_.append({"id": p.stem, "title": s.get("title", p.stem), "place": s.get("place", ""),
-                       "stations": [q["label"] for q in s.get("samples", []) if q["kind"] == "station"],
-                       "length_km": round(s["block"]["length_m"] / 1000, 1), "terrain": s.get("terrain", "")})
+        n = {q["id"]: q for q in r.get("sites", [])}
+        rows.append({"id": b, "site": t["land_site"] if t else "", "title": r.get("title", b), "place": r.get("place", ""),
+                     "type": str(S.site_type[t["land_site"]]) if t else "",
+                     "sites": [{"site": s, "title": str(S.alias[s]).replace("_", " "), "type": str(S.site_type[s]),
+                                "events": n[s]["events"], "samples": n[s]["samples"]} for s in mine if s in n],
+                     "events": len(r["events"]), "samples": sum(e["n"] for e in r["events"]),
+                     "length_km": round(r["block"]["length_m"] / 1000, 1), "terrain": r.get("terrain", "")})
+    rows.sort(key=lambda q: (q["site"], q["id"]))
     part = Path(root) / "sites" / f"index.json.{os.getpid()}.part"   # a name of its own: jobs side by side each write the list
-    part.write_text(json.dumps(sites_, separators=(",", ":")), encoding="utf-8")
+    part.write_text(json.dumps(rows, separators=(",", ":")), encoding="utf-8")
     os.replace(part, Path(root) / "sites" / "index.json")
-    return len(sites_)
+    return len(rows)
 
 
 def copy_pages(cfg: dict, root: Path, log=print) -> None:

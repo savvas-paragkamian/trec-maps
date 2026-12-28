@@ -7,14 +7,22 @@
 #   python scripts/60_web_3d.py --serve                     http://localhost:8000/block.html?id=024-01_bilbao
 # The block is the one of `render.section` (params.yml): cut along the line from the land transect to the station.
 # With the lidar of config/rem.yml over the transect's grid (scripts/05_get_lidar.py --grid) it has the lidar's
-# cells; without it the grid's. The site holds no coordinates: the samples stand at places of the block.
+# cells; without it the grid's. Every event of the exports that falls in a block is marked on it, with its samples' names
+# as links; a site that no land-sea transect holds has a block of its own (trecmaps/events.py). The site holds no
+# coordinates: an event is a place of the block.
 # The site is one folder that asks nothing of the network, and the viewer is one element, <trec-block>, that another
 # site's page can hold (web/README.md: how it goes into the TREC Data Hub as "3D Maps" in its "Browse" menu).
 
 paths:
-  web_dir: output/web                 # the pages, vendor/, menu.html, sites/<id>.json, sites/index.json, blocks/<id>.bin, figures/<id>.jpg
+  web_dir: output/web                 # the pages, vendor/, menu.html, sites/<id>.json, sites/index.json, blocks/<id>.bin, samples/<id>.json, figures/<id>.jpg
   pages: web                          # the pages and the element's files, copied into web_dir as they are
   vendor: data/raw/web_vendor         # the libraries (scripts/07_get_web_vendor.py), copied into web_dir/vendor
+  # the rasters of the map types (`layers`), as downloaded, outside the repository (a list: the places one may lie, the first that is there);
+  # a block is built without a layer whose raster is not on the machine
+  corine: "../../datasets/spatial_data/u2018_clc2018_v2020_20u1_raster100m/DATA/U2018_CLC2018_V2020_20u1.tif"
+  corine_legend: "../../datasets/spatial_data/u2018_clc2018_v2020_20u1_raster100m/Legend/CLC2018_CLC2018_V2018_20_QGIS.txt"   # the product's own legend: code, r, g, b, a, name; line k is the raster's value k
+  hilda: "../../datasets/spatial_data/hildap_vGLOB-2.0_geotiff_eckert4/hildap_vGLOB-2.0_geotiff_eckert4/hildap_vGLOB-2.0_geotiff_eckert4/states/hilda_plus_states_2020_GLOB-v2_eck4.tif"
+  human_modification: "../../datasets/spatial_data/global_human_modification_v3/HMv20240801_2022s_AA_300.tif"
 
 vendor:                               # what the element loads besides its own files, kept with the site: no request leaves it (the TREC Data
                                       # Hub keeps its libraries under /js/vendor the same way; until 2026-12-25 three.js and the font came from this CDN)
@@ -37,6 +45,54 @@ hub:                                  # the item for another site's menu (menu.h
   page: "/maps3d.cgi"                 # the address of the page that holds <trec-block> there, as the item's link has it
   label: "3D Maps"
   icon: "fal fa-cube"                 # a Font Awesome 5 class in the light style, as "Map search" above it has (fal fa-map-marked-alt)
+
+events:                               # every event of the exports that falls inside a block is shown on it, at its own place (trecmaps/events.py;
+                                      # types, colours and the reach in front of the cut: `events` in params.yml). The types are switches on the page
+  sample_url: "https://www.ebi.ac.uk/biosamples/samples/{id}"   # where a sample's name links to; {id} is its accession (the export's Sample ID, SAMEA...), {name} its
+                                      # name. BioSamples for now (the user, 2026-12-28: "samea is ok for now (make it easy to change in the future)"): the hub's
+                                      # own sample page can stand here, and a page that holds the element can give another with its `sample-url` attribute
+
+layers:                               # the map types of the page (the user, 2026-12-28: "an option to change map type: anthropogenic impact, hilda, corine level 3"): what
+                                      # colours the land and is counted in the chart. The first is the blocks' own (render.land_layer: Coastal Zones 2018, else
+                                      # WorldCover). Under the sea every map type keeps the seabed habitats. A raster is read at the cells' centres (nearest)
+  - key: land_cover
+    title: "Land cover / land use"
+  - key: corine                       # values 1 to 44, the classes of level 3 in the order of the product's legend (`paths.corine_legend`: codes, colours, names)
+    title: "CORINE Land Cover, level 3"
+    source: "CORINE Land Cover 2018"
+    kind: classes
+    drop: [44]                        # "Sea and ocean" over the block's land (100 m cells against a finer coast): such land is "without a value"
+    citation: "Corine Land Cover (CLC) 2018, Version 2020 20_1 (Copernicus Land Monitoring Service, European Environment Agency), 100 m"
+  - key: hilda                        # HILDA+ land use / land cover states of one year, 1 km cells: a block of a few kilometres holds a handful of them
+    title: "HILDA+ land use"
+    source: "HILDA+ v2.0, the year 2020"
+    kind: classes
+    citation: "HILDA+ v2.0 (Winkler et al., PANGAEA, doi:10.1594/PANGAEA.974335, CC BY 4.0), land use / land cover states of 2020, 1 km"
+    drop: [0, 99]                     # ocean, no data
+    classes:                          # value: [name (the product's), colour (the agent's: the product ships none)]
+      11: ["urban", "#c0392b"]
+      22: ["annual crops", "#e8d36b"]
+      23: ["tree crops", "#c9a23a"]
+      24: ["agroforestry", "#a8b45a"]
+      33: ["pasture / rangeland", "#b9d98a"]
+      40: ["forest (unknown / other)", "#5f9e5f"]
+      41: ["forest (evergreen, needle leaf)", "#2f6b4a"]
+      42: ["forest (evergreen, broad leaf)", "#3f8f3a"]
+      43: ["forest (deciduous, needle leaf)", "#6aa37a"]
+      44: ["forest (deciduous, broad leaf)", "#7fbf6b"]
+      45: ["forest (mixed)", "#4f8f6a"]
+      55: ["unmanaged grass / shrubland", "#d8c9a0"]
+      66: ["sparse / no vegetation", "#c7c2b8"]
+      77: ["water", "#8fb8d8"]
+  - key: human_modification           # the share of a cell that people have modified, 0 to 1, all threats together; 300 m cells
+    title: "Anthropogenic impact"
+    source: "Global Human Modification v3, 2022"
+    kind: steps
+    citation: "Global Human Modification v3 (Theobald et al. 2025; Zenodo record 14502573, CC BY 4.0), 2022, all threats combined, 300 m"
+    steps: [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0]   # a class a step: "human modification 0.3 to 0.4"
+    ramp: ["#f6f1d3", "#f5d98a", "#ee9f4a", "#d6603a", "#9e2f3c", "#5b1a3f"]   # low to high (the agent's)
+    name: "human modification {lo:g} to {hi:g}"
+layer_every_m: 50                     # the rasters of the map types are read on a lattice this wide and spread over the cells between (their cells are 100 m and more)
 
 block:
   max_vertices: 500000                # the mesh takes every n-th cell so that it has no more vertices than this (the colours keep every cell)
@@ -61,7 +117,9 @@ colours:
   water_steps: 64                     # colours of the water by depth handed to the page (render.water: color_stops, depth_scale_m, max_alpha)
 
 notes:
-  figure: "{stem}_block_final_section_habitats_site-reports.png"   # the figure of the notes page, from output/<id>/ (the page has none where it is missing)
+  figure: composite                   # the figure of the notes: the block's composite map, every event on the site-report figure (params.yml: composite_dir, events.names);
+                                      # where there is none, the site report of output/<id>/ below
+  site_report: "{stem}_block_final_section_habitats_site-reports.png"
   figure_width: 2400                  # ... saved this wide as JPEG
 
 serve:

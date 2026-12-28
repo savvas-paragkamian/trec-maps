@@ -3,17 +3,13 @@
 Nothing in this folder is committed except this file (TREC data are shared only with
 the consortium's consent; the downloads are rebuilt by the scripts).
 
-- `TREC_sample_data_export-all-MetaBGT.xlsx` (soil and sediment samples of every LSI site) and
-  `TREC_site_data_export_all-sites_marine_matagenome.xlsx` (seawater samples: Tara stations and
-  LSI shoreline water): exports from the TREC data portal. Title in row 1, header in row 2;
-  the site table (positions, elevation, bathymetry, station names, related sites) is derived
-  from their `Site ...` columns. Older exports (`TREC_sample_data_export.xlsx`,
-  `TREC_sample_data_athens_marine_metagenome.xlsx`) are no longer read.
-- `TREC_event_data_export-events.csv` (`paths.events_csv`): the event export of the portal, one row per event,
-  header in row 1. The maps read its soil, sediment, shoreline and offshore-* events (place, shore distance,
-  `cable_out`, sounder, associated samples), only rows with a `Site ID` and at least one associated sample
-  (`events` in `config/params.yml`). It has no site columns: site names, positions, types, bathymetry, the
-  samples' elevation and the shoreline water's depth range are still read from the two xlsx exports.
+- `TREC_event_data_export.csv` (`paths.events_csv`) and `TREC_sample_data_export.csv` (`paths.samples_csv`): the
+  two exports of the TREC data portal, since 2026-12-28 the only sources of sites, events and samples. Header in
+  row 1. The event export has one row per event (5 541; the 5 163 with a `Site ID` are read): type, SDL, place,
+  associated samples, attributes (shore distance, `cable_out`, sounder). The sample export has one row per sample
+  (91 921, 265 MB; 21 of its 63 columns are read) with its event's ID, its name and accession and the columns of
+  its site, from which the site table is derived (424 sites: positions, type, elevation, bathymetry, station names,
+  related sites). The xlsx exports and `TREC_event_data_export-events-old.csv` are no longer read.
 - `Archaea_SingleM_abundance - Trec_Sample_info.tsv` (a sheet export, one row per sample: site name,
   biome, position along the transect, archaeal MAG count, 16S and SingleM shares): the table of the
   Europe maps (`config/europe.yml`, `scripts/40_europe_maps.py`). Its columns from the 22nd on are a
@@ -43,6 +39,9 @@ the consortium's consent; the downloads are rebuilt by the scripts).
 - `raw/web_vendor/`: three.js and IBM Plex Sans, the libraries of the interactive 3D blocks, at the versions of
   `config/web.yml` (`scripts/07_get_web_vendor.py`, `make web-vendor`; 2.5 MB). `scripts/60_web_3d.py` copies
   them into `output/web/vendor/`, so the site asks nothing of another host.
-- `derived/_cache/`: the exports as pickles (rebuilt when an xlsx is newer).
+- `derived/_cache/`: pickles of the xlsx exports of before 2026-12-28; nothing reads them any more.
 - `derived/<transect>/`: merged land-sea grid (`z.tif`, `grid.npz`, `grid.json`),
-  profile tables (`profile.csv`, `land_samples.csv`, `stations.csv`) and render caches.
+  profile tables (`profile.csv`, `land_samples.csv`, `stations.csv`) and render caches; `event_maps.csv`: the maps
+  of the event level drawn from the block (no coordinates). A site's own block (`te_002`, `sms_roscoff_1`) has a
+  folder of the same kind, without profile tables.
+- `raw/dem/glo30_<name>.all_sea.txt`: a note that no GLO-30 tile is published over a grid box (a station far out).

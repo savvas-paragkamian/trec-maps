@@ -3,8 +3,8 @@
    (the typeface: the holder's). Sizes follow the element's own width (container units), not the window's.
    The layout follows Brian Busch's "Scent Strata": a paper page, hairlines, small capitals for the labels, text
    buttons. The greens are those of the TREC visual tag, with EMBL's darkest green for the running text.
-   A holder may set, on the element: --trec3d-height (the height it gives the element, 100svh by default) and any of
-   the colours below. */
+   A holder may set, on the element: --trec3d-height (the height it gives the element, 100svh by default), --trec3d-top
+   (what covers the top of the scrolling page: a fixed navbar's height; 0 by default) and any of the colours below. */
 
 * { box-sizing: border-box; }
 :host {
@@ -42,7 +42,9 @@ p { line-height: 1.45; color: var(--soft); margin-top: 8px; }
 /* the block's page */
 main { display: grid; grid-template-columns: minmax(0, 1fr) clamp(350px, 30cqw, 475px); gap: 2.6cqw; padding: 26px 0;
        min-height: calc(var(--trec3d-height, 100svh) - 108px); }
-section { display: flex; flex-direction: column; min-width: 0; }
+/* the block's column fills the first screen and no more: without `align-self` it was stretched to the height of the column beside it
+   (the classes, every event: some thousand pixels) and the block stood in the middle of a stage that high, a long scroll down */
+section { display: flex; flex-direction: column; min-width: 0; align-self: start; min-height: calc(var(--trec3d-height, 100svh) - 160px); }
 #reset { color: var(--deep); font-size: 13px; white-space: nowrap; align-self: flex-start; margin-top: 10px; text-decoration: underline; text-underline-offset: 4px; }
 .views { display: flex; align-items: center; margin-top: 18px; font-size: 13px; gap: 4px; }
 .views button { border: 1px solid var(--line); padding: 8px 13px; font-weight: 500; }
@@ -70,10 +72,20 @@ section { display: flex; flex-direction: column; min-width: 0; }
        transform: translate(-50%, -50%); pointer-events: none; }
 .mapkey, .ends, #sample, .guide, #key { color: var(--soft); font-size: 12px; }
 .mapkey { flex-wrap: wrap; gap: 8px 20px; border-bottom: 1px solid var(--line); padding: 6px 0 12px; }
-#samplekey { margin-right: auto; display: flex; flex-wrap: wrap; gap: 4px 14px; }
-#samplekey i { display: inline-block; vertical-align: -1px; margin-right: 5px; width: 11px; height: 10px; clip-path: polygon(0 0, 100% 0, 50% 100%); }
-#samplekey i.station { clip-path: none; width: 11px; height: 11px; border-radius: 50%; border: 2.5px solid; background: #fff !important; }
-.mapkey button[aria-pressed=true], #all[aria-pressed=true] { text-decoration: underline; text-underline-offset: 4px; color: var(--deep); }
+/* the event types: switches under the block (a type alone, more of them, all) */
+#types { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 5px 6px; align-items: center; }
+#types button { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--line); padding: 3px 8px; color: var(--ink); background: #fffdf8; }
+#types button[aria-pressed=false] { opacity: .5; background: transparent; }
+#types button[aria-pressed=true] { border-color: var(--deep); }
+#types button:hover { text-decoration: none; background: #edf0e2; opacity: 1; }
+#types small { color: var(--soft); }
+#types i, #samples h4 i { display: inline-block; width: 11px; height: 10px; clip-path: polygon(0 0, 100% 0, 50% 100%); flex: none; }
+#types i.pin, #samples h4 i.pin { clip-path: none; width: 11px; height: 11px; border-radius: 50%; border: 2.5px solid; background: #fff; }
+.mapkey > button[aria-pressed=true], #all[aria-pressed=true] { text-decoration: underline; text-underline-offset: 4px; color: var(--deep); }
+.mapkey > button:first-of-type { margin-left: auto; }
+.maptype { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; font-size: 13px; color: var(--soft); }
+.maptype select, #siteof { flex: 1; border: 1px solid var(--line); padding: 6px 4px; font-weight: 600; color: var(--ink); min-width: 0; }
+#siteof { width: 100%; margin: 8px 0 2px; font-size: 12px; }
 .climb { justify-content: start; margin-top: 14px; }
 #play, #focus { padding: 9px 15px; background: var(--deep); color: #fff; font-weight: 500; font-size: 14px; }
 #all { margin-left: auto; font-size: 13px; }
@@ -89,7 +101,12 @@ output { font-size: 13px; font-weight: 400; color: var(--ink); }
 #reading { font-size: 13px; color: var(--soft); margin: 0 0 8px; min-height: 18px; }
 #profile { height: 104px; width: 100%; cursor: crosshair; }
 .ends { margin-left: 52px; font-weight: 500; }
-aside { min-width: 0; border-left: 1px solid var(--line); padding-left: 2.5cqw; }
+/* the column of the classes and the events is a pane of the screen's height that scrolls in itself and stays beside the block: the page
+   is as long as the block's column, the lists however long are in the pane */
+aside { min-width: 0; border-left: 1px solid var(--line); padding: 0 10px 0 2.5cqw; align-self: start; position: sticky;
+        top: calc(var(--trec3d-top, 0px) + 12px); max-height: calc(var(--trec3d-height, 100svh) - 106px); overflow-y: auto; scrollbar-width: thin; }
+.jump { position: sticky; top: 0; z-index: 2; display: flex; gap: 18px; padding: 0 0 9px; margin-bottom: 12px; background: var(--paper);
+        border-bottom: 1px solid var(--line); font-size: 13px; font-weight: 500; color: var(--deep); }
 .specimen { min-height: 104px; justify-content: start; gap: 18px; align-items: stretch; }
 #plate { flex: none; width: 23%; min-height: 96px; border: 1px solid #0a503233; box-shadow: inset 0 0 0 5px var(--paper), inset 0 0 0 6px #0a503222; }
 #number { color: var(--soft); margin-bottom: 9px; }
@@ -118,11 +135,16 @@ aside { min-width: 0; border-left: 1px solid var(--line); padding-left: 2.5cqw; 
 #ladder.band .track:after { content: ""; position: absolute; left: var(--low); width: var(--wide); background: #b6541738; border-inline: 1px solid var(--rust);
                             top: -4px; bottom: -4px; box-sizing: border-box; }
 #key { min-height: 33px; }
-#samples { border-bottom: 1px solid var(--line); }
-#samples button { display: grid; grid-template-columns: 16px minmax(96px, auto) 1fr; gap: 6px; align-items: center; text-align: left; }
-#samples i { width: 11px; height: 10px; clip-path: polygon(0 0, 100% 0, 50% 100%); }
-#samples i.station { clip-path: none; height: 11px; border-radius: 50%; border: 2.5px solid; background: #fff !important; }
+/* the events, a group a type; an event chosen opens the names of its samples, each a link to the sample's record */
+#samples { border-bottom: 1px solid var(--line); margin-top: 8px; }
+#samples h4 { display: flex; align-items: center; gap: 7px; margin: 12px 0 3px; font-size: 13px; font-weight: 600; color: var(--ink); }
+#samples h4 small { margin-left: auto; }
+#samples button { display: grid; grid-template-columns: minmax(104px, auto) 1fr; gap: 8px; align-items: center; text-align: left; }
 #samples small { font-size: 12px; color: var(--soft); font-weight: 400; }
+#samples .names { max-height: 232px; overflow: auto; padding: 5px 0 8px 10px; border-left: 2px solid var(--deep); margin: 0 0 6px 2px; font-size: 11.5px; color: var(--soft); }
+#samples .names p { margin: 0 0 4px; font-size: 11.5px; overflow-wrap: anywhere; }
+#samples .names a, #samples .names span { display: block; overflow-wrap: anywhere; line-height: 1.35; padding: 1px 0; }
+#samples .names a { color: var(--deep); text-decoration: underline; text-underline-offset: 2px; }
 dialog { background: var(--paper); color: inherit; border: 1px solid var(--line); max-width: min(94vw, 520px); padding: 28px; }
 dialog::backdrop { background: #0a5032cc; }
 dialog a { display: block; margin-top: 16px; text-decoration: underline; }
@@ -130,7 +152,7 @@ dialog form { float: right; }
 #list { max-width: 980px; margin: 6vh auto; width: 100%; grid-column: 1 / -1; }
 #list h1 { font-size: clamp(34px, 3.4cqw, 54px); }
 #list input { font: inherit; color: inherit; width: 100%; margin: 14px 0 10px; padding: 9px 12px; border: 1px solid var(--line); background: #fff8; }
-#list > a { display: grid; grid-template-columns: 62px minmax(150px, 1.3fr) minmax(90px, .8fr) minmax(110px, 1fr) minmax(120px, 1fr); gap: 10px;
+#list > a { display: grid; grid-template-columns: 62px minmax(140px, 1fr) minmax(80px, .6fr) minmax(150px, 1.6fr) minmax(150px, 1.2fr); gap: 10px;
           align-items: baseline; padding: 8px 0; border-top: 1px solid var(--line); font-size: 14px; }
 #list > a:hover { background: #edf0e2; text-decoration: none; }
 #list .all { display: inline; text-decoration: underline; text-underline-offset: 4px; color: var(--deep); }
@@ -162,13 +184,15 @@ article .sources p { font-size: 13.5px; line-height: 1.5; }
 @container (max-width: 940px) {
   header span { display: none; }
   main { display: block; padding: 20px 0; }
+  section { position: static; min-height: 0; }
   header, footer { min-height: 48px; flex-wrap: wrap; padding: 12px 0; }
   h1 { font-size: clamp(34px, 8cqw, 55px); }
   .title { display: block; position: relative; }
   #reset { position: absolute; right: 0; top: 0; font-size: 12px; }
   #stage { min-height: clamp(304px, 70cqw, 445px); }
   .hint, #labels span { font-size: 11px; }
-  aside { border-left: 0; border-top: 1px solid var(--line); margin-top: 20px; padding: 10px 0 0; }
+  aside { border-left: 0; border-top: 1px solid var(--line); margin-top: 20px; padding: 10px 0 0; position: static; max-height: none; overflow: visible; }
+  .jump { display: none; }
   .cut, output, p, #about { font-size: 13px; }
   #ladder button, #samples button { min-height: 34px; }
   #band { font-size: 15px; }

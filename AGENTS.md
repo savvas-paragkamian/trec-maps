@@ -19,7 +19,9 @@ also an interactive 3D block of every transect on a web page (Bilbao 1 with lida
 Since the same day 70 transects have a lidar terrain window and their site reports are drawn from it, see "Lidar terrain
 in the blocks" there. Since 2026-12-25 that web page is one element, `<trec-block>`, in a folder that asks nothing of
 another host, made to go into the TREC Data Hub (trec.embl.de) as "3D Maps" in its "Browse" menu, see "One element for
-another site".
+another site". Since 2026-12-28 the only data sources are the two csv exports (events, samples), every event with a
+site ID is on a map (424 sites, not only the 114 LSI and their stations), and what is handed on has four levels: site
+reports, the web site, event-level maps, composites; see "Events and the four levels of output".
 
 ## Hard rules
 
@@ -65,6 +67,10 @@ another site".
   `07_get_web_vendor.py` (versions in `web.yml`) and copied into the site's `vendor/`; no CDN address in `web/` but in
   the mock-up `hub.html`, which loads the hub's own styles from trec.embl.de to be seen under them.
 - Do not name a data source that was not verified; the citations in `params.yml` are the ones to use.
+- **At most four jobs at a time, and count their memory** (the user, 2026-12-28, after the machine ran out of memory
+  and killed the session: "use up to 4 agents per time"). A `30_render_3d.py` on a lidar block takes about 5 GB;
+  seven ran side by side that day (three batches started one over the other). One batch at a time, three renders
+  in it, under a memory cap (`systemd-run --user -p MemoryMax=...`, see Gotchas), so a runaway batch dies alone.
 
 ## Layout
 
@@ -90,7 +96,9 @@ config/rem.yml, trecmaps/rem.py      the lidar terrain and its REM: sources, box
 scripts/05_get_lidar.py, 50_rem.py   the lidar window (--grid, --dry-run, --survey; a coverage service in pieces, a tile set with a note of its sources); the REM, its table and the top-down plate (--prepare-only, --recompose)
 data/raw/lidar -> ../../../../datasets/spatial_data/lidar/<source>/   the lidar windows (<source>_<t>_grid.tif, the tile sets' .json beside them; <source>_<t>.tif for the REM); data/derived/<t>/rem.*, render_*_lidar.npz, output/<id>/<id>_rem_*, output/rem/rem_samples.csv
 config/web.yml, trecmaps/web.py      the interactive 3D block: mesh size, scales, light, colours; the section cut, the classes per cell, the baked light, the binary block, the samples as places of the block, a local server
-scripts/60_web_3d.py                 the block's files, the pages, vendor/ and the menu for a transect (--lidar-dir, --set, --index, --serve)
+trecmaps/events.py                   every event of the exports as a place of the maps: the table, a type's style, the block of a site (`homes`: a transect's, or a block of its own: `site_transects`, `site_frame`), an event's place in a cut block, the maps a block gives (`specs`), the site reports copied under their names
+output/site_reports, output/events/<type>, output/composite   levels a), c), d): `<alias>_site-report_<site>`, `<alias>_<type>_<site>`, `<alias>_composite_<site>` (`events.names`); b) is output/web
+scripts/60_web_3d.py                 the block's files (the classes of four map types, the events, the samples' names), the pages, vendor/ and the menu for a block (--lidar-dir, --set, --index, --serve)
 scripts/07_get_web_vendor.py         three.js and IBM Plex Sans into data/raw/web_vendor (network; versions in web.yml; make web-vendor)
 web/block.js, block.css              the element <trec-block>: list, block and notes in a shadow tree (three.js from vendor/; attributes base, page, site, view, standalone)
 web/block.html, notes.html, fonts.css   the element on a page of its own (the typeface is the page's: fonts.css)
@@ -1278,7 +1286,180 @@ output/web/                          the pages, vendor/, menu.html (the item for
     are: README's "the Saronic tidal range is about 0.1 m, so the offset is ignored" does not hold on the
     Atlantic coast. Not changed; the pages and the README say it.
 
+- **Events and the four levels of output** (2026-12-28, see the log; the user: "i added a new events file csv and new
+  samples csv file. Use these two from now on and on the complete pipeline ... create static maps for each row that
+  has a site-id based on the event type ... a composite directory for 3d maps for all events at each particular site.
+  Then update also the website ... have clickable the sample names ... the event types will be clickable to select
+  and also all events must be shown, so soil will have 9 events per site", then, to six questions: "1. the four nets
+  in one map. 2. ok 3. retry to download and download what is needed, if cz not found use world cover. 4 samea is ok
+  for now (make it easy to change in the future). 5. include them. 6 double size png of the site reports. Also for
+  the website make an option to change map type: anthropogenic impact, hilda, corine level 3. In summary: there are
+  4 levels of outputs , a) the site reports level so reorganize the output to contain all site reports with correct
+  names and the design decisions already finilized, b) web 3d interactive with the current major update, c) event
+  level maps in the current major update and d) composite TREC maps").
+  - **Sources**: `data/TREC_event_data_export.csv` (5 541 events, 5 163 with a site ID, 20 event types) and
+    `data/TREC_sample_data_export.csv` (91 921 samples, 265 MB, every one tied to an event; it repeats its site's
+    columns). `sites.py` reads only these (`read_all_events`, `read_events` = with `min_samples`, `read_samples`:
+    21 columns as text, 3 s); the xlsx readers and the pickle cache are gone. `load_sites` is 424 sites: 114 LSI,
+    188 TARA, 75 SMS, 32 AML, 15 Paleocore. Checked against the tables of before for the 115 transects (to 1e-7):
+    paths, profiles, positions and stations are the same but for Sylt 2 (below), one soil position's elevation at
+    Helsingor 3 and Barcelona 1, and a `cable_out` of 15 m at Barcelona 1's TE_114 (its site report was composed
+    again). The event file has the rows of the one of 2026-12-18; only counts of datasets changed.
+  - **Sylt 2's TE_017 is at sea now** (issue #1): the sample export gives the station other site coordinates,
+    0.78 km off the land transect, 18 m of water in the grid (19 recorded). The transect's box moved: its
+    windows, grid, lidar window, profile, schematic and habitat site report were made again (a new render).
+    Its other figures (pages, paper panels, plain site report, front and side) are of the old cut. The issue
+    is still open on GitHub: not closed by the agent.
+  - **The block of a site** (`events.homes`): an LSI site its transect's (Athens 3: `anavyssos`, not the zoom); a
+    Tara station the block of the transect whose section runs to it (the nearest land site's where several do);
+    every other site (219 with TE_133, see the fixes below: the stations no cut runs to, SMS, AML, Paleocore) a block of its own, a "site transect"
+    named by its alias in lower case (`te_002`, `sms_roscoff_1`; with the site ID where two share an alias: the
+    two "SMS_St_abbs_2"). `C.load_transect` finds them, `scripts/_common.py --sites` lists them; they are not in
+    `all_transects`, have a grid and a section render, no profile, no lidar (the agent's choice: none fetched).
+    Its grid box: the middle of the site's events (the event nearest their median place; events under way do not
+    count) and `site_block.half_m` 1 200 m to each side plus the grid's margins. Its cut: through that middle,
+    down the gradient of the land's share smoothed over 500 m (from land to sea; west to east where all is land or
+    all sea), moved, never turned (`section.turn: false`), 75 m in front of the nearest of its events within
+    1.5 km. All sizes are the agent's.
+  - **Terrain for the 218** (`make site-grids`): GLO-30, EMODnet, WorldCover as ever; a box with no GLO-30 tile
+    at all (open sea) gets a note `glo30_<name>.all_sea.txt` and a grid without land. Coastal Zones is cut from
+    the product on disk (`paths.coastal_zones_gpkg`, the CLMS vector download in EPSG:3035, read through its R-tree
+    like EUSeaMap; `terrain.gpkg_features` now takes a layer in another CRS), the map service only without it;
+    without either a grid has no layer and its block takes WorldCover (the user's "if cz not found use world
+    cover"). All 333 grids have the layer. The user's `~/.clms/service_key.json` ("dont see it just use it for
+    the download if current downloads fail") was not needed and not read. EMODnet's WCS no longer answers
+    1.0.0: `terrain.wcs_request` asks 2.0.1 (`emodnet__mean`, two `subset`s), the same window cell for cell
+    (St Abbs 1). `paths.*` may be a list of places, the first that exists (EUSeaMap on the Mac and here).
+  - **c) Event-level maps** (`30_render_3d.py --events`, with `--view section --site-report --habitats --lidar
+    --recompose`: the site-report design on the block's saved render, PNG only, twice the page's pixels):
+    one map per event type per site with all the site's events of that type,
+    `output/events/<type>/<alias>_<type>_<site ID>.png`. The first version made one map per type and SDL
+    (the user's file name: "station name, type and sdl identifier"; answer 1 merged the four nets of an SDL);
+    shown those, the user: "event types of a site should be in one figure. now you make for each soil event sdl
+    a figure. similar for the other types". So the identifier in the name is the site's ID, which every SDL of
+    the site begins with. One label a type, "Soil / 9 events".
+  - **d) Composites**: `output/composite/<alias>_composite_<site ID>.png`, every event of the block's home
+    sites, one label a type; a land site's composite holds its Tara station's events (the user: "also in the
+    comporite keep TE with the others", "whre possible"): the station whose home is that block. A station with
+    a block of its own has a composite of its own. Read by the agent: no separate composite for a station that
+    is in a land site's.
+  - **Marks**: `events.types` (label, colour, mark; the site reports' colours for soil, sediment, shoreline
+    water, rosette; the others the agent's; all SMS types one colour). `v` a triangle on the ground or the sea
+    surface, `pin` (offshore-*) a ring at the surface, a dashed line to the floor, a dot at `cable_out`. An event
+    is at its own start position (not its site's: the review of 2026-12-05); up to `front_reach_m` 1 500 in front
+    of the cut it is drawn in the cut face; beyond the block it is a hollow triangle on the nearest edge with
+    "2.1 km NE of the block" (event level) and left out (composite). `data/derived/<t>/event_maps.csv` says per
+    map how many events, moved, outside (no coordinates); its presence marks a block as done.
+  - **a) Site reports**: `output/site_reports/<alias>_site-report_<site ID>[_multiple].png|.pdf`, copies of the
+    habitat site reports of `output/<id>/` (`events.collect_site_reports`; made by `30_render_3d.py` whenever it
+    writes one at final quality, all at once by `make site-reports-collect`): 114 + 22. "The design decisions
+    already finalized" was read as the habitat version, lidar where there is some, as of 2026-12-23; the zoom
+    `anavyssos_nearshore` has none there. The figures of `output/<id>/` stay (the web's fallback reads them).
+  - **b) The web site**: a block holds every event that falls in it, of any site (`web.block_events`; places of
+    the block, no coordinates), the types as switches (`#types`; one alone, several, all), a site filter
+    (`#siteof`, `&site=`), a list grouped by type; an event chosen opens its samples' names (from
+    `samples/<id>.json`, fetched then), each a link by `events.sample_url` of `web.yml` with `{id}` = the
+    accession (every sample name ends in its SAMEA id) or the element's `sample-url` attribute: the easy change
+    the user asked for. (The list: see The join of the sites into blocks, below.)
+    The notes' figure is the block's composite (the site report where there is none).
+  - **Map types** (`layers` in `web.yml`, a select over the class panel; the block file holds one class index a
+    type): the blocks' land cover; CORINE Land Cover 2018 level 3 (100 m raster and the product's own legend);
+    HILDA+ v2.0 states of 2020 (1 km; colours the agent's); "Anthropogenic impact" = Global Human Modification v3,
+    2022, all threats (`HMv20240801_2022s_AA_300.tif`, 300 m), in ten steps of 0.1 on a ramp. Which product
+    "anthropogenic impact" means was taken from `../trec-eo/config.yml`, where the user's other pipeline reads
+    this one; the citations are that repository's (not verified again here). Rasters are read where they lie in
+    `/mnt/data/datasets/spatial_data` (no download, no copy), on a 50 m lattice; a missing raster leaves its type
+    out. The sea keeps the seabed habitats under every type.
+  - **The join of the sites into blocks, for the web's list** (the evening of 2026-12-28, the user: "web has
+    disconected tara with lsi, yet in some blocks the could coexist. find a formal way to make that join so there
+    are less items on the list and the use can opt out the other event types", then "just saw that they are
+    together but the default is the LSI."). The list had a row per site (424), each linking to its block with
+    `&site=`, so a block opened with one site's events. Now (`web.join`, `web.write_index(root, params)`):
+    - E(s) = the events of site s that are not under way (all where it has no others); own(s) = the block made
+      for it (`events.homes`). A block *holds* s when it shows every event of E(s) that own(s) shows, and at
+      least one: s loses nothing there. No threshold to set.
+    - A land site stays in its transect's block. Every other site that a transect's block holds joins the one with
+      the most of its events (own(s) first among equals, then the lower id). The sites left are covered by their
+      own blocks, greedily: the block (of a site still left) that holds the most of them takes them, until none
+      is left.
+    - Outcome: 424 sites in 261 blocks (114 transects', 147 sites' own; 116 hold more than one site: Athens 3 ten,
+      Roscoff 1 nine), plus a row for the zoom `anavyssos_nearshore` (a transect that is no site's home): 262 rows.
+      Joined: 92 Tara stations, 45 SMS, 23 AML, 3 Paleocore sites; 96 stations keep a block of their own.
+    - `sites/index.json` is a row per block with `sites` (its own first); the list shows "with TE 067, SMS St abbs
+      2", the filter also looks in the joined sites (name, ID, type). A row opens its block with every event
+      (no `&site=`); `?site=<site ID>` alone opens the block that site is listed under with its events alone.
+    - Event types are plain switches now: a click turns a type off or on, a double click shows it alone, "All"
+      brings all back (before: the first click isolated a type). The site select stays.
+    - 72 blocks are built and not listed (their sites joined elsewhere; 22 MB of 188): they answer `?id=` and
+      are needed to compute the join again, so nothing is pruned.
+    - The join is the web's only. The static maps keep `events.homes`: an SMS site's event maps on its own
+      3.2 km block, a composite per block. Said to the user; the same rule could feed `homes` (a re-run of c, d).
+    - Readings, the agent's: "formal" as a rule without a tuned threshold, computed from what the blocks show;
+      "less items" as a row per block; "opt out" as switches that turn a type off.
+  - **The page's layout, and a review of the code** (the night of 2026-12-28, the user: "check the web, it has a long
+    scroll white area before the map appears on screen. also check the code for bugs."):
+    - The white area: `main` is a grid of two columns, and the block's column was stretched to the height of the
+      column beside it, which since the events holds every event (St Abbs 1: 2 764 px, Athens 3: 5 712). The stage
+      has `flex: 1`, so it was 2 121 and 5 048 px high with the block in its middle, the type switches under it.
+      Now `section { align-self: start; min-height: <the first screen> }` (the stage is 437 to 512 px again), and the
+      column of the classes and the events is a pane of the screen's height that scrolls in itself and stays beside
+      the block (`aside`: sticky, `max-height`, `overflow-y: auto`), with two links at its head (Classes, Events and
+      samples). The page is as long as the block's column (St Abbs 1: 1 315 px, it was 2 924). In one column (under
+      940 px) the pane is an ordinary part of the page. `--trec3d-top` is a fixed navbar's height, for a holder
+      whose page scrolls under one. Tried first and dropped: the block's column sticky instead (taller than a
+      laptop's screen: its top or its foot was cut while it stood).
+    - Found in the review and fixed, in the page (`block.js`): a pin's ring had no colour (the stylesheet's white
+      stroke of a mark outranks the `stroke` attribute: set in the style); the labels over the block overlapped or
+      vanished (a relaxation of 40 passes for up to 15 labels, and a rule that dropped those near the north arrow):
+      now rows of touching labels, centred on their places, in up to six lines one over the other where one line
+      cannot hold them; "Reset view" left the site select as it was (now the sites as the page opened).
+    - In `60_web_3d.py`: the notes' caption read the vertical scales from the figure's log, whose first line of
+      them is not the render's (a site's block over deep water said x2 for x0.4): now from the render's camera
+      file; a sentence of the notes was dropped whole where a block has one map type (`a + b if c else ""`
+      binds the whole sum); the field notes described the switches of before.
+    - Checked and found right (`/tmp/trecweb/check_data.py`, not in the repository): the event table (5 163 unique
+      ids; "Associated samples" equals the rows of the sample export for every event; every sample name ends in
+      its accession); the 334 web records against it (each event's site, type and count, its place inside the
+      cells, its height against the mesh, the block files' sizes and class indexes, type and site counts, the
+      samples' names per event, the figures); `event_maps.csv` (1 746 maps = the 1 746 pairs of site and type, each
+      with the table's count; 333 composites; every event once on each level; no file missing or left over); the
+      join (every site once; no site shows fewer events in its home than in its own block). In Firefox: 30 pages
+      put through every control (switches off and on, the four map types, three events opened, the cut, the views,
+      water, contours, labels, the climb, the site select, reset, the field notes), no console message, no label
+      over another; all 262 listed pages opened.
+    - Seen in the review, left: `rem.sample_rows` now gives every sample of a site's soil and sediment events
+      (Bilbao 1: 357; the table of 2026-12-06 had the 144 of the MetaBGT export), so a REM table made again grows;
+      "Land transect" (the view) frames every event on land, of any site; a mark is drawn over ground that stands
+      before it, on the page and on the figures; 151 event-level maps show only events outside their block (105
+      of them aerosols under way), as hollow triangles on the block's edge.
+  - **Fixes of the evening, found on the batch's figures**: (1) a site's block over deep water: with x1 / x2 a
+    block 750 m deep and more ran out of its frame (five WARNINGs: labels over the block, the axis off the page).
+    `events.site_block.max_height_frac` 0.30: the sea's scale shrinks, under 1 where it must (TE_104: 2 350 m at
+    x0.4; ten blocks rendered again). (2) A block without land has no "Land elevation" legend (95 recomposed).
+    (3) TE_133: all its events lay outside Pisa 4's block (its site position is 4 km from them), so the web's list
+    lost it: `events.own_block: ["034-11"]` gives it a block of its own (219 site blocks now). A recompose reuses
+    the saved camera's exaggerations: a changed vertical scale needs the render cache removed (te_187 was
+    recomposed at the old x2 while its log said x1.8; rendered again).
+  - Not done, said to the user: the profile and schematic are not drawn for site blocks; the pages, paper panels
+    and plain site reports were not composed again from the csv exports (their tables are the same but for the
+    three sites above); event maps have no PDF; README's description of the site-report set still counts 115 + 22.
+
 ## Gotchas
+- **Memory, and a batch that survives the session** (2026-12-28): three batches of `30_render_3d.py --events` ran
+  at once (xargs -P 3, 2 and 2 started one after the other to "use idle cores"), about 5 GB each on lidar blocks;
+  the kernel's OOM killer took a render, then the tmux scope with pi in it. Now: one batch, in a unit of its own
+  with a cap: `systemd-run --user --unit=trec-events -p MemoryMax=19G -p MemorySwapMax=1G -p OOMPolicy=continue sh -c
+  'xargs -a names.txt -P 3 -n 1 worker.sh > output/<batch>.log 2>&1'`; `systemctl --user is-active trec-events`,
+  `systemctl --user stop trec-events`. It outlives the session, and a worker skips a block whose
+  `event_maps.csv` exists, so the batch can be started again. A crashed session's requests and commands are in
+  `~/.pi/agent/sessions/--mnt-data-projects-trec-maps--/*.jsonl` (`message` entries; tool calls under `toolCall`).
+- A grid item is stretched to its row (`align-self: stretch` is the default): a flex column with a `flex: 1` child in
+  it grows with the longest column beside it. And a presentation attribute of SVG (`stroke="..."`) loses against any
+  rule of the stylesheet: set what must hold in `style`. Firefox keeps `block.css` and `block.js` in its cache between
+  test runs: a test profile needs `browser.cache.disk.enable` and `browser.cache.memory.enable` false, or a page
+  looks unchanged after a fix.
+- A Make variable that defaults to every transect cannot tell "the default" from "given" by its value: the
+  targets that also take the sites' blocks use `$(origin TS)` (`GIVEN`, `BLOCKS`, `SITE_BLOCKS` in the Makefile).
 
 - **forge3d's sun azimuth** (measured 2026-12-06 on a box on a flat plate, top-down and with the blocks' camera):
   the tracer counts its azimuth from east (+X) towards south (+Z), so a bearing b is b - 90
@@ -1581,13 +1762,37 @@ make lidar-grid T=st_abbs_lsi_1              # "have mapterhorn_st_abbs_lsi_1_gr
 make site-report T=st_abbs_lsi_1 V=section Q=final F="--habitats --lidar"   # "lidar block: mapterhorn, every cell split into 5 x 5: 2565 x 1155 cells of 2 m; lidar on 100.0% of the land ...; land 21.2% of the block (the grid's: 21.6%); 0 cells of the sea classes raised to land, 59767 of the other classes water; land 0.5 to 125.4 m (the grid's: to 123.6 m)", "reusing render_final_section_lidar.npz", "for the caption: vertical exaggeration x2.8 on land ...; 2 m grid; Land: LiDAR for Scotland Phase 1 - DTM, Scottish Government (Open Government Licence), 1 m; terrain tiles of Mapterhorn"; the same file twice over is byte for byte the same. T=anavyssos: "no lidar window for anavyssos ...: the block is drawn from its grid", "reusing render_final_section.npz"
 make site-reports-lidar Q=final J=5 F=--habitats   # 70 "done", "failed:" empty; from the saved lidar renders 10 min (a first time, tracing: J=2, 32 min); no WARNING in output/logs/section_final_site-reports_habitats_lidar_<t>.log
 make web T=bilbao_lsi_1 F="--set paths.web_dir=/tmp/web"   # (into a folder of its own: output/web is the site of before) "lidar block: es_euskadi, every cell split into 7 x 7: 2793 x 1260 cells of 1.43 m", "block through shoreline and TE_086: front 3.99 km, 1.80 km deep, 2793 x 1260 cells of 1.43 m, seen looking towards 188 deg; heights -15.7 to 276.6 m, base -60 m, x2, steps of 10 m", "mesh 931 x 420 (every 3. cell), 1.9 MiB; 22 classes", "6 samples in the block"; 15 s
+make list-sites | wc -l                      # 219: the sites with a block of their own (te_002 001-04 ...)
+make event-maps T=st_abbs_lsi_1 PY=<env python>   # "reusing render_final_section_lidar.npz", 12 "wrote events/<type>/..." lines and "wrote composite/St_abbs_LSI_1_composite_018-01.png", "12 maps of the event level and 1 composite for 2 sites (St_abbs_LSI_1, TE_067); of 36 events 0 are drawn in the cut face and 5 lie outside the block"; 80 s
+make event-maps T=sms_roscoff_1 PY=<env python>   # a site's own block: "cut through the middle of its events, from the land towards the sea: front 3.20 km, 1.44 km deep", "1 maps of the event level and 1 composite for 1 sites"
+make site-reports-collect PY=<env python>    # "136 site reports in site_reports/ (PNG and PDF)"
+make web T=anavyssos F="--set paths.web_dir=/tmp/web"   # "map type 'CORINE Land Cover, level 3': 7 classes on land ...", "4 map types", "102 events in the block (9 soil, 3 leaf, 30 aerosols, ...)"
+python scripts/60_web_3d.py --index          # (the line of 2026-12-25 below is older) "sites/index.json: 262 blocks hold 424 sites (116 of them more than one); the pages, the libraries and the menu's item copied again"
+make event-maps T=te_104 PY=<env python>     # (after removing its render cache) "a site's block over 2350 m of water on a front of 3.2 km: the sea is drawn at x0.4 (flatter than true)", no WARNING
 make web-vendor                              # nine "have ..., skipped" lines (the first time: nine downloads, 2.5 MB into data/raw/web_vendor)
 make web-all J=6                             # (last run by the user on 2026-12-23 20:28, after the lidar windows: 70 blocks from lidar) 115 "done", no "FAILED", "sites/index.json: 115 sites; the pages, the libraries and the menu's item copied again"; no Traceback or WARNING in output/logs/web_<t>.log
 python scripts/60_web_3d.py --index          # the list, the pages, vendor/ and menu.html again, no block built: "sites/index.json: 115 sites; the pages, the libraries and the menu's item copied again"; tail -1 output/web/menu.html: <a class="dropdown-item" href="/maps3d.cgi"><i class="fal fa-cube"></i> 3D Maps</a>
 make web-serve                               # "http://localhost:8000/block.html?id=..." for every site; block.html: "115 of 115 land-sea transects"; ?country=France: "14 of 14 ... in France"; ?id=018-01_st_abbs: the block with four labels; ...&view=notes: the figure; hub.html: the hub's green navbar, "Browse" has "3D Maps" below "Map search" and it opens the list (needs the network); in the browser's network panel block.html asks localhost only
 ```
 
-## Status and next steps (2026-12-25)
+## Status and next steps (2026-12-28)
+
+- Events and the four levels (2026-12-28, see Decisions and the log). The code is in the working tree, nothing is
+  committed (20 files changed, `trecmaps/events.py` new). On disk: `output/site_reports` 136 (PNG + PDF),
+  `output/events/<20 types>/` 1 746 maps (3.2 GB), `output/composite` 333, `output/web` 334 blocks, 262 listed
+  (188 MB); no failure and no WARNING in `output/logs/events_final_<t>.log` and `web_<t>.log`. The web files are
+  of 22:22 (after the layout fix and the review). Every listed page was opened in Firefox then (262: its events
+  listed, four map types, only localhost asked, no console error), 30 of them through every control. Of the 5 163 events 4 719 stand in a listed block; 444 lie outside every block (235 under way).
+  Looked at: a dozen figures (St Abbs 1, SMS Roscoff 1, eight deep stations, TE_133); no contact sheets. Open:
+  - The user saw the first event maps (one per SDL) and asked for one per type and site; has not seen those, the
+    composites with the stations, the site blocks, the web page with events and map types, `output/site_reports`.
+  - `output/web` is the consortium's data more than before: every event's place in a block and every sample's
+    name and accession. Still no coordinates; still not to be put online without consent.
+  - The agent's choices to confirm: the site blocks' size and cut; no lidar for them; the colours of the new
+    event types; HILDA+'s colours and the ten steps of human modification; which figure the notes show.
+  - Sylt 2: only its grid, tables, profile, schematic and habitat site report are of the new station place.
+  - Stale: `output/web_sheets`, `hub_screenshot.png`; README's Zenodo description (counts of 2026-12-22).
+
 
 - The web viewer as one element for the TREC Data Hub (2026-12-25, see One element for another site under Decisions
   and the log): `web/` and `output/web` hold the element (`block.js`, `block.css`), its pages, `vendor/`, `menu.html`,
@@ -3339,3 +3544,34 @@ no menu of its own in the top bar; `web/README.md` (step 3), README, the comment
 Checked: see Decisions (the mock-up in Firefox: the order of "Browse", the top bar, the item's link, the filter).
 
 Left as it is: the element (its list still answers `?country=`); said to the user.
+
+### 2026-12-28 — the two csv exports, event-level maps, composites, the web site with events and map types
+
+Requests: quoted under Events and the four levels of output (Decisions); then "for cz download i have
+~/.clms/service_key.json to use. dont see it just use it for the download if current downloads fail.", "event types of
+a site should be in one figure. now you make for each soil event sdl a figure. similar for the other types", "also in
+the comporite keep TE with the others", "whre possible"; then, in a new session, "pi crashed for out of memory. use up
+to 4 agents per time. resume".
+
+Done before the crash (read back from the session's file): `sites.py` on the two csv files, the tables of the 115
+written again and compared; Coastal Zones from the product on disk; EMODnet by WCS 2.0.1; `trecmaps/events.py`;
+`30_render_3d.py --events`; the 218 site grids (`output/site_grids_2026-12-28.log`: 207 done, 11 failed on a 502 of
+EMODnet and done on a second run); Sylt 2 rebuilt; `web.py`, `60_web_3d.py`, `block.js`, `block.css` with events,
+sample links and map types, tested in Firefox on St Abbs 1, Anavyssos, Bergen 1 and SMS Roscoff 1 (types as
+switches, a soil event's 11 sample links to BioSamples, the site filter, four map types, the list, a site block; no
+console error of the pages'). 28 blocks had their event maps when the machine ran out of memory (16:20).
+
+Done after it: the batch started again as one capped unit, three at a time (see Gotchas), the web build chained
+after it; `events.collect_site_reports` and `output/site_reports` (136); Barcelona 1's habitat site report again
+(TE_114's cast); the Makefile targets (`list-sites`, `site-grids`, `event-maps`, `event-maps-all`,
+`site-reports-collect`; `web-all` with the sites' blocks); README, `data/README.md`, `web/README.md`, this file.
+The batch ended at 18:19 (305 blocks in two hours, none failed; `output/events_resume_2026-12-28.log`), the web build
+at 19:05 (333, none failed; `output/web_all_2026-12-28.log`). Then the three fixes (Decisions; 
+`output/events_fix_2026-12-28.log`: 98 blocks' maps and web files again, none failed), and, at the user's request, the
+join of the sites for the web's list and the type switches (`web.join`, `block.js`), checked in Firefox: the list
+(262 rows; the filter finds "TE_067", "018-06", "tara", "norway"), a block's default (all 34 events of St Abbs 1),
+a type off and on, one alone by double click, `?site=018-06`, then every listed page.
+Last, at "check the web, it has a long scroll white area before the map appears on screen. also check the code for
+bugs": the page's layout and the review (Decisions), and every block's web files once more for the texts
+(`output/web_all_2026-12-28b.log`: 334 done, none failed, 50 min at three at a time); then the checks again: the
+data check, the 262 pages, the 30 pages through every control: nothing flagged, no console message.

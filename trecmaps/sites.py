@@ -1,16 +1,14 @@
-"""Sites, land sample positions, marine stations and auto-generated transects from the TREC data exports.
+"""Sites, events, land sample positions, marine stations and auto-generated transects from the TREC data exports.
 
-The xlsx exports carry a title in row 1 and the header in row 2. The attribute columns
-("Site specific attributes", "Event specific attributes") hold JSON lists of
-{"attribute", "value", "unit"} records. Both exports are sample tables that repeat the site
-columns ("Site ID", "Site alias", "Site latitude (DD)", ...), so the site table is derived
-from them. Each export is cached as a pickle under data/derived/_cache (parsing the marine
-export takes 11 s, reading the pickle 0.1 s).
-
-Since 2026-12-18 the events themselves (soil, sediment, shoreline water, offshore) are read from the event
-export (`paths.events_csv`: one row per event, header in row 1, the same attribute lists as "Specific
-attributes"), and only its rows with a site ID. It has no site columns and no sample fields, so the site
-table, a soil position's recorded elevation and the shoreline water's depth range still come from the xlsx.
+Two files, since 2026-12-28 the only ones (`paths.events_csv`, `paths.samples_csv`; the header in row 1):
+- the event export: one row per event (type, SDL, start and end place, the number of associated samples, the event's
+  attributes). Only its rows with a site ID are read;
+- the sample export: one row per sample, with its event's ID and the columns of its site ("Site alias", "Site type",
+  "Site latitude (DD)", "Site related sites", "Site specific attributes", ...), so the site table is derived from it, and
+  a soil position's recorded elevation and the shoreline water's depth range are its samples' own.
+The attribute columns ("Specific attributes", "Site specific attributes") hold JSON lists of
+{"attribute", "value", "unit"} records.
+Until then the site table and the samples' fields came from two xlsx exports (a marine and a MetaBGT sample table).
 """
 from __future__ import annotations
 
@@ -24,45 +22,48 @@ from pyproj import Geod
 
 GEOD = Geod(ellps="WGS84")
 _MEMO: dict[str, pd.DataFrame] = {}
+# the columns of the sample export that the maps read (it has 63, 265 MB)
+SAMPLE_COLUMNS = ["Sample ID", "Sample name", "Protocol name", "Depth (m)", "Depth range min (m)", "Depth range max (m)",
+                  "Elevation (m)", "Environmental medium", "Local environmental context", "Sample type", "Site ID", "Event ID",
+                  "Event type", "Event country", "Site alias", "Site locality", "Site latitude (DD)", "Site longitude (DD)",
+                  "Site type", "Site related sites", "Site specific attributes"]
 
 
-def read_export(params: dict, key: str) -> pd.DataFrame:
-    """`paths.<key>` as a DataFrame (header in row 2), cached as a pickle under the derived dir."""
+def _read_csv(params: dict, key: str, **kw) -> pd.DataFrame:
     path = params["paths"][key]
-    if str(path) in _MEMO:
-        return _MEMO[str(path)]
     if not path.exists():
         raise SystemExit(f"missing {path} (see data/README.md)")
-    cache = params["paths"]["derived_dir"] / "_cache" / f"{path.stem}.pkl"
-    if cache.exists() and cache.stat().st_mtime >= path.stat().st_mtime:
-        df = pd.read_pickle(cache)
-    else:
-        df = pd.read_excel(path, header=1)
-        df.columns = [str(c).strip() for c in df.columns]
-        if "Site ID" in df.columns:
-            df["Site ID"] = df["Site ID"].astype(str).str.strip()
-        cache.parent.mkdir(parents=True, exist_ok=True)
-        df.to_pickle(cache)
-    _MEMO[str(path)] = df
+    df = pd.read_csv(path, dtype=str, low_memory=False, **kw)
+    df.columns = [str(c).strip() for c in df.columns]
+    df["Site ID"] = df["Site ID"].str.strip()
     return df
+
+
+def read_samples(params: dict) -> pd.DataFrame:
+    """The sample export (`paths.samples_csv`): `SAMPLE_COLUMNS` of every sample, as text."""
+    path = params["paths"]["samples_csv"]
+    if str(path) not in _MEMO:
+        _MEMO[str(path)] = _read_csv(params, "samples_csv", usecols=SAMPLE_COLUMNS)
+    return _MEMO[str(path)]
+
+
+def read_all_events(params: dict) -> pd.DataFrame:
+    """The event export (`paths.events_csv`): every event that has a site ID; `kind` is the event type, `n` the number
+    of its associated samples."""
+    path = params["paths"]["events_csv"]
+    if str(path) not in _MEMO:
+        df = _read_csv(params, "events_csv")
+        df = df[df["Site ID"].notna() & (df["Site ID"] != "")].copy()
+        df["kind"] = df["Event type"].astype(str).str.strip()
+        df["n"] = pd.to_numeric(df["Associated samples"], errors="coerce").fillna(0).astype(int)
+        _MEMO[str(path)] = df
+    return _MEMO[str(path)]
 
 
 def read_events(params: dict) -> pd.DataFrame:
-    """The event export (`paths.events_csv`), only the events that have a site ID and `events.min_samples` samples; `kind` is the event type."""
-    path = params["paths"]["events_csv"]
-    if str(path) in _MEMO:
-        return _MEMO[str(path)]
-    if not path.exists():
-        raise SystemExit(f"missing {path} (see data/README.md)")
-    df = pd.read_csv(path, dtype={"Site ID": str, "Event ID": str}, low_memory=False)
-    df.columns = [str(c).strip() for c in df.columns]
-    df["Site ID"] = df["Site ID"].str.strip()
-    df = df[df["Site ID"].notna() & (df["Site ID"] != "")].copy()
-    df["kind"] = df["Event type"].astype(str).str.strip()
-    few = pd.to_numeric(df["Associated samples"], errors="coerce").fillna(0) < float(params["events"].get("min_samples", 0))
-    df = df[~few].copy()                                     # an event without a sample marks no sampling place
-    _MEMO[str(path)] = df
-    return df
+    """The events that place a transect's positions and stations: those with a site ID and `events.min_samples` samples."""
+    df = read_all_events(params)
+    return df[df["n"] >= float(params["events"].get("min_samples", 0))]   # an event without a sample marks no sampling place
 
 
 def parse_attributes(cell) -> dict:
@@ -101,9 +102,12 @@ def _split_ids(value) -> list[str]:
 
 
 def load_sites(params: dict) -> pd.DataFrame:
-    """One row per TREC site (LSI and TARA), indexed by site ID, from the site columns of both exports:
-    alias, locality, site type, country, lat, lon, elevation, bathymetry, station name, related site IDs."""
-    df = pd.concat([read_export(params, "marine_xlsx"), read_export(params, "samples_xlsx")], ignore_index=True)
+    """One row per TREC site (LSI, TARA, SMS, AML, Paleocore), indexed by site ID, from the site columns of the sample
+    export: alias, locality, site type, country, lat, lon, elevation, bathymetry, station name, related site IDs."""
+    if "sites" in _MEMO:
+        return _MEMO["sites"]
+    df = read_samples(params)
+    df = df[df["Site ID"].notna() & (df["Site ID"] != "")]
     first = df.groupby("Site ID").first()            # first non-null value per column
     attrs = first["Site specific attributes"].map(parse_attributes)
     related = df.groupby("Site ID")["Site related sites"].agg(
@@ -121,6 +125,7 @@ def load_sites(params: dict) -> pd.DataFrame:
         "station_name": attrs.map(lambda a: a.get("station_name")),
         "related": related,
     }, index=first.index)
+    _MEMO["sites"] = sites
     return sites
 
 
@@ -150,7 +155,8 @@ def load_land_positions(params: dict, site_id: str) -> pd.DataFrame:
     rows["lat"] = _numeric(rows, "Latitude start (DD)").fillna(math.nan if site is None else float(site.lat))
     rows["lon"] = _numeric(rows, "Longitude start (DD)").fillna(math.nan if site is None else float(site.lon))
     rows["n"] = _numeric(rows, "Associated samples").fillna(0)
-    samples = read_export(params, "samples_xlsx")            # the samples' own elevation, by event
+    samples = read_samples(params)                           # the samples' own elevation, by event
+    samples = samples[samples["Event ID"].isin(set(rows["Event ID"]))]
     rows["elevation"] = rows["Event ID"].map(
         lambda e, by=samples.assign(h=_numeric(samples, "Elevation (m)")).groupby("Event ID")["h"].apply(list): by.get(e, []))
     grouped = (rows.groupby(["context", "shore_distance_m"], dropna=False)
@@ -168,13 +174,13 @@ def load_marine_stations(params: dict, site_ids: list[str]) -> pd.DataFrame:
     """Tara stations in the given order: position (the site's), bathymetry, and from the station's offshore events
     of the event export the sampled depths (cable_out), the sounder depths and the number of samples."""
     sites = load_sites(params)
-    df = read_export(params, "marine_xlsx")
+    df = read_samples(params)
     ev = read_events(params)
     ev = ev[ev["kind"].str.startswith(str(params["events"]["offshore_prefix"]))]
     records = []
     for sid in site_ids:
         if sid not in sites.index:
-            raise SystemExit(f"site {sid} is in neither export (paths.marine_xlsx, paths.samples_xlsx)")
+            raise SystemExit(f"site {sid} is not in the sample export ({params['paths']['samples_csv'].name})")
         site = sites.loc[sid]
         rows = df[df["Site ID"] == sid]
         mine = ev[ev["Site ID"] == sid]
@@ -202,13 +208,15 @@ def load_marine_stations(params: dict, site_ids: list[str]) -> pd.DataFrame:
             "sounder_max_m": max(sounder) if sounder else math.nan,
             "n_samples": int(_numeric(mine, "Associated samples").sum()),
         })
-    columns = ["site_id", "alias", "station_name", "lat", "lon", "bathymetry_m", "cast_depths_m",
-               "sounder_min_m", "sounder_max_m", "n_samples"]
-    return pd.DataFrame(records, columns=columns)
+    return pd.DataFrame(records, columns=STATION_COLUMNS)
+
+
+LAND_COLUMNS = ["context", "shore_distance_m", "lat", "lon", "n_samples", "medium", "elevation_m", "zone"]
+STATION_COLUMNS = ["site_id", "alias", "station_name", "lat", "lon", "bathymetry_m", "cast_depths_m", "sounder_min_m", "sounder_max_m", "n_samples"]
 
 
 def auto_transects(params: dict, rules: dict, taken: set[str] = frozenset()) -> dict[str, dict]:
-    """A transect per LSI site of the samples export that no explicit entry covers (`taken` land sites).
+    """A transect per LSI site of the sample export that no explicit entry covers (`taken` land sites).
 
     Stations: the site's related Tara stations within `max_station_km` of it, nearest first, at most
     `max_stations`; when none is that close, the nearest Tara station within `max_unrelated_km`; else
@@ -222,8 +230,8 @@ def auto_transects(params: dict, rules: dict, taken: set[str] = frozenset()) -> 
     max_n = int(rules.get("max_stations", 2))
     offshore_km = float(params["profile"].get("sea_extension_m", 0) or 0) / 1000
     out = {}
-    for sid in sorted(set(read_export(params, "samples_xlsx")["Site ID"])):
-        if sid in taken or sid not in sites.index or sites.loc[sid, "site_type"] != "LSI":
+    for sid in sorted(sites.index[sites.site_type == "LSI"]):
+        if sid in taken:
             continue
         site = sites.loc[sid]
         if not (np.isfinite(site.lat) and np.isfinite(site.lon)):
@@ -287,7 +295,11 @@ def path_points(tcfg: dict, land: pd.DataFrame, stations: pd.DataFrame, land_ext
 
 
 def load_path(params: dict, tcfg: dict) -> tuple[list[dict], pd.DataFrame, pd.DataFrame]:
-    """(path points, land positions, stations) for a transect."""
+    """(path points, land positions, stations) for a transect. A site's own block (`tcfg["site"]`, see events.py) has no
+    path: the points its grid box is drawn round, and no land positions or stations."""
+    if tcfg.get("site"):
+        from . import events
+        return events.site_points(params, tcfg), pd.DataFrame(columns=LAND_COLUMNS), pd.DataFrame(columns=STATION_COLUMNS)
     land = load_land_positions(params, tcfg["land_site"])
     stations = load_marine_stations(params, list(tcfg.get("marine_sites") or []))
     points = path_points(tcfg, land, stations, params["profile"]["land_extension_m"],
@@ -297,12 +309,12 @@ def load_path(params: dict, tcfg: dict) -> tuple[list[dict], pd.DataFrame, pd.Da
 
 def load_shoreline_water(params: dict, site_id: str) -> dict | None:
     """The land site's own shoreline water (the `events.shoreline_water` events of the event export): samples, position;
-    the depth range is the samples' in the marine export (0-3 m without one)."""
+    the depth range is its samples' own in the sample export (0-3 m without one)."""
     ev = read_events(params)
     rows = ev[(ev["Site ID"] == site_id) & (ev["kind"] == params["events"]["shoreline_water"])]
     if rows.empty:
         return None
-    df = read_export(params, "marine_xlsx")
+    df = read_samples(params)
     old = df[df["Event ID"].isin(set(rows["Event ID"]))]
     dmin = _numeric(old, "Depth range min (m)").median()
     dmax = _numeric(old, "Depth range max (m)").median()

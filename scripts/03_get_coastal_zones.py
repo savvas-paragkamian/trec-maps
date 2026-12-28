@@ -1,5 +1,6 @@
 #!/usr/bin/env python
-"""Save the Copernicus Coastal Zones 2018 polygons over a transect's grid (network step; the EEA's public map service)."""
+"""Save the Copernicus Coastal Zones 2018 polygons over a transect's grid: cut from the product where it lies on disk
+(`paths.coastal_zones_gpkg`; no network), else read from the EEA's public map service (network step)."""
 import time
 
 from _common import C, parser, setup
@@ -21,6 +22,18 @@ def main() -> None:
             log(f"have {dest.name} and it covers the grid, skipped")
             return
         log(f"{dest.name} does not cover the current grid box; fetching it again")
+    gpkg = params["paths"].get("coastal_zones_gpkg")
+    if gpkg is not None and gpkg.exists():                   # the product itself, where it lies on disk: no network
+        features = terrain.gpkg_features(gpkg, S["layer"], lonlat, [S["field"]])
+        log(f"{len(features)} polygons of {gpkg.name} touch the grid box" + ("" if features else " (outside the layer's coverage)"))
+        if args.dry_run:
+            return
+        clipped = terrain.clip_polygons(features, lonlat, S["field"], decimals=6)
+        C.write_json({"type": "FeatureCollection", "bbox": list(lonlat), "source": f"{gpkg.name}, layer {S['layer']}",
+                      "read": time.strftime("%Y-%m-%d %H:%M"), "features": clipped}, dest)
+        log(f"saved {dest.name} ({len(clipped)} polygons inside the box, {len({f['properties']['code'] for f in clipped})} classes, "
+            f"{dest.stat().st_size / 2**10:.0f} KiB)")
+        return
     # the ids of the polygons that touch the box (an id list has no feature limit), then the polygons
     # `chunk` ids per request; the few huge ones (the sea) one by one, kept in _big/ for the next transect
     query = S["service"].rstrip("/") + "/query"

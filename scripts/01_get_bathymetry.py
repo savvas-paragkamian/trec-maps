@@ -25,16 +25,17 @@ def main() -> None:
             log(f"have {dest.name} and it covers the grid, skipped")
             return
         log(f"{dest.name} does not cover the current grid box; fetching it again")
-        if not args.dry_run:
-            dest.unlink()
-    if not fetch.download(req["url"], dest, dry_run=args.dry_run, log=log):
+    new = dest.with_suffix(".new")                           # the old window stays until the new one is a TIFF
+    new.unlink(missing_ok=True)
+    if not fetch.download(req["url"], new, dry_run=args.dry_run, log=log):
         return
-    magic = dest.read_bytes()[:4]
+    magic = new.read_bytes()[:4]
     if magic not in (b"II*\x00", b"MM\x00*"):
         bad = dest.with_suffix(".bad")
-        dest.rename(bad)
+        new.rename(bad)
         log(f"the response is not a TIFF (moved to {bad.name}); first bytes: {bad.read_bytes()[:400]!r}")
         sys.exit(1)
+    new.replace(dest)
     import rasterio
     with rasterio.open(dest) as src:
         band = src.read(1)

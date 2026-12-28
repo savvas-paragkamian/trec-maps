@@ -20,6 +20,13 @@ def main() -> None:
             log(f"{dest.name} does not cover the current grid box")
         fetch.read_cog_window(terrain.dem_tile_url(params, lat_s, lon_s), lonlat, dest, refresh=short,
                               dry_run=args.dry_run, log=log)
+    sea = terrain.dem_all_sea(params, tcfg["name"])          # no tile at all is published over the box: open sea (a station far out)
+    if not args.dry_run and not terrain.dem_paths(params, tcfg["name"]):
+        sea.parent.mkdir(parents=True, exist_ok=True)
+        sea.write_text("no GLO-30 tile is published over this grid box (all sea)\n")
+        log(f"no DEM tile over the box: {sea.name} says so, the grid is built as sea")
+    elif not args.dry_run:
+        sea.unlink(missing_ok=True)
 
 
 if __name__ == "__main__":

@@ -19,12 +19,15 @@ def log(step: str, msg: str) -> None:
 
 
 def load_params(path: Path | str | None = None) -> dict:
-    """params.yml with every `paths.*` entry made absolute against the repo root (`~` is the home folder)."""
+    """params.yml with every `paths.*` entry made absolute against the repo root (`~` is the home folder). An entry
+    that is a list names the places a product may lie on the machines the repository is used on: the first that is
+    there (else the first)."""
     with open(Path(path) if path else PARAMS_FILE) as f:
         params = yaml.safe_load(f)
     for key, value in params["paths"].items():
-        p = Path(value).expanduser()                       # ~/Downloads/...: a source kept outside the repository
-        params["paths"][key] = p if p.is_absolute() else ROOT / p
+        places = [Path(v).expanduser() for v in (value if isinstance(value, list) else [value])]   # ~/Downloads/...: kept outside the repository
+        places = [p if p.is_absolute() else ROOT / p for p in places]
+        params["paths"][key] = next((p for p in places if p.exists()), places[0])
     return params
 
 
@@ -56,12 +59,25 @@ def output_stem(tcfg: dict) -> str:
     return f"{tcfg['land_site']}_{re.sub(r'_lsi_[0-9]+$', '', tcfg.get('output_name') or tcfg['name'])}"
 
 
+def site_transects(params: dict) -> dict[str, dict]:
+    """The blocks of the sites that no land-sea transect holds (`events.homes`): a Tara station no cut runs to, an SMS,
+    AML or Paleocore site. Not part of `all_transects`: they have a grid and a block, no profile."""
+    from . import events
+    return {k: dict(v) for k, v in events.site_transects(params).items()}
+
+
 def load_transect(name: str, params: dict | None = None, path: Path | str | None = None) -> dict:
-    """A transect by its name (thrace_lsi_1) or by the name of its figures (042-01_thrace)."""
-    transects = all_transects(params or load_params(), path)
+    """A transect by its name (thrace_lsi_1) or by the name of its figures (042-01_thrace); also a site's own block
+    (te_003, 001-05_te_003)."""
+    params = params or load_params()
+    transects = all_transects(params, path)
     by_stem = {output_stem(t): t for t in transects.values()}
     if name not in transects and name not in by_stem:
-        raise SystemExit(f"unknown transect {name!r}; `make list` prints the known ones")
+        extra = site_transects(params)
+        by_stem = {output_stem(t): t for t in extra.values()}
+        if name not in extra and name not in by_stem:
+            raise SystemExit(f"unknown transect {name!r}; `make list` prints the transects, `make list-sites` the sites' own blocks")
+        return extra.get(name) or by_stem[name]
     return transects.get(name) or by_stem[name]
 
 

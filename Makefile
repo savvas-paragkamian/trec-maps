@@ -5,6 +5,9 @@ Q  ?= preview
 V  ?= front
 J  ?= 1
 TS ?= $(shell $(PY) scripts/_common.py | cut -d' ' -f1)
+GIVEN = $(filter command% environment%,$(origin TS))#      TS="a b" on the command line names the blocks; else every one
+SITE_BLOCKS = $(if $(GIVEN),$(TS),$(shell $(PY) scripts/_common.py --sites | cut -d' ' -f1))#   the sites' own blocks (trecmaps/events.py)
+BLOCKS = $(if $(GIVEN),$(TS),$(TS) $(SITE_BLOCKS))#        the transects, then the sites' own blocks
 PY ?= python
 empty :=
 FTAG = $(subst $(empty) $(empty),,$(subst --,_,$(F)))#     F as part of a log's name: "--habitats --lidar" -> _habitats_lidar
@@ -14,6 +17,7 @@ help:
 	@echo "make env | check | list | dem | bathy | landcover | coastal | grid | profile | schematic | render | final | paper | papers | site-report | site-reports | site-reports-multiple | seabed | seabed-all | pilot | maps | all | sections   (T=$(T) Q=$(Q) V=$(V): front, side or section; sections J=$(J): renders at a time)"
 	@echo "make basemap | europe   (the Europe maps of config/europe.yml, apart from the transects; Q=preview, final, print or web)"
 	@echo "make lidar | lidar-grid | lidar-all | rem | site-reports-lidar   (lidar terrain of config/rem.yml, apart from the transects: the windows, the relative elevation model, the site reports from lidar; T=, J=, Q=)"
+	@echo "make list-sites | site-grids | event-maps | event-maps-all | site-reports-collect   (every event of the exports on a map: output/events, output/composite, output/site_reports; trecmaps/events.py; T=, TS=, J=)"
 	@echo "make web-vendor | web | web-all | web-serve    (the interactive 3D block of a transect in output/web, config/web.yml, apart from the transects; T=, J=; web/README.md: the viewer in another site)"
 env:
 	CONDA_CHANNEL_PRIORITY=strict conda env create -f environment.yml
@@ -66,6 +70,22 @@ seabed:                                                    # the EUSeaMap 2025 h
 seabed-all:                                                # ... for every transect (or TS="a b"), J at a time
 	@mkdir -p output/logs
 	@printf '%s\n' $(TS) | xargs -P $(J) -n 1 sh -c '$(PY) scripts/06_get_seabed_habitats.py --transect $$0 > output/logs/seabed_habitats_$$0.log 2>&1 && echo "done $$0" || echo "FAILED $$0"'
+site-reports-collect:                                      # a) the site reports in their final design (the habitat version) under their names in output/site_reports (copies; no render)
+	$(PY) -c "import sys; sys.path.insert(0, '.'); from trecmaps import config as C, events; events.collect_site_reports(C.load_params())"
+list-sites:                                                # the sites that no land-sea transect holds, each with a block of its own (trecmaps/events.py)
+	$(PY) scripts/_common.py --sites
+site-grids:                                                # ... their downloads and grids (or TS="a b"), J at a time (network); logs in output/logs/site_grid_<t>.log
+	@mkdir -p output/logs
+	@printf '%s\n' $(SITE_BLOCKS) | xargs -P $(J) -n 1 sh -c '\
+	  for s in 00_get_dem 01_get_bathymetry 02_get_landcover 03_get_coastal_zones 06_get_seabed_habitats 10_build_grid; do \
+	    $(PY) scripts/$$s.py --transect $$0 || exit 1; done > output/logs/site_grid_$$0.log 2>&1 && echo "done $$0" || echo "FAILED $$0"'
+event-maps:                                                # c) + d) the maps of the event level and the composite of the sites whose block is T's (rendered where no render is saved)
+	$(PY) scripts/30_render_3d.py --transect $(T) --quality final --view section --recompose --site-report --habitats --lidar --events
+event-maps-all:                                            # ... of every block: the transects, then the sites' own (or TS="a b"), J at a time; each takes about 5 GB of memory, so J=3 on 32 GB
+	@mkdir -p output/logs
+	@printf '%s\n' $(BLOCKS) | xargs -P $(J) -n 1 sh -c '\
+	  $(PY) scripts/30_render_3d.py --transect $$0 --quality final --view section --recompose --site-report --habitats --lidar --events \
+	  > output/logs/events_final_$$0.log 2>&1 && echo "done $$0" || echo "FAILED $$0"'
 pilot: dem bathy landcover coastal grid profile schematic render
 list:
 	$(PY) scripts/_common.py
@@ -103,10 +123,10 @@ web-vendor:                                                # three.js and the ty
 	$(PY) scripts/07_get_web_vendor.py
 web:                                                       # the interactive 3D block of a transect and its notes page in output/web (config/web.yml; apart from make maps / all); F="--lidar-dir <dir>" where the lidar windows are elsewhere
 	$(PY) scripts/60_web_3d.py --transect $(T) $(F)
-web-all:                                                   # ... of every transect (or TS="a b"), J at a time (no GPU); logs in output/logs, then the list of the sites once more
-	@mkdir -p output/logs
-	@printf '%s\n' $(TS) | xargs -P $(J) -n 1 sh -c '$(PY) scripts/60_web_3d.py --transect $$0 $(F) > output/logs/web_$$0.log 2>&1 && echo "done $$0" || echo "FAILED $$0"'
+web-all:                                                   # ... of every block: the transects, then the sites' own (or TS="a b"), J at a time (no GPU); logs in output/logs, then the list of the sites once more.
+	@mkdir -p output/logs                                  # After event-maps-all: the notes' figure is the block's composite
+	@printf '%s\n' $(BLOCKS) | xargs -P $(J) -n 1 sh -c '$(PY) scripts/60_web_3d.py --transect $$0 $(F) > output/logs/web_$$0.log 2>&1 && echo "done $$0" || echo "FAILED $$0"'
 	$(PY) scripts/60_web_3d.py --index
 web-serve:                                                 # ... served on http://localhost:8000/block.html (a page opened as a file cannot read the block's files)
 	$(PY) scripts/60_web_3d.py --serve
-.PHONY: help env env-update check dem bathy landcover coastal grid profile schematic render final paper papers site-report site-reports site-reports-multiple seabed seabed-all pilot list maps all sections basemap europe lidar lidar-grid lidar-all site-reports-lidar rem web-vendor web web-all web-serve
+.PHONY: help env env-update check dem bathy landcover coastal grid profile schematic render final paper papers site-report site-reports site-reports-multiple site-reports-collect list-sites site-grids event-maps event-maps-all seabed seabed-all pilot list maps all sections basemap europe lidar lidar-grid lidar-all site-reports-lidar rem web-vendor web web-all web-serve
