@@ -294,7 +294,8 @@ station): the event types are switches under the block, the list gives each even
 names of its samples, each a link to the sample's record (`events.sample_url` in `web.yml`: BioSamples by the
 accession for now; a page that holds the element can give another with its `sample-url` attribute). "Map type"
 changes what colours the land: the blocks' land cover / land use, CORINE Land Cover 2018 level 3, HILDA+ land use
-(2020) or anthropogenic impact (Global Human Modification v3, 2022), read from the rasters where they lie on the
+of 2020, 2018, 2012 or 2006 (a map type a year: `years` of the layer in `web.yml`, any year of the release) or
+anthropogenic impact (Global Human Modification v3, 2022), read from the rasters where they lie on the
 machine (`paths` and `layers` in `web.yml`). The list has a row per block, with the sites joined in it: 262 rows
 for the 424 sites. The join is a rule (`web.join`, made when the list is written): a site is listed under a block
 that shows every event its own block would show (events under way aside); a land site stays in its transect's

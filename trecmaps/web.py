@@ -41,6 +41,17 @@ def load_cfg(path: Path | str | None = None) -> dict:
         places = [Path(v).expanduser() for v in (value if isinstance(value, list) else [value])]
         places = [p if p.is_absolute() else ROOT / p for p in places]
         cfg["paths"][key] = next((p for p in places if p.exists()), places[0])
+    layers = []                                              # a map type with `years` is one map type a year: `{year}` in its title, source and path
+    for L in cfg["layers"]:
+        years = L.get("years") or [None]
+        said = ", ".join(str(y) for y in sorted(years)[:-1]) + (" and " if len(years) > 1 else "") + str(sorted(years)[-1]) if L.get("years") else ""
+        for year in years:
+            q = {**L, "path": L["key"]}
+            if year is not None:
+                q.update(key=f"{L['key']}_{year}", year=year, title=str(L["title"]).format(year=year), source=str(L["source"]).format(year=year),
+                         citation=str(L["citation"]).format(year=year, years=said))
+            layers.append(q)
+    cfg["layers"] = layers
     return cfg
 
 

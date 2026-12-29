@@ -21,7 +21,7 @@ paths:
   # a block is built without a layer whose raster is not on the machine
   corine: "../../datasets/spatial_data/u2018_clc2018_v2020_20u1_raster100m/DATA/U2018_CLC2018_V2020_20u1.tif"
   corine_legend: "../../datasets/spatial_data/u2018_clc2018_v2020_20u1_raster100m/Legend/CLC2018_CLC2018_V2018_20_QGIS.txt"   # the product's own legend: code, r, g, b, a, name; line k is the raster's value k
-  hilda: "../../datasets/spatial_data/hildap_vGLOB-2.0_geotiff_eckert4/hildap_vGLOB-2.0_geotiff_eckert4/hildap_vGLOB-2.0_geotiff_eckert4/states/hilda_plus_states_2020_GLOB-v2_eck4.tif"
+  hilda: "../../datasets/spatial_data/hildap_vGLOB-2.0_geotiff_eckert4/hildap_vGLOB-2.0_geotiff_eckert4/hildap_vGLOB-2.0_geotiff_eckert4/states/hilda_plus_states_{year}_GLOB-v2_eck4.tif"   # {year}: a year of `layers[hilda].years` (the release has 1960 to 2020)
   human_modification: "../../datasets/spatial_data/global_human_modification_v3/HMv20240801_2022s_AA_300.tif"
 
 vendor:                               # what the element loads besides its own files, kept with the site: no request leaves it (the TREC Data
@@ -63,11 +63,14 @@ layers:                               # the map types of the page (the user, 202
     kind: classes
     drop: [44]                        # "Sea and ocean" over the block's land (100 m cells against a finer coast): such land is "without a value"
     citation: "Corine Land Cover (CLC) 2018, Version 2020 20_1 (Copernicus Land Monitoring Service, European Environment Agency), 100 m"
-  - key: hilda                        # HILDA+ land use / land cover states of one year, 1 km cells: a block of a few kilometres holds a handful of them
-    title: "HILDA+ land use"
-    source: "HILDA+ v2.0, the year 2020"
+  - key: hilda                        # HILDA+ land use / land cover states, 1 km cells: a block of a few kilometres holds a handful of them
+    years: [2020, 2018, 2012, 2006]   # a map type a year, in this order (the user, 2026-12-28: "add in the web the hilda 2018, 2012, 2006 options"; 2020 was
+                                      # the one of before): `{year}` in the title, the source and the raster's path; the classes and colours are the same
+    title: "HILDA+ land use, {year}"
+    source: "HILDA+ v2.0, the year {year}"
     kind: classes
-    citation: "HILDA+ v2.0 (Winkler et al., PANGAEA, doi:10.1594/PANGAEA.974335, CC BY 4.0), land use / land cover states of 2020, 1 km"
+    credit_title: "HILDA+ land use"   # the product named once among a block's sources, with its `citation` ({years}: all of them)
+    citation: "HILDA+ v2.0 (Winkler et al., PANGAEA, doi:10.1594/PANGAEA.974335, CC BY 4.0), land use / land cover states of {years}, 1 km"
     drop: [0, 99]                     # ocean, no data
     classes:                          # value: [name (the product's), colour (the agent's: the product ships none)]
       11: ["urban", "#c0392b"]

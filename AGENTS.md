@@ -1370,6 +1370,13 @@ output/web/                          the pages, vendor/, menu.html (the item for
     this one; the citations are that repository's (not verified again here). Rasters are read where they lie in
     `/mnt/data/datasets/spatial_data` (no download, no copy), on a 50 m lattice; a missing raster leaves its type
     out. The sea keeps the seabed habitats under every type.
+    - HILDA+ by year (2026-12-29, the user: "add in the web the hilda 2018, 2012, 2006 options"): the layer has
+      `years: [2020, 2018, 2012, 2006]` and `web.load_cfg` makes a map type of each ("HILDA+ land use, 2018";
+      `{year}` in its title, source and in `paths.hilda`), the same classes and colours, so a change between two
+      years shows as a change of colour (St Abbs 1's land: annual crops 48% in 2006 to 2018, 76% in 2020). Seven
+      map types a block; the product is cited once. 2020 was kept (the request says "add"; the agent's reading).
+      The three years are those of CORINE's editions; whether CORINE 2012 and 2006 are wanted too was not asked
+      (only CORINE 2018 is on this machine's list of rasters in `web.yml`).
   - **The join of the sites into blocks, for the web's list** (the evening of 2026-12-28, the user: "web has
     disconected tara with lsi, yet in some blocks the could coexist. find a formal way to make that join so there
     are less items on the list and the use can opt out the other event types", then "just saw that they are
@@ -1766,7 +1773,7 @@ make list-sites | wc -l                      # 219: the sites with a block of th
 make event-maps T=st_abbs_lsi_1 PY=<env python>   # "reusing render_final_section_lidar.npz", 12 "wrote events/<type>/..." lines and "wrote composite/St_abbs_LSI_1_composite_018-01.png", "12 maps of the event level and 1 composite for 2 sites (St_abbs_LSI_1, TE_067); of 36 events 0 are drawn in the cut face and 5 lie outside the block"; 80 s
 make event-maps T=sms_roscoff_1 PY=<env python>   # a site's own block: "cut through the middle of its events, from the land towards the sea: front 3.20 km, 1.44 km deep", "1 maps of the event level and 1 composite for 1 sites"
 make site-reports-collect PY=<env python>    # "136 site reports in site_reports/ (PNG and PDF)"
-make web T=anavyssos F="--set paths.web_dir=/tmp/web"   # "map type 'CORINE Land Cover, level 3': 7 classes on land ...", "4 map types", "102 events in the block (9 soil, 3 leaf, 30 aerosols, ...)"
+make web T=anavyssos F="--set paths.web_dir=/tmp/web"   # "map type 'CORINE Land Cover, level 3': 7 classes on land ...", "map type 'HILDA+ land use, 2018': ...", "7 map types", "102 events in the block (9 soil, 3 leaf, 30 aerosols, ...)"
 python scripts/60_web_3d.py --index          # (the line of 2026-12-25 below is older) "sites/index.json: 262 blocks hold 424 sites (116 of them more than one); the pages, the libraries and the menu's item copied again"
 make event-maps T=te_104 PY=<env python>     # (after removing its render cache) "a site's block over 2350 m of water on a front of 3.2 km: the sea is drawn at x0.4 (flatter than true)", no WARNING
 make web-vendor                              # nine "have ..., skipped" lines (the first time: nine downloads, 2.5 MB into data/raw/web_vendor)
@@ -3575,3 +3582,10 @@ Last, at "check the web, it has a long scroll white area before the map appears 
 bugs": the page's layout and the review (Decisions), and every block's web files once more for the texts
 (`output/web_all_2026-12-28b.log`: 334 done, none failed, 50 min at three at a time); then the checks again: the
 data check, the 262 pages, the 30 pages through every control: nothing flagged, no console message.
+
+### 2026-12-29 — HILDA+ of 2018, 2012 and 2006 among the map types
+
+Request: "add in the web the hilda 2018, 2012, 2006 options"
+
+Done: `years` for a layer of `web.yml` (`web.load_cfg`, three lines of `60_web_3d.py`), the HILDA+ layer with four
+years; README. Every block's web files again (`output/web_all_2026-12-29.log`).

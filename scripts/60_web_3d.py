@@ -115,18 +115,21 @@ def main() -> None:
     index, classes = web.class_layer(g, params, K)
     layers, indexes = [{"key": cfg["layers"][0]["key"], "title": cfg["layers"][0]["title"], "source": cover_name, "classes": classes}], [index]
     for L in cfg["layers"][1:]:
-        path = cfg["paths"].get(L["key"])
+        path = cfg["paths"].get(L["path"])
+        path = Path(str(path).format(year=L.get("year", ""))) if path is not None else None   # a map type of a year: its year's raster
         if path is None or not path.exists():
             log(f"map type {L['title']!r}: {path} is not on this machine, left out")
             continue
         legend = None
-        if L["key"] == "corine":                             # the product's own legend: code, r, g, b, a, name; line k is the raster's value k
+        if L["path"] == "corine":                            # the product's own legend: code, r, g, b, a, name; line k is the raster's value k
             rows = [line.strip().split(",", 5) for line in cfg["paths"]["corine_legend"].read_text().splitlines() if line.strip()]
             legend = [(r[5][0].lower() + r[5][1:], web.to_hex([int(v) / 255 for v in r[1:4]])) for r in rows]
         idx, cls = web.map_layer(L, web.raster_values(path, g, cfg["layer_every_m"]), g["land"], index, classes, K, legend)
         layers.append({"key": L["key"], "title": L["title"], "source": L["source"], "classes": cls})
         indexes.append(idx)
-        sources.append(f"{L['title']}: {L['citation']}")
+        cited = f"{L.get('credit_title', L['title'])}: {L['citation']}"   # a product of several years is named once
+        if cited not in sources:
+            sources.append(cited)
         log(f"map type {L['title']!r}: {sum(c['group'] == 'land' for c in cls)} classes on land: "
             + ", ".join(f"{c['label']} {c['cells'] / max(int(g['land'].sum()), 1):.0%}" for c in cls if c["group"] == "land")[:160])
 
@@ -187,7 +190,8 @@ def main() -> None:
         "select a patch or the face, to see the class there.",
         f"Lines on the sides stand {V['line_m']:g} m apart; the dark line is sea level. Turn on the contours to follow those levels "
         "across the surface.",
-        "Map type chooses what colours the land: " + "; ".join(f"{q['title']} ({q['source']})" for q in layers) + ". Under the sea it is "
+        "Map type chooses what colours the land: " + "; ".join(f"{q['title']} ({q['source']})" if q["source"] not in q["title"] and not q["title"][-4:].isdigit()
+                                                               else q["title"] for q in layers) + ". Under the sea it is "
         "always the seabed habitat of the floor, seen through the water, which darkens with depth. Turn the water off to see the floor "
         "alone. Each bar of the chart spans the middle 80% of the class's samples on this block; the dot is their mean.",
         f"Terrain: {terrain_note}. The floor between the shore and the first bathymetry cells is interpolated. Land heights and "
@@ -261,7 +265,7 @@ def main() -> None:
                  "The cut: a second slider moves the front face back through the block; the profile under it follows the exposed face.",
                  f"The chart: each of the {n_land} land cover classes and {n_sea} seabed habitats of the block has a bar for the heights "
                  "or depths it occupies, and its share of the block or of the band."
-                 + ((" Map type puts another map's classes in their place: " + ", ".join(q["title"] for q in layers[1:]) + ".") if len(layers) > 1 else "")],
+                 + ((" Map type puts another map's classes in their place: " + "; ".join(q["title"] for q in layers[1:]) + ".") if len(layers) > 1 else "")],
                 "The block has a sheet of water at sea level and the water of the cut on its sides. Its files hold no coordinates: "
                 "an event is a place on the block."]},
             {"title": "What to keep in mind", "text": [
